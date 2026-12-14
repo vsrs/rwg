@@ -2,6 +2,7 @@
 title: Text and fonts
 description: Font and text properties, decoration, wrapping and breaking, tabs, direction and bidi, and logical properties.
 ---
+import Shot from '../../../components/Shot.astro';
 
 Text is shaped and rendered by the selected backend (DirectWrite on Windows, CoreText on macOS). Headless `CrudeText` measurements are useful for behavior checks but do not predict exact native glyph widths, fallback fonts or emoji appearance.
 
@@ -70,6 +71,8 @@ rwg extensions for fine tuning: `text-underline-relative-offset`, `text-decorati
 Prefer a visible label as well as decoration or color for important state. The repository's `cargo run -p rwg-example-decorations` gallery demonstrates text decoration on the native renderer.
 
 **No:** `text-shadow`, `text-overflow`, `hyphens`.
+
+<Shot name="css/typography" alt="Text drawn by rwg: an uppercase spaced label, a bold title, body text with a monospace shortcut, and underlines in the solid, double, dotted, dashed and wavy styles, then a line-through." compact />
 
 ## Long words and tabs
 

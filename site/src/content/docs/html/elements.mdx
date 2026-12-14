@@ -2,6 +2,7 @@
 title: Elements
 description: The HTML elements rwg supports, their default styling, and how unknown and custom tags behave.
 ---
+import Shot from '../../../components/Shot.astro';
 
 rwg parses **permissive HTML**: the familiar tags work as expected, malformed markup is repaired with implied end tags, and unknown tags are kept as ordinary elements. This page is the element index; forms get their own page: [forms and controls](/html/forms/).
 
@@ -37,6 +38,10 @@ Every element's default comes from the built-in **UA stylesheet** ([UA styles an
 - **Hidden:** `head`, `style`, `script`, `meta`, `link`, `title`, `col`, `colgroup`, `noscript`, and `dialog` without `open`. The `hidden` attribute and `input[type=hidden]` are `display: none`.
 - **Unknown tags** (including your own, like `<user-card>`) parse as ordinary elements, inline by default. Give them a `display` in CSS; they can host [script components](/concepts/scripting/#components) and [behaviors](/concepts/events-and-behaviors/).
 
+<Shot name="html/structure" alt="A release-notes card drawn by rwg: a bold heading with a version line under it and two links at the right, a paragraph, an indented figure with a caption, and a footer with an italic address and a search field." compact />
+
+<Shot name="html/headings" alt="Headings h1 to h6 drawn by rwg, in bold, from 2em down to 0.75em." compact />
+
 ## Text-level elements
 
 | Elements | Default |
@@ -55,15 +60,27 @@ Every element's default comes from the built-in **UA stylesheet** ([UA styles an
 | `bdi`, `bdo`, `dir` | bidi isolation/override ([text and fonts](/css/text/#direction-and-bidi)) |
 | `span` | no default styling |
 
+<Shot name="html/text-elements" alt="Text elements drawn by rwg: strong in bold, em in italics, code and kbd in a monospace font, small text, del and s struck through, a superscript and a subscript, an indented italic blockquote and a thin horizontal rule." compact />
+
+<Shot name="html/inline-semantics" alt="A paragraph drawn by rwg with dfn, var, i and cite in italics, abbr with a dotted underline, code and samp in a monospace font, u and ins underlined and del struck through." compact />
+
+<Shot name="html/quotes" alt="Quotations drawn by rwg: English curly double quotes with single ones nested inside, Russian guillemets, German low-high quotes and French guillemets with spaces; beside them a narrow box where a long code identifier wraps after Document::set." compact />
+
 ## Lists
 
 `ul`, `ol`, `menu` are blocks with list styling; `li` is `display: list-item`. Markers (`disc`, `circle`, `square`, `decimal`, roman/alpha variants, `disclosure-open/closed`) are styled with [`list-style`](/css/layout-properties/#lists); `<ol start>`, `reversed`, and `<li value>` set numbering. `dl`/`dt`/`dd` are blocks with the usual indents.
 
+<Shot name="html/definition-list" alt="A definition list drawn by rwg: three bold terms, each with its description indented under it." compact />
+
 ## Tables
+
+See [Tables and virtual rows](/guides/tables/) for column headings, merged cells and asynchronous data.
 
 Enable the `table` Cargo feature for shared column tracks across rows of an HTML `<table>`. Without it the table elements fall back to block layout. The feature enables `grid` and works without scripting. Run `cargo run -p rwg-example-table` for the native table and virtual data source example.
 
 ## Trees
+
+See [Trees and lazy loading](/guides/trees/) for nested lists, keyboard selection and loading a branch on demand.
 
 The `tree` feature supports nested lists as native trees. The `vtree` feature adds asynchronous loading of children and enables `tree`. Run `cargo run -p rwg-example-tree` to explore selection, expansion and keyboard navigation.
 
@@ -72,6 +89,8 @@ The `tree` feature supports nested lists as native trees. The `vtree` feature ad
 - **`img`** - a replaced element: intrinsic size from the decoded image, aspect ratio preserved when one dimension is set. `src` loads through the resource pipeline ([images guide](/concepts/layout/#replaced-elements-and-images)).
 - **`hr`** - a block rule.
 - **`iframe`, `video`, `audio`, `canvas`, `svg`, `object`** - not implemented; they parse as unknown elements.
+
+<Shot name="html/images" alt="Images drawn by rwg: a landscape picture with rounded corners and a caption, a round avatar beside a name, and a small green check icon in a line of text." compact />
 
 ## Interactive elements
 
@@ -83,6 +102,8 @@ The `tree` feature supports nested lists as native trees. The `vtree` feature ad
 | `dialog` | [dialogs](/html/dialogs/) |
 | `frameset`, `splitter` | [frameset and splitter](/html/frameset/) |
 | `popup` | a [popup](/html/popups/) surface element, hidden until shown (`:popup`); used by tooltips and menus |
+
+<Shot name="html/details" alt="Two disclosures drawn by rwg: a closed one showing only its summary with a right-pointing triangle, and an open one with a down-pointing triangle and its text below." compact />
 
 ## Window-level elements
 

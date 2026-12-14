@@ -327,24 +327,27 @@ fn port_targets() -> &'static [&'static str] {
 }
 
 /// The other platform's host crates, checked from this host (ADR-0239):
-/// target, crates, features. They compile no C, so any host checks them -
+/// target, crates, features. Keep C dependencies out of these checks so
 /// a change on a Mac can't break the Windows host unseen, nor the other
 /// way round.
 fn host_checks() -> &'static [(&'static str, &'static [&'static str], &'static str)] {
     if cfg!(windows) {
         &[("aarch64-apple-darwin", &["rwg-mac"], "")]
     } else {
-        &[(
-            "x86_64-pc-windows-msvc",
-            &[
-                "rwg-win",
-                "rwg-immersive",
-                "rwg-clipboard",
-                "rwg-text",
-                "rwg-dwm-buttons",
-            ],
-            "rwg-win/a11y,rwg-win/bidi",
-        )]
+        const WINDOWS: &str = "x86_64-pc-windows-msvc";
+        &[
+            (WINDOWS, &["rwg-win"], "rwg-win/a11y,rwg-win/bidi"),
+            (
+                WINDOWS,
+                &[
+                    "rwg-immersive",
+                    "rwg-clipboard",
+                    "rwg-text",
+                    "rwg-dwm-buttons",
+                ],
+                "rwg-text/bidi",
+            ),
+        ]
     }
 }
 
@@ -382,12 +385,15 @@ fn check_targets() -> i32 {
     let mut check =
         |target: &str, crates: &[&str], features: &str, path: Option<&std::ffi::OsStr>| {
             let mut cmd = Command::new("cargo");
-            cmd.arg("check")
-                .arg("-q")
-                .arg("--tests")
-                .arg("--target")
-                .arg(target)
+            cmd.args(["check", "-q", "--target", target])
                 .current_dir(&root);
+            // rwg-win's test dependency enables QuickJS, which needs the
+            // MSVC C toolchain. Windows CI runs those tests natively.
+            cmd.arg(if crates == ["rwg-win"] {
+                "--lib"
+            } else {
+                "--tests"
+            });
             if let Some(path) = path {
                 cmd.env("PATH", path);
             }

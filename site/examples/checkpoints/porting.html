@@ -1,0 +1,20 @@
+<style>
+  body { padding: 18px; }
+  .added { color: #147550; }
+</style>
+<label>Task <input id="task" value="Try rwg"></label>
+<button id="add">Add</button>
+<ul id="tasks"></ul>
+<script>
+  const field = $("#task");
+  $("#add").on("click", () => {
+    const title = field.value.trim();
+    if (!title) return;
+    const row = document.createElement("li");
+    row.className = "added";
+    row.textContent = title;
+    $("#tasks").appendChild(row);
+    field.value = "";
+    field.focus();
+  });
+</script>

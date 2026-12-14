@@ -288,7 +288,7 @@ mod tests {
                 "getting-started/first-window.mdx",
                 Some("examples/hello/src/page.html"),
             ),
-            ("html/dialogs.md", None),
+            ("html/dialogs.mdx", None),
             ("script/components.md", None),
         ] {
             let source = std::fs::read_to_string(content.join(page))

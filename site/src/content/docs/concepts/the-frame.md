@@ -30,7 +30,7 @@ Every mutation sets the cheapest flag that covers it:
 | Document-level flags | A full restyle/layout/repaint - viewport, media, or stylesheet changes. |
 | Paint-dirty list | Specific subtrees to repaint without restyle or layout. |
 
-A frame never walks the whole tree looking for work; dirty nodes are tracked in a list. Restyling a `:hover` color change touches one subtree and repaints one rectangle.
+The engine tracks dirty nodes. For example, changing only a button background on `:hover` can limit the work to that button. A selector that also matches its siblings can widen the scope.
 
 ## What one pump does
 
@@ -52,17 +52,15 @@ More than one pass happens when the first pass leaves work behind - a component 
 
 ## Incremental paint and damage
 
-Painting writes into a **retained display list**: a flat list of drawing commands, bracketed per element. A frame that updates only one element **splices** that element's commands in place instead of repainting the page. The pump reports a **damage rectangle**; the window host invalidates just that region, and the rendering backend clips to it.
-
-The result: hovering a button repaints the button, not the window.
+Painting writes a **retained display list** of drawing commands grouped by element. When the geometry is stable, the engine can replace the commands for a dirty subtree and report a **damage rectangle** for the host to redraw. A layout change or a full paint request can require rebuilding the whole list.
 
 ## Animations and timers
 
-Animations are first-class citizens of the frame pipeline, not a side channel. A running transition or `@keyframes` animation lays its current values over the element's style during the frame, and only elements whose next change is **due** cost any work. The host sleeps precisely:
+A transition or `@keyframes` animation applies its current values during a frame. The host chooses when to wake according to the work due.
 
-- while something is animating, it wakes every 16 ms for a frame;
-- otherwise it sets one wake-up for the next scheduled change (a timer, an animation's next step);
-- a focused text field gets its own caret-blink timer.
+- Continuous animation uses a 16 ms timer in the default build. With the optional `vsync` feature, native windows follow the display clock by default. See [frame pacing](/guides/frame-pacing/) for the timer and uncapped modes.
+- A stepped animation can sleep until its next change. `Document::next_timer_in()` reports the earliest deadline for timers, sleeping animation steps and animated image frames.
+- A focused text field can wake the host for a caret blink even when the rest of the page is idle.
 
 ## Rules for code that runs in a frame
 

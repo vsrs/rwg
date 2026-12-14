@@ -81,7 +81,7 @@ The scriptable surface follows the web API names you know, with the boundaries n
 | `addEventListener(type, fn, opts)` | `opts`: `capture`, `once`, `passive`. Returns a listener id. |
 | `removeEventListener(type, fn)` | Remove by function reference (and `capture`). |
 | `on(type, fn)` | Bubble-phase shorthand; returns a listener id. |
-| `on(type, selector, handler)` | Delegated: fires for matches inside; returns a listener id. |
+| `on(type, selector, handler)` | Calls the handler with the event and returns a listener id. Use a regular function to access the matched element as `this`. |
 | `once(type, fn)` | One shot; returns a listener id. |
 | `off(listenerId)` | Remove by the id a registration returned ([details](/script/events/#listeners)). |
 | `dispatchEvent(ev)` | Queue native dispatch for the next deferred-action drain; returns `true` before listeners run. |

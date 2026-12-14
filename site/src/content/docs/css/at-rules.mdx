@@ -2,6 +2,7 @@
 title: At-rules and nesting
 description: "@media, @container, @supports, @import, unsupported at-rules, and CSS nesting in rwg."
 ---
+import Shot from '../../../components/Shot.astro';
 
 ## At-rules overview
 
@@ -50,6 +51,8 @@ The host sets the whole environment with `Document::set_media(MediaContext)`.
   @container (min-width: 400px) { font-size: 18px; }
 }
 ```
+
+<Shot name="css/container" alt="The same card drawn by rwg in two containers: stacked under its picture in the 170px one, beside it in the 300px one." compact />
 
 ## Nesting
 

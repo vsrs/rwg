@@ -68,6 +68,6 @@ This is useful for application design tokens and values derived from native stat
 
 ## Performance notes
 
-- The cascade **interns and shares** computed styles: siblings with identical styles share one allocation, and unchanged subtrees are never re-cascaded.
+- The cascade **interns and shares** computed styles. Siblings with identical styles can share one allocation. A local change can limit recalculation to a subtree. A stylesheet or viewport change can require a full restyle.
 - Invalidation is conservative and staged: changing a class marks the smallest subtree that could be affected (a parent, for sibling selectors).
 - You don't manage any of this - but it is why "set a class on the container" scales better than "set a style on every row".

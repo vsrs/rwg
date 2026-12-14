@@ -75,6 +75,6 @@ For interactive states already managed by the engine, use selectors such as `:ho
 
 Custom properties follow normal inheritance. Exposing a few meaningful properties is easier to maintain than requiring every caller to know the component's entire internal tree.
 
-When a change only affects appearance, change a class or attribute and let CSS apply it. There is no `element.style` object; `getComputedStyle` reads values as of the last frame (see [DOM API](/script/dom-api/)).
+For a visual state shared by several elements, change a class or attribute and let CSS apply it. For an individual value, use `element.style.setProperty("color", "navy")`. [getComputedStyle](/script/dom-api/#focus-and-style) reads the result of the last restyle. It does not force a frame.
 
 Continue with the [Components overview](/script/components/), the [CSS section](/css/applying/), and [component lifecycle](/script/components/lifecycle/).

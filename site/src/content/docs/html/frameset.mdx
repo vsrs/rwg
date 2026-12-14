@@ -2,6 +2,7 @@
 title: Frameset and splitter
 description: Resizable pane layouts with frameset and splitter - the desktop split view in rwg.
 ---
+import Shot from '../../../components/Shot.astro';
 
 `<frameset>` lays out panes with draggable dividers - the classic desktop split view (a navigation pane, a content pane, a details pane). It is a layout container with a native `frameset` behavior, not a frame of separate documents: the panes are ordinary elements of the same page.
 
@@ -21,12 +22,16 @@ description: Resizable pane layouts with frameset and splitter - the desktop spl
 - **Panes** are the child elements except `<splitter>`. A `<splitter>` between two panes makes their boundary draggable; without one the boundary is fixed. `<splitter>` is an empty element - no closing tag needed.
 - **Nesting:** a frameset is an ordinary pane, so framesets nest (a column split inside a row split).
 
+<Shot name="controls/frameset-ide" alt="Panes drawn by rwg: a file list on the left; on the right an editor above an output panel, with dividers between them." compact />
+
 ## Interaction
 
 - **Dragging** captures the pointer and resizes the two neighboring panes, clamped by their `min-`/`max-width` (or height). Focus is untouched - an editor beside the splitter keeps its caret. Each pane keeps its own units: `px` stays `px`, `%` stays `%`, `*` takes the remainder (two `*` panes share by weight).
 - **Keyboard:** Tab reaches a splitter; arrows move it by 10px, with Shift by 50px.
 - **`change`** fires on the frameset after a drag finishes or a key step lands.
 - **The state is an attribute.** After a drag, `cols`/`rows` is rewritten in place; setting it from script or Rust rebuilds the layout. Persisting a user's layout is `getAttribute("cols")` now, `setAttribute` on the next run.
+
+<Shot name="controls/frameset-splitter" alt="Two panes drawn by rwg with a thin green divider, highlighted under the pointer." compact />
 
 ## Styling
 

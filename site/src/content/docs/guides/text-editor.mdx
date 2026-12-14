@@ -2,6 +2,7 @@
 title: Multiline text editor
 description: Edit multiline text with textarea, style its lines and caret, highlight syntax from JavaScript, add marks and inline widgets, fold ranges and show line numbers.
 ---
+import Shot from '../../../components/Shot.astro';
 
 `<textarea>` is a multiline plain-text editor:
 
@@ -26,6 +27,8 @@ Second line</textarea>
 ```
 
 The element's content is the initial text. Entities are decoded; nested tags are not parsed.
+
+<Shot name="controls/textarea" alt="A textarea drawn by rwg in a monospace font, with a gutter of line numbers 1 to 4 and a focused caret." code={false} compact />
 
 ## Read and change the text
 

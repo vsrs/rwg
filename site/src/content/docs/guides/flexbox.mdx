@@ -2,6 +2,7 @@
 title: Flexbox layout
 description: Build rows, columns and wrapping toolbars with the supported flex properties and understand rwg's current limits.
 ---
+import Shot from '../../../components/Shot.astro';
 
 Use flexbox when children follow one main axis: a toolbar row, a sidebar beside an editor, or a vertical stack. Use [Grid layout](/guides/grid/) when rows and columns must share track sizes. Flexbox is always enabled in rwg's layout engine.
 
@@ -73,6 +74,8 @@ The sidebar keeps its width. The editor takes the remaining width. `min-width: 0
 
 The engine's `flex: 1` basis is zero pixels, not the browser shorthand's zero percentage. Use explicit longhands if that distinction matters. For an auto basis with custom factors, prefer `flex-grow`, `flex-shrink`, and `flex-basis: auto`: the current shorthand parser does not preserve that basis in mixed numeric/`auto` forms.
 
+<Shot name="guides/flex-workspace" alt="The workspace drawn by rwg: a grey sidebar with Notes, and an editor whose toolbar has New on the left and Save pushed to the right, above the current note." compact />
+
 ## Wrapping and alignment
 
 ```css
@@ -88,6 +91,8 @@ The engine's `flex: 1` basis is zero pixels, not the browser shorthand's zero pe
 ```
 
 `justify-content` distributes space along each line; `align-items` aligns items within a line; `align-content` distributes multiple wrapped lines when the container has spare cross-axis space. In a column, the main axis is vertical. Gaps remain row/column gaps, so choose them with the direction in mind.
+
+<Shot name="guides/flex-wrap" alt="Six toolbar buttons drawn by rwg in a 260px row: four on the first line, Replace and Go to line wrapped onto the second, with gaps between." compact />
 
 ## Current limits
 

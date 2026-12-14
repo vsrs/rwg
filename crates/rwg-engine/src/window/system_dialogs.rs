@@ -449,10 +449,19 @@ impl FileDialogOptions {
             .filter(|s| !s.is_empty())
             .map(|s| {
                 if s.starts_with("file:") {
-                    crate::Url::parse(&s)
-                        .ok()
-                        .and_then(|u| u.to_file_path().ok())
-                        .ok_or_else(|| bad("invalid file URL"))
+                    // Match rwg-resources: wasm32-unknown-unknown has no
+                    // filesystem path model for file URLs.
+                    #[cfg(any(unix, windows, target_os = "wasi"))]
+                    {
+                        crate::Url::parse(&s)
+                            .ok()
+                            .and_then(|u| u.to_file_path().ok())
+                            .ok_or_else(|| bad("invalid file URL"))
+                    }
+                    #[cfg(not(any(unix, windows, target_os = "wasi")))]
+                    {
+                        Err(SystemDialogError::Unsupported)
+                    }
                 } else if s.contains("://") {
                     Err(bad("path must be a filesystem path or file URL"))
                 } else {
@@ -498,27 +507,35 @@ pub(crate) fn to_script(
     let Some(paths) = result? else {
         return Ok(Value::Null);
     };
-    let urls = paths
-        .into_iter()
-        .map(|p| {
-            let url = if kind == FileDialogKind::Folder {
-                crate::Url::from_directory_path(p)
-            } else {
-                crate::Url::from_file_path(p)
-            };
-            url.map(|u| Value::string(u.as_str()))
-                .map_err(|_| SystemDialogError::Native {
-                    code: 0,
-                    message: "selected path cannot be represented as a file URL".into(),
-                })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if multiple {
-        Ok(Value::Array(urls))
-    } else {
-        urls.into_iter().next().ok_or(SystemDialogError::Native {
-            code: 0,
-            message: "empty selection".into(),
-        })
+    #[cfg(not(any(unix, windows, target_os = "wasi")))]
+    {
+        let _ = (paths, multiple, kind);
+        Err(SystemDialogError::Unsupported)
+    }
+    #[cfg(any(unix, windows, target_os = "wasi"))]
+    {
+        let urls = paths
+            .into_iter()
+            .map(|p| {
+                let url = if kind == FileDialogKind::Folder {
+                    crate::Url::from_directory_path(p)
+                } else {
+                    crate::Url::from_file_path(p)
+                };
+                url.map(|u| Value::string(u.as_str()))
+                    .map_err(|_| SystemDialogError::Native {
+                        code: 0,
+                        message: "selected path cannot be represented as a file URL".into(),
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if multiple {
+            Ok(Value::Array(urls))
+        } else {
+            urls.into_iter().next().ok_or(SystemDialogError::Native {
+                code: 0,
+                message: "empty selection".into(),
+            })
+        }
     }
 }

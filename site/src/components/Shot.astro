@@ -13,15 +13,22 @@ interface Props {
   caption?: string;
   /** show the sample's markup under the picture */
   code?: boolean;
+  /** Keep long reference pages readable while offering the complete sample. */
+  compact?: boolean;
 }
-const { name, alt, caption, code = true } = Astro.props;
+const { name, alt, caption, code = true, compact = false } = Astro.props;
 const markup = sampleMarkup(name);
 ---
 <figure class="rwg-shot">
   <ShotPicture name={name} alt={alt} class="framed" />
   {caption && <figcaption>{caption}</figcaption>}
 </figure>
-{code && <Code code={markup} lang="html" />}
+{code && (compact ? (
+  <details>
+    <summary>View source for {name}</summary>
+    <Code code={markup} lang="html" />
+  </details>
+) : <Code code={markup} lang="html" />)}
 
 <style>
   .rwg-shot { margin: 1rem 0 0.5rem; }

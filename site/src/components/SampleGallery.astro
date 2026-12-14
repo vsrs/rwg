@@ -1,0 +1,90 @@
+---
+import ShotPicture from './ShotPicture.astro';
+import { sampleNames } from './samples';
+
+const topics: Record<string, string> = {
+  'controls/buttons': '/html/forms/',
+  'controls/checkbox-states': '/html/forms/',
+  'controls/content-buttons': '/html/forms/',
+  'controls/dialog': '/html/dialogs/',
+  'controls/frameset-ide': '/html/frameset/',
+  'controls/frameset-splitter': '/html/frameset/',
+  'controls/links': '/html/forms/',
+  'controls/radio-group': '/html/forms/',
+  'controls/scrollbars': '/guides/scrolling/',
+  'controls/select-states': '/guides/select/',
+  'controls/text-fields': '/html/forms/',
+  'controls/textarea': '/guides/text-editor/',
+  'controls/tooltip': '/guides/tooltips/',
+  'css/app-shell': '/css/layout-properties/',
+  'css/borders-transform': '/css/visual-properties/',
+  'css/container': '/css/at-rules/',
+  'css/inline-boxes': '/css/layout-properties/',
+  'css/lists': '/css/layout-properties/',
+  'css/pseudo': '/css/selectors/',
+  'css/states': '/css/selectors/',
+  'css/structure': '/css/selectors/',
+  'css/surfaces': '/css/visual-properties/',
+  'css/typography': '/css/text/',
+  'guides/flex-workspace': '/guides/flexbox/',
+  'guides/flex-wrap': '/guides/flexbox/',
+  'guides/grid-dashboard': '/guides/grid/',
+  'guides/grid-settings': '/guides/grid/',
+  'guides/themes-tokens': '/guides/themes/',
+  'guides/typography-long-strings': '/guides/typography/',
+  'guides/typography-whitespace': '/guides/typography/',
+  'home/components': '/script/components/',
+  'home/hero': '/getting-started/first-window/',
+  'home/nesting': '/css/at-rules/',
+  'html/definition-list': '/html/elements/',
+  'html/details': '/html/elements/',
+  'html/fieldset': '/html/forms/',
+  'html/gauges': '/html/forms/',
+  'html/headings': '/html/elements/',
+  'html/images': '/html/elements/',
+  'html/inline-semantics': '/html/elements/',
+  'html/quotes': '/html/elements/',
+  'html/structure': '/html/elements/',
+  'html/text-elements': '/html/elements/',
+  'rtl/card': '/guides/rtl/',
+  'rtl/fields': '/guides/rtl/',
+  'rtl/mixed': '/guides/rtl/',
+};
+if (sampleNames.length !== Object.keys(topics).length || sampleNames.some(name => !topics[name])) {
+  throw new Error('Each HTML sample needs one matching guide in SampleGallery.astro');
+}
+const groups = [...new Set(sampleNames.map(name => name.split('/')[0]))];
+const source = 'https://github.com/vsrs/rwg/blob/main/site/samples/';
+---
+<nav aria-label="Sample groups">
+  {groups.map(group => <a href={`#group-${group}`}>{group}</a>)}
+</nav>
+{groups.map(group => (
+  <section>
+    <h2 id={`group-${group}`}>{group === 'css' || group === 'html' || group === 'rtl' ? group.toUpperCase() : group[0].toUpperCase() + group.slice(1)}</h2>
+    <div class="samples">
+      {sampleNames.filter(name => name.startsWith(group + '/')).map(name => (
+        <article>
+          <a class="preview" href={topics[name]}>
+            <ShotPicture name={name} alt={name.split('/')[1].replaceAll('-', ' ') + ' example'} />
+          </a>
+          <code>{name}</code>
+          <div class="links">
+            <a href={topics[name]}>Read guide</a>
+            <a href={source + name + '.html'}>HTML source</a>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+))}
+<style>
+  nav, .links { display: flex; flex-wrap: wrap; gap: 1rem; align-items: baseline; }
+  nav a, .links a { margin: 0; }
+  .samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+  article { margin: 0; min-width: 0; border: 1px solid var(--sl-color-hairline); padding: 1rem; border-radius: .65rem; }
+  .preview { display: grid; place-items: center; height: 12rem; margin-bottom: 1rem; }
+  .preview :global(img) { max-height: 12rem; object-fit: contain; margin: 0; }
+  code { overflow-wrap: anywhere; }
+  .links { margin-top: .5rem; font-size: .9rem; }
+</style>

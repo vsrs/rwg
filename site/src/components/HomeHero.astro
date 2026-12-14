@@ -1,7 +1,11 @@
 ---
 // A compact home-page hero: the product description and an actual rwg
 // window share the first screen instead of stacking vertically.
-import { TabItem, Tabs } from '@astrojs/starlight/components';
+// Display the Retina capture at half resolution and Windows at native size.
+const launchers = [
+  { platform: 'macOS', src: '/images/project-launcher-mac.png', width: 932, height: 563 },
+  { platform: 'Windows', src: '/images/project-launcher-windows.png', width: 1279, height: 772 },
+];
 ---
 
 <section class="home-hero">
@@ -15,7 +19,7 @@ import { TabItem, Tabs } from '@astrojs/starlight/components';
     <div class="actions">
       <a class="primary" href="/getting-started/what-is-rwg/">Start here</a>
       <a class="secondary" href="/getting-started/first-window/">Open your first window</a>
-      <a href="/licensing/">Licensing</a>
+      <a class="secondary" href="/licensing/">Licensing</a>
     </div>
     <p class="essentials">
       The essentials for real-world desktop applications are built in:&nbsp;
@@ -24,36 +28,87 @@ import { TabItem, Tabs } from '@astrojs/starlight/components';
     </p>
   </div>
 
-  <div class="platform-tabs">
-    <Tabs>
-      <TabItem label="Windows">
-        <figure class="preview">
+  <figure class="preview">
+    {launchers.map(({ platform, src, width, height }, index) => (
+      <div class="platform" data-platform={platform} hidden={index !== 0}>
+        <button type="button" aria-label={`Enlarge the ${platform} screenshot`} aria-haspopup="dialog">
           <img
-            src="/images/project-launcher-windows.png"
-            width="973"
-            height="589"
-            alt="The rwg project launcher running in a native Windows window."
-            loading="eager"
-            fetchpriority="high"
+            src={src}
+            width={width}
+            height={height}
+            alt={`The rwg project launcher running on ${platform}.`}
+            fetchpriority={index === 0 ? 'high' : 'low'}
           />
-          <figcaption>The same rwg application on Windows.</figcaption>
-        </figure>
-      </TabItem>
-      <TabItem label="macOS">
-        <figure class="preview">
-          <img
-            src="/images/project-launcher-mac.png"
-            width="973"
-            height="589"
-            alt="The rwg project launcher running in a native macOS window."
-            loading="eager"
-          />
-          <figcaption>The same rwg application on macOS.</figcaption>
-        </figure>
-      </TabItem>
-    </Tabs>
-  </div>
+        </button>
+        <dialog
+          aria-label={`The rwg project launcher on ${platform}`}
+          style={`--preview-width: ${width}px; --preview-ratio: ${width / height}`}
+        >
+          <button type="button" aria-label="Close the enlarged screenshot">
+            <img src={src} width={width} height={height} alt={`The rwg project launcher running on ${platform}.`} />
+          </button>
+        </dialog>
+      </div>
+    ))}
+    <figcaption>
+      {launchers.map(({ platform, src }, index) => (
+        <>
+          {index > 0 && <span aria-hidden="true">&middot;</span>}
+          <a href={index === 0 ? undefined : src} data-src={src} aria-current={index === 0 ? 'true' : undefined}>
+            Running on {platform}
+          </a>
+        </>
+      ))}
+    </figcaption>
+  </figure>
 </section>
+
+<script>
+  const platforms = document.querySelectorAll<HTMLElement>('.home-hero .platform');
+  const links = document.querySelectorAll<HTMLAnchorElement>('.home-hero figcaption a');
+  const focusPlatformLink = () => {
+    document.querySelector<HTMLAnchorElement>('.home-hero figcaption a[href]')?.focus({ preventScroll: true });
+  };
+
+  platforms.forEach((platform, index) => {
+    const dialog = platform.querySelector('dialog')!;
+    const showNativeSize = () => {
+      // One PNG pixel per display pixel, including Windows display scaling.
+      dialog.style.setProperty('--pixel-ratio', String(window.devicePixelRatio));
+      dialog.scrollLeft = (dialog.scrollWidth - dialog.clientWidth) / 2;
+      dialog.scrollTop = (dialog.scrollHeight - dialog.clientHeight) / 2;
+    };
+    platform.querySelector('button')!.addEventListener('click', () => {
+      dialog.showModal();
+      if (platform.dataset.platform === 'Windows') {
+        showNativeSize();
+        window.addEventListener('resize', showNativeSize);
+        dialog.addEventListener('close', () => window.removeEventListener('resize', showNativeSize), { once: true });
+      }
+    });
+    dialog.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', () => {
+      // Wait until the browser has restored focus to the thumbnail.
+      dialog.addEventListener('close', focusPlatformLink, { once: true });
+    });
+
+    links[index].addEventListener('click', (event) => {
+      if (!platform.hidden || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      links.forEach((link, i) => {
+        platforms[i].hidden = i !== index;
+        if (i === index) {
+          link.removeAttribute('href');
+          link.setAttribute('aria-current', 'true');
+        } else {
+          link.href = link.dataset.src!;
+          link.removeAttribute('aria-current');
+          if (event.detail === 0) link.focus({ preventScroll: true });
+        }
+      });
+    });
+  });
+</script>
 
 <style>
   :global(html[data-has-hero]) {
@@ -69,15 +124,8 @@ import { TabItem, Tabs } from '@astrojs/starlight/components';
   }
 
   .copy,
-  .platform-tabs,
   .preview {
     min-width: 0;
-  }
-
-  .platform-tabs {
-    padding: 0.65rem 0.8rem 0.8rem;
-    border-radius: 1rem;
-    background: var(--sl-color-gray-6);
   }
 
   .eyebrow {
@@ -166,19 +214,115 @@ import { TabItem, Tabs } from '@astrojs/starlight/components';
     margin: 0;
   }
 
+  .preview button,
+  .preview dialog {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .preview button {
+    display: block;
+    width: 100%;
+    cursor: zoom-in;
+  }
+
+  .preview dialog {
+    margin: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    width: min(var(--preview-width), 100vw - 1rem, (100dvh - 1rem) * var(--preview-ratio));
+  }
+
+  .preview dialog button {
+    cursor: zoom-out;
+  }
+
+  .platform[data-platform='Windows'] dialog {
+    width: fit-content;
+    max-width: 100vw;
+    max-height: 100dvh;
+    overflow: auto;
+  }
+
+  .platform[data-platform='Windows'] dialog button {
+    width: calc(var(--preview-width) / var(--pixel-ratio, 1));
+  }
+
+  .preview dialog::backdrop {
+    background: rgb(0 0 0 / 65%);
+  }
+
+  .preview:has(dialog[open]) .platform > button,
+  .preview:has(dialog[open]) figcaption {
+    opacity: 0;
+  }
+
+  :global(html:has(.home-hero dialog[open])) {
+    overflow: hidden;
+  }
+
   .preview img {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: 0.75rem;
-    box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--sl-color-black) 14%, transparent);
+  }
+
+  /* Keep the caption in place when switching platforms. */
+  .platform > button {
+    aspect-ratio: 932 / 563;
+  }
+
+  /* Keep the enlarged view bigger than the thumbnail on narrow screens. */
+  @media (min-width: 56rem) {
+    /* Keep the transparent margins from extending the page horizontally. */
+    :global(.content-panel:has(.home-hero)) {
+      overflow-x: clip;
+    }
+
+    .platform > button img {
+      transform: scale(1.1);
+      pointer-events: none;
+    }
+
+    /* Match the visible macOS frame despite the wider, centered DWM margins. */
+    .platform[data-platform='Windows'] > button img {
+      transform: translateY(-3.3%) scale(1.206);
+    }
+  }
+
+  /* Let the shadow extend into the column gap when outer margins are narrow. */
+  @media (64rem < width < 72rem) {
+    .platform > button img {
+      transform-origin: 75% center;
+    }
+
+    .platform[data-platform='Windows'] > button img {
+      transform-origin: 62% center;
+    }
   }
 
   .preview figcaption {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
     margin-top: 0.55rem;
     color: var(--sl-color-gray-3);
     font-size: 0.75rem;
     text-align: end;
+  }
+
+  .preview figcaption a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .preview figcaption a[href] {
+    color: var(--sl-color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   @media (max-width: 64rem) {
@@ -192,7 +336,8 @@ import { TabItem, Tabs } from '@astrojs/starlight/components';
     }
 
     .preview {
-      max-width: 48rem;
+      max-width: min(48rem, 140dvh);
+      justify-self: center;
     }
   }
 

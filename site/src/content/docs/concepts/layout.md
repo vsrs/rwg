@@ -34,6 +34,7 @@ The `display` property selects the layout algorithm per element:
 |---|---|
 | `block` | Vertical stacking, the default for most elements. |
 | `flex` | Flexible rows/columns with `justify-content`, `align-items`, `gap`, `flex` weights. |
+| `table`, `inline-table` | Shared column widths across rows. Enable the optional `table` feature for [tables and virtual rows](/guides/tables/). |
 | `grid` | Two-dimensional tracks, `grid-template-columns/rows`, `gap`, spanning. Behind the default-on `grid` feature. |
 | `inline` | Text-level boxes that flow in lines. |
 | `inline-block`, `inline-flex`, `inline-grid` | Atomic boxes that sit *in* a line of text but lay out their contents independently. |
@@ -65,7 +66,6 @@ Scrolling is **engine-owned**, not a control: any element with `overflow: auto` 
 rwg targets desktop interfaces, not documents, so some CSS layout features are out of scope for now:
 
 - **Floats** (`float: left`) - use flex or grid instead.
-- **Table layout** (`display: table`) - use grid.
 - **Multi-column layout and fragmentation/pagination.**
 - **`writing-mode`** (vertical text).
 

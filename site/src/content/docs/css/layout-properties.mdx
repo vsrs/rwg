@@ -2,12 +2,14 @@
 title: Layout properties
 description: Display, positioning, box properties, lists, flex, and grid - what rwg supports and the exact boundaries.
 ---
+import Shot from '../../../components/Shot.astro';
 
 ## Block and positioning
 
 | Property | Values and notes |
 |---|---|
-| `display` | `none`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `contents`, `flow-root` (= `block`), `list-item` (a block with a marker). `inline-block` / `inline-flex` / `inline-grid` and replaced elements in a text line are **atomic inline boxes**: they wrap whole and align by `vertical-align`; their content-based width is capped by the window, not the parent. A plain `inline` element paints its background and border on each of its lines; its horizontal `margin`/`border`/`padding` take space in the line, vertical ones overflow it without growing it; at a wrap the borderless side stays open (`box-decoration-break: slice`). **No:** `table*` (the UA sheet makes tables blocks), `ruby` |
+| `display` | `none`, `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `contents`, `flow-root` (= `block`), `list-item` (a block with a marker). `inline-block` / `inline-flex` / `inline-grid` and replaced elements in a text line are **atomic inline boxes**: they wrap whole and align by `vertical-align`; their content-based width is capped by the window, not the parent. A plain `inline` element paints its background and border on each of its lines; its horizontal `margin`/`border`/`padding` take space in the line, vertical ones overflow it without growing it; at a wrap the borderless side stays open (`box-decoration-break: slice`). `ruby` is unsupported. |
+| `display` with [the `table` feature](/guides/tables/) | `table`, `inline-table`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-row`, `table-cell`, `table-column-group`, `table-column`, `table-caption`. Without this feature HTML table elements use block layout. |
 | `position` | `static`, `relative`, `absolute` (against the nearest positioned ancestor, else the window), `sticky` (to the nearest scrollable ancestor or the window, within its parent), `fixed` (offsets, `%`, and content-based width are against the window without the page's scrollbar; doesn't scroll with the page). An ancestor with `transform`, `perspective`, `filter`, `backdrop-filter`, `contain: paint`/`layout`/`strict`/`content`, or such `will-change` contains a fixed box, as in browsers. **Differences:** a fixed box paints above the page whatever its `z-index` (z-index orders fixed boxes among themselves); an `auto` offset puts it at the window's edge, not its in-flow spot |
 | `interactivity` | `auto`, `inert` (inherited): `inert` - the pointer passes through, Tab and `el.focus()` skip it; the look doesn't change. This is how the `inert` attribute and modal dialogs work |
 | `top` / `right` / `bottom` / `left`, `inset` | lengths, `%`, `auto`, `calc()` |
@@ -21,6 +23,8 @@ description: Display, positioning, box properties, lists, flex, and grid - what 
 | `opacity` | number or `%` |
 | `pointer-events` | `auto`, `none` |
 
+<Shot name="css/inline-boxes" alt="Text drawn by rwg with inline boxes: two rounded tags with a green border, a code span on a grey background, and a yellow highlight broken across two lines with a nested orange word." compact />
+
 ## Lists
 
 | Property | Values and notes |
@@ -28,6 +32,8 @@ description: Display, positioning, box properties, lists, flex, and grid - what 
 | `list-style-type`, `list-style-position`, `list-style` | `disc`, `circle`, `square`, `decimal`, `decimal-leading-zero`, `lower-alpha`/`lower-latin`, `upper-alpha`/`upper-latin`, `lower-roman`, `upper-roman`, `disclosure-open`/`disclosure-closed` (small triangles, used by `<summary>`), `none`; inherited. `list-style-position: inside` puts the marker as the first thing in the first line (unless the item starts with a block). The `list-style` shorthand sets type and position |
 
 Numbering honors `<ol start>`, `reversed`, `<li value>`. **No:** `list-style-image`, `::marker`, CSS counters.
+
+<Shot name="css/lists" alt="Lists drawn by rwg: discs with a nested list of circles, upper-roman numbers, a reversed list counting down from 8, and square markers inside the box." compact />
 
 ## Flex and grid
 
@@ -46,3 +52,5 @@ Layout is computed by [taffy](https://github.com/DioxusLabs/taffy).
 `align-content` also works on a plain block (`block`, `inline-block`): taffy shifts child blocks, rwg shifts text lines (lines that don't fit aren't shifted up). The UA sheet gives `button` `align-content: center`, so a fixed-height button's label centers.
 
 **No:** `justify-items`, `justify-self`, `place-*`, `grid-template-areas`, `grid-area`, `grid-auto-rows`/`-columns`. They are stored and have no effect.
+
+<Shot name="css/app-shell" alt="An application window drawn by rwg from these rules: a grey 140px sidebar with Inbox chosen, and a workspace with a toolbar of a title and two buttons above its text." compact />

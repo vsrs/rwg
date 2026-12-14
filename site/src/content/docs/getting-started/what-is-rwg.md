@@ -21,7 +21,8 @@ rwg provides a native UI engine based on HTML, CSS, and JavaScript without a dep
 - **Built in Rust.** The engine, controls, and window hosts are implemented in Rust: memory-safe, compiled, and single-threaded by design - heavy work still runs on other threads and posts results back through [`DocumentRemote`](/concepts/rust-bridge/#heavy-work-and-other-threads).
 - **JSX out of the box.** JavaScript runs in an embedded QuickJS runtime with built-in JSX parsing, allowing developers to write interactive interfaces and reusable components without transpilers or bundlers.
 - **Native rendering.** rwg uses the operating system's own text and graphics stacks: Direct2D and DirectWrite on Windows, CoreGraphics and CoreText on macOS, delivering native-quality text rendering without shipping a separate graphics stack.
-- **Small binary footprint.** The engine itself is about 1.5 MB, or about 3 MB with all features enabled. Optional capabilities can be disabled at compile time to further reduce binary size.
+- **Accessibility and internationalization by design.** [Accessibility](/guides/accessibility/), [right-to-left layout and bidirectional text](/guides/rtl/) (RTL and BiDi), and [input methods](/concepts/keyboard-and-ime/) (IME) have shaped rwg's architecture from the start. The engine exposes document semantics to screen readers, mirrors layouts, and keeps caret movement and selection aligned with mixed-direction text.
+- **Small binary footprint.** On Windows x64, the [minimal checkbox example](/getting-started/installation/#build-a-minimal-native-window) produced a **1.75 MB** release executable with only the Windows host enabled and a **3.55 MB** executable with the default features, including JavaScript.
 - **Memory efficiency.** Computed styles are interned and shared among elements with identical styles. Tag, attribute, and class names use compact strings with inline storage for short names. Infrequently used properties are stored in shared structures. Decoded images are shared across documents within a configurable cache budget (64 MiB by default), and long content, such as textarea lines and log views, is virtualized to minimize the memory footprint of rendering.
 - **Extensibility.** Custom behaviors, rendering, CSS functions, and Rust integration allow developers to extend the engine beyond its built-in capabilities without abandoning the declarative HTML and CSS model.
 
@@ -70,9 +71,9 @@ Both published hosts share the same core capabilities: IME text input, accessibi
 
 Optional capabilities are controlled through Cargo features, all enabled by default: `a11y`, `rtl`, `bidi`, `grid`, `textarea`, `script`, `system-dialogs`, `system-drag-drop`, and `animated-gif`. Disable features you do not need to reduce binary size. See [choosing features](/getting-started/installation/#choosing-features).
 
-Animated image playback\* decodes with the platform's own engine: WIC on Windows, ImageIO on macOS, and a portable library decoder elsewhere.
+Animated image playback\* uses WIC on Windows and ImageIO on macOS by default. The `portable-image` feature selects the portable decoder on both platforms. Other targets use the portable decoder.
 
-\* Only with the `animated-gif` (on by default) or `animated-webp` feature; without them, animated formats render their static first frame.
+\* Animation requires `animated-gif` (on by default) or `animated-webp`. With playback disabled, a decoder that supports the format can still display a static image.
 
 **Built with embedded systems in mind.** rwg is designed for resource-constrained devices as well as desktop workstations: a [JavaScript-free build option](/concepts/scripting/#building-without-javascript) with native controls, memory-efficient interned styles and compact strings, a bounded resource cache, and a single-threaded core with no dependency on an asynchronous runtime.
 

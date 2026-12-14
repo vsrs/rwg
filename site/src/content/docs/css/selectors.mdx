@@ -2,6 +2,7 @@
 title: Selectors
 description: The selector engine - combinators, attribute selectors, pseudo-classes, named states, pseudo-elements, and virtual parts of native controls.
 ---
+import Shot from '../../../components/Shot.astro';
 
 ## Basics and attributes
 
@@ -29,6 +30,8 @@ description: The selector engine - combinators, attribute selectors, pseudo-clas
 
 **No:** `:has()`; `:placeholder-shown`, `:invalid` and the other form pseudo-classes beyond those listed; `:lang()`. An unknown pseudo-class breaks nothing - the rule simply doesn't match.
 
+<Shot name="css/structure" alt="A list drawn by rwg: a bold Name header, then Ada, Grace and Katherine, every odd row shaded and the empty row left out." compact />
+
 ### State pseudo-classes (rwg)
 
 - `:kbd-hover` highlights the current option or menu item during keyboard navigation.
@@ -45,12 +48,16 @@ Any unfamiliar `:name` parses as an element **state** with that name, matching w
 - Names the engine knows but never sets itself: `:expanded`, `:collapsed`, `:current`, `:default`, `:target`, `:link`, `:visited` - ready-made vocabulary for your app.
 - `:state(x)` is the same state as `:x`, spelled the Custom State Pseudo-class way.
 
+<Shot name="css/states" alt="Controls drawn by rwg in their states: a checked checkbox with a bold caption, a greyed disabled one, an indeterminate one in italics, a read-only field with a grey background, a keyboard-focused button with an amber ring, and a Save button in the custom saving state, faded with an ellipsis." compact />
+
 ## Pseudo-elements
 
 - **`::before` / `::after`** create a box from `content`: strings, `attr(name)`, and `open-quote` / `close-quote` (language- and nesting-aware, from the nearest `lang` and `<q>` depth; `no-open-quote` / `no-close-quote` produce nothing), in any combination. Style comes from its own rules, inherited from the element; any `display` (default `inline`), `position: absolute` works. `content: none` / `normal`, a missing `content`, or an unrecognized value (`counter()`, `url()`) - no box. Selectors, `textContent`, markup, and script don't see these boxes; hit-testing goes to the element. `img`, `input`, `textarea`, `select`, `br` have none. **No:** transitions/animations of their style, `::before:hover`.
 - **`::selection { background-color }`** - the selection color in `<input>`, `<textarea>`, and `log-view`. Defaults come from the UA sheet; `color` inside `::selection` is not used.
 - `::marker`, `::placeholder`, `::first-line`, `::first-letter` parse but their rules are **ignored**.
 - An input's placeholder text is painted in `color` at 55% opacity.
+
+<Shot name="css/pseudo" alt="Generated content drawn by rwg: a red asterisk after an Email label, a blue rounded count of 12 before Inbox, and green quotation marks around a sentence." compact />
 
 ## Virtual parts
 
