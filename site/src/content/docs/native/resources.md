@@ -11,21 +11,12 @@ single-file macros and a rust-embed adapter with disk-backed Debug resources.
 
 ## Scheme handlers
 
-A `SchemeHandler` resolves one or more URL schemes to bytes:
+A handler maps one or more URL schemes to bytes. This example serves a stylesheet from memory. It returns an explicit error for unknown paths.
 
-```rust
-use rwg::resources::*;
-
-struct Assets;
-impl SchemeHandler for Assets {
-    fn schemes(&self) -> &[&str] { &["assets"] }
-    fn get(&self, url: &Url) -> Result<Response, LoadError> {
-        // blocking, on a resource worker - never the UI thread
-    }
-}
-
-rwg::register_scheme(Assets);
+```rust file="examples/bridge/examples/assets.rs" lines="1-29"
 ```
+
+From `site/examples`, run `cargo run -p rwg-docs-bridge --example assets`.
 
 - `schemes()` names what the handler serves; registering routes those schemes to it. Any time: loads already queued finish with the old routing, new requests use the new.
 - `get(&self, url)` is blocking and runs on the worker pool. It must be `Send + Sync`.

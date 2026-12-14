@@ -69,7 +69,8 @@ Places where rwg deliberately works differently:
 | `writing-mode` | no |
 | `::before` / `::after` | strings and `attr()` in `content` |
 | `position: sticky` / `fixed` | yes (fixed always above the page) |
-| Floats, tables, multi-column | no (use flex/grid) |
+| [Tables](/guides/tables/) | Enable `table` for HTML tables and CSS table display modes. The default build lays out table elements as blocks. |
+| Floats, multi-column | no (use flex/grid) |
 
 ## Back
 

@@ -2,6 +2,7 @@
 title: Grid layout
 description: Use supported grid tracks, numeric placement and auto flow, with explicit alternatives for unsupported browser grid features.
 ---
+import Shot from '../../../components/Shot.astro';
 
 Use grid for shared rows and columns, such as a settings form or dashboard. Use [Flexbox layout](/guides/flexbox/) for a single row or column whose children size independently. Grid is enabled by default through rwg's `grid` Cargo feature. If the host disables that feature, grid containers fall back to block layout even though grid properties can still be parsed.
 
@@ -47,6 +48,8 @@ The `min-content` and `max-content` keywords above apply to **grid tracks**. `wi
 
 Auto placement puts successive children into the next cell. The first column has a fixed size; the `1fr` column takes a share of the remaining width. `grid-column: 1 / -1` spans the explicit columns from the first to the last line. `min-width: 0` lets the editor fit its column.
 
+<Shot name="guides/grid-settings" alt="A settings form drawn by rwg: Name and Email labels in a fixed first column, their fields filling the second, and a Save button below spanning both." compact />
+
 ## Placement and implicit tracks
 
 ```css
@@ -84,6 +87,8 @@ Line numbers describe boundaries, not cells: three explicit columns have four li
 ```
 
 Choose explicit column counts at breakpoints. Browser recipes such as `repeat(auto-fit, minmax(200px, 1fr))` are not supported. A plain `1fr` track can still be constrained by its items' content minimums; set `min-width: 0` on items that must shrink, and provide a suitable overflow rule.
+
+<Shot name="guides/grid-dashboard" alt="A dashboard grid drawn by rwg: a header across all three columns, a wide cell spanning two, and auto-placed cells filling the rest." compact />
 
 ## Current limits
 

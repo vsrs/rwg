@@ -54,7 +54,7 @@ A path is looked up on the global object first, then among classic-script top-le
 Enable the optional `native-modules` feature when a Rust API should look like a real imported module instead of a set of globals:
 
 ```toml
-rwg = { version = "...", features = ["native-modules"] }
+rwg = { version = "{{rwgVersion}}", features = ["native-modules"] }
 ```
 
 The module is registered at link time. Its default specifier is `@app/` followed by the Rust module name:

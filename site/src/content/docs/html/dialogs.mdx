@@ -2,6 +2,7 @@
 title: Dialogs
 description: The dialog element in rwg - modal and modeless dialogs, dialogs in their own OS window, and the dialog-as-form model.
 ---
+import Shot from '../../../components/Shot.astro';
 
 `<dialog>` is rwg's modal window primitive: a page element that opens over the page (or in an OS window of its own), with focus management, Esc/Enter semantics, and a structured result. This page covers the element, its form model, and `window.showModal`.
 
@@ -20,6 +21,8 @@ description: The dialog element in rwg - modal and modeless dialogs, dialogs in 
   d.on("close", () => console.log(d.returnValue));
 </script>
 ```
+
+<Shot name="controls/dialog" alt="A dialog drawn by rwg: Delete report.txt? It can't be undone, with Cancel and a blue Delete button." code={false} compact />
 
 ## Methods and properties
 

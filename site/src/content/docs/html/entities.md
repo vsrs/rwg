@@ -3,7 +3,9 @@ title: Entities
 description: Character references in rwg - where they are decoded, the numeric forms, and the 171 supported named entities.
 ---
 
-rwg decodes character references in text between tags, in attribute values (quoted and bare), in `<textarea>`, and in `innerHTML` / `insertAdjacentHTML`. Raw-text elements (`<script>`, `<style>`) and script-set values (`textContent`, `value`, `setAttribute`) are **not** decoded - same as in a browser. On serialization, text escapes `&`, `<`, `>` and attributes escape `&`, `"`.
+rwg decodes character references in text between tags, in attribute values (quoted and bare), in `<textarea>`, and in markup assigned to `innerHTML`. Raw-text elements (`<script>`, `<style>`) and script-set values (`textContent`, `value`, `setAttribute`) are **not** decoded - same as in a browser. On serialization, text escapes `&`, `<`, `>` and attributes escape `&`, `"`.
+
+For example, assigning `el.innerHTML = "&amp;"` gives the element one character of text, `&`. Assigning `el.textContent = "&amp;"` preserves all five characters.
 
 ## Numeric references
 

@@ -1,0 +1,16 @@
+---
+title: Sample gallery
+description: Preview native HTML and CSS samples, open their source, and run them on Windows or macOS.
+---
+import SampleGallery from '../../components/SampleGallery.astro';
+
+Switch the site theme to compare light and dark renderings. Each preview links to the guide that explains it. To open a sample in a native window, run the launcher from the repository root with the name printed below the picture.
+
+```sh
+cd site/examples
+cargo run -p rwg-docs-host -- controls/checkbox-states
+```
+
+The launcher adds [the shared sample styles](https://github.com/vsrs/rwg/blob/main/site/samples/_shot.css). The capture tool also reads the opening HTML comment for the size and state of each picture. A live control can start in a different state. For complete Rust applications, see [runnable examples](/examples/).
+
+<SampleGallery/>

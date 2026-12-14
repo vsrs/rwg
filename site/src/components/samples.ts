@@ -6,6 +6,10 @@ const samples = import.meta.glob('../../samples/*/*.html', {
   import: 'default',
 }) as Record<string, string>;
 
+export const sampleNames = Object.keys(samples)
+  .map(path => path.slice('../../samples/'.length, -'.html'.length))
+  .sort();
+
 /** `group/name`'s markup as a reader copies it: without the `<!-- shot -->`
  * comment that tells the capture tool how to take its picture. */
 export function sampleMarkup(name: string): string {

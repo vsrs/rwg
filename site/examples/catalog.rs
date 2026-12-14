@@ -6,5 +6,10 @@ pub struct Checkpoint {
 }
 
 pub const CHECKPOINTS: &[Checkpoint] = &[
+    Checkpoint {
+        name: "porting",
+        title: "rwg - task list",
+        html: include_str!("checkpoints/porting.html"),
+    },
     Checkpoint { name: "quickstart", title: "rwg - first window", html: include_str!("checkpoints/quickstart.html") },
 ];

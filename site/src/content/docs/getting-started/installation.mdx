@@ -69,17 +69,18 @@ Optional features, off by default:
 | `portable-image` | Decode images with the `image` crate instead of the OS decoder. |
 | `ua-themes` | Every platform's built-in control theme, not only the host's. |
 
-A minimal native-only application - no JavaScript, no grid, no textarea - looks like this:
+## Build a minimal native window
+
+For a Windows application that embeds its HTML and needs only the native window host, enable just `win`. On macOS use `mac` instead.
 
 ```toml
 [dependencies]
-rwg = { version = "{{rwgVersion}}", default-features = false,
-        features = ["win", "scheme-file"] }
+rwg = { version = "{{rwgVersion}}", default-features = false, features = ["win"] }
 ```
 
-Leaving out `script` removes the whole JavaScript runtime; the UI is then driven from Rust. What that looks like in practice: [building without JavaScript](/concepts/scripting/#building-without-javascript) and the runnable `site/examples/native`.
+The [minimal example](https://github.com/vsrs/rwg/tree/main/examples/minimal) opens a window with a working checkbox. The built-in control handles clicks even when `script` and the entire JavaScript runtime are absent. See [building without JavaScript](/concepts/scripting/#building-without-javascript) for more examples.
 
-For orientation, one Windows release build of the hello example measured **2.74 MB** with scripting and **1.47 MB** without `script`, `textarea`, and `grid`; removing `script` alone saved about 1 MB. These are example application sizes: the target, feature set, and build profile affect the result. Measure your own application before optimizing - features interact.
+This configuration also disables accessibility, RTL layout, bidirectional text and the other optional features listed above. Enable the capabilities your users need. For example, add `a11y` for screen readers and `rtl` for right-to-left layouts. The latter enables `bidi` automatically.
 
 ## Modified upstream crates
 

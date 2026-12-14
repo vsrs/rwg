@@ -1449,6 +1449,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rwg-example-minimal"
+version = "0.1.0"
+dependencies = [
+ "rwg",
+]
+
+[[package]]
 name = "rwg-example-project-launcher"
 version = "0.1.0"
 dependencies = [

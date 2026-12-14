@@ -1,0 +1,20 @@
+[package]
+name = "rwg-example-minimal"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "minimal"
+path = "src/main.rs"
+
+[features]
+# --no-default-features leaves only the native host for the build target.
+default = ["rwg/default"]
+
+[target.'cfg(windows)'.dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["mac"] }

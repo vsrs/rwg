@@ -2,6 +2,7 @@
 title: Right-to-left text and layout
 description: Lay out Hebrew and Arabic interfaces with dir and direction, mix scripts in one line, isolate user text with bdi, and use logical properties.
 ---
+import Shot from '../../../components/Shot.astro';
 
 rwg lays out right-to-left interfaces: `dir="rtl"` on an element mirrors its layout, and text in Hebrew, Arabic and other right-to-left scripts reads in the right order, mixed with left-to-right words and numbers in the same line.
 
@@ -19,6 +20,8 @@ In a right-to-left box:
 
 `direction: rtl` in CSS does the same as `dir="rtl"`, except that the attribute also isolates the element's text from its neighbours (below). `:dir(rtl)` selects by the nearest `dir` attribute.
 
+<Shot name="rtl/card" alt="A settings card in Hebrew drawn by rwg: the heading, text and list read from the right, the tags run from the right, and the checkbox is right of its caption." compact />
+
 ## Mixed text in one line
 
 The order of characters in a line follows the Unicode Bidirectional Algorithm implemented by rwg's platform text stack: a right-to-left word inside English text reads from the right, numbers and Latin words inside Hebrew read from the left, and punctuation goes where the surrounding direction puts it. Arabic letters join as they should.
@@ -31,6 +34,8 @@ Text from users, such as a name or a file name, can come in either direction. Wr
 | `dir="auto"` | The same for any element: the first strong letter of its text decides its direction. |
 | `<bdo dir="rtl">...</bdo>` | Overrides: every character is laid out right to left, whatever its own direction. |
 | `unicode-bidi` | The CSS behind them: `isolate`, `embed`, `bidi-override`, `isolate-override`, `plaintext`. |
+
+<Shot name="rtl/mixed" alt="Four lines drawn by rwg: an Arabic name in bdi inside an English sentence, Hebrew words in English, a paragraph with dir=auto that starts in Hebrew, and bdo reversing ABC-123." compact />
 
 ## Logical properties
 
@@ -51,6 +56,8 @@ The `margin-`, `padding-`, `inset-` and `border-` families each take `-inline` /
 `<input>` and `<textarea>` edit right-to-left and mixed text. In a right-to-left field the text starts at the right, the caret moves the way the text reads, and a click lands on the character under the pointer. A selection that crosses a change of direction is highlighted in pieces, as in browsers. The arrow keys move the way they point: in a right-to-left field the right arrow goes back towards the start, and in mixed text each press moves the caret one character left or right on screen, never across a word where the direction changes. A `<textarea>`'s line numbers are on its right. With `dir="auto"`, an `<input>` takes its direction from the first strong letter of its value.
 
 A right-to-left form shows a focused text field with its caret at the end, on the left, and a textarea whose lines start on the right, with line numbers on the right.
+
+<Shot name="rtl/fields" alt="A right-to-left form drawn by rwg: a focused text field with its caret at the end, on the left, and a textarea whose lines start on the right, with line numbers on the right." compact />
 
 ## Scroll positions
 

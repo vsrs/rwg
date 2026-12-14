@@ -2,6 +2,7 @@
 title: Themes and dark mode
 description: Theming in rwg - color-scheme, the dark UA sheet, custom properties, platform themes, and window materials.
 ---
+import Shot from '../../../components/Shot.astro';
 
 rwg themes at three levels: the page's own colors, the built-in control look, and the window itself. Dark mode is a first-class input, not a filter - here's how to wire all three.
 
@@ -38,6 +39,8 @@ body   { background-color: var(--bg); color: var(--fg); }
 ```
 
 `:root:dark .x { ... }` and `@media (prefers-color-scheme: dark) { .x { ... } }` follow the same preference with `color-scheme: light dark`. They can differ with a forced `color-scheme: dark` or `light`: media queries still read the preference. `light-dark()` is not supported; the two-block pattern above is the way.
+
+<Shot name="guides/themes-tokens" alt="Two panels drawn by rwg from the same rules: one in the root tokens with an accent badge, one in a region that sets its own surface, with a warning badge; the picture follows the light or dark theme." compact />
 
 ## The control look: UA themes
 

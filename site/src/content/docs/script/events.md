@@ -32,7 +32,8 @@ Type-specific fields:
 | `copy` / `cut` / `paste` | `clipboardData` (with `setData`, as in browsers) |
 | `transition*` | `propertyName`, `elapsedTime` |
 | `animation*` | `animationName`, `elapsedTime` |
-| composition | the composition text and caret |
+| `compositionupdate` | `detail` and `data` refer to the same object with `data`, `caret` and `target` fields. |
+| native drag and drop | `dataTransfer.preview` during the drag, `dataTransfer.data` at drop time. |
 | custom | whatever the `detail` / `data` option held |
 
 ## Listeners
@@ -84,11 +85,20 @@ document.querySelector("#sb").parentElement
 
 ### Drag and drop
 
-`dragenter`, `dragover`, `dragleave`, `drop` - native drops, with the `system-drag-drop` feature ([drag and drop](/native/drag-and-drop/)).
+With `system-drag-drop`, `dragenter`, `dragover`, `dragleave` and `drop` share a `dataTransfer` object for the native drag session. A synthetic `new Event("drop")` has no such object. See [accepting a file](/native/drag-and-drop/#the-js-side).
 
 ### Keyboard and text
 
 `keydown`, `keyup` (`key`, `code`, `location`, modifiers); `textinput` - committed text (a typed character, an IME result); `beforeinput` - before an edit, cancelable (a mask or filter cancels it), with `inputType`; `input` - after an edit; `change` - on commit, not on every edit; `compositionstart` / `compositionupdate` / `compositionend` - IME composition.
+
+During `compositionupdate`, `event.detail.data` holds the provisional text. `event.detail.caret` is an offset in UTF-16 code units within that text. `event.detail.target` is the target clause as a pair of offsets or `null`. The outer `event.target` is still the element. In Rust, the corresponding offsets use UTF-8 bytes.
+
+```js
+document.querySelector("input").on("compositionupdate", event => {
+  const { data, caret, target } = event.detail;
+  console.log(data.slice(0, caret), target);
+});
+```
 
 ### Focus
 

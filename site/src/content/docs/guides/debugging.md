@@ -26,12 +26,14 @@ What lands there, by source:
 
 ## Engine trace switches
 
-Two environment variables turn on detailed tracing (set to any value):
+Set these environment variables before starting the application. The trace switches check for presence, so even `0` enables them. Unset the variable to turn tracing off.
 
 | Variable | Crate | What it traces |
 |---|---|---|
 | `RWG_WIN_DEBUG` | `rwg-win` | per-frame: incremental vs full pump with restyle/layout/paint timings; every D2D frame's draw commands, clip, and damage |
 | `RWG_TRACE_HOVER` | `rwg-engine` | hit-testing and the `:hover` chain: `hit(...)`, `pointer_moved`, `hover_transition`, `apply_hover` |
+| `RWG_MAC_DEBUG` | `rwg-mac` | Frame damage, rendering time and opacity layers on stderr. |
+| `RWG_MAC_DUMP` | `rwg-mac` | Set this to a writable PNG file path. Each window writes to the same file on subsequent frames, replacing the previous image. |
 
 Use them when the question is "what did the engine *do*", not "what did my code do": a hover that doesn't apply, a repaint that covers the wrong rect, a frame that restyles the world.
 

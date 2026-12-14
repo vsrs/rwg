@@ -27,6 +27,7 @@ members = [
     "crates/rwg-logview",
     "crates/rwg-clipboard",
     "examples/hello",
+    "examples/minimal",
     "examples/project-launcher",
     "examples/desktop-bench",
     "examples/bench",

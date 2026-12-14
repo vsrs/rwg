@@ -2,6 +2,7 @@
 title: Forms and controls
 description: Input elements in rwg - what each input type becomes, the built-in controls, and form values.
 ---
+import Shot from '../../../components/Shot.astro';
 
 Every control in rwg is an ordinary element plus a native [behavior](/concepts/events-and-behaviors/), bound by the UA stylesheet through the [`behavior:` property](/css/interaction/#the-behavior-property). This page lists the controls and what each one does; the styling hooks for each are in the behavior's own section.
 
@@ -25,6 +26,8 @@ Every control in rwg is an ordinary element plus a native [behavior](/concepts/e
 
 Both forms share [caret and selection styling](/guides/carets-and-selections/).
 
+<Shot name="controls/text-fields" alt="Five text fields drawn by rwg with their labels: a focused one with its caret, one showing a placeholder, a password as dots, a read-only one and a greyed disabled one." compact />
+
 ## Checkable controls
 
 `input[type=checkbox]` / `[type=radio]` draw their box natively and are styled as ordinary blocks; the mark's color follows the element's `color`. The same behaviors attach to **container** buttons - `<button type=checkbox>` / `<button type=radio>` - which hold arbitrary label content, with the box as a virtual `indicator` part:
@@ -36,6 +39,8 @@ button[type=checkbox] indicator { color: #0a58ca; }
 
 `--rwg-check-size` (13px in the Windows theme, 14px in the macOS theme) sizes the box in both forms; `--rwg-check-gap` (default 6px) sets the indicator-to-caption distance for the button form.
 
+<Shot name="controls/radio-group" alt="A radio group drawn by rwg: Free, Pro chosen, and Team greyed out as disabled." compact />
+
 ## Buttons
 
 `<button>` and `input[type=submit|button|reset]` are push buttons (the input kinds take their label from `value`, with "Submit"/"Reset" defaults). A button's label is centered vertically even with a fixed height (`align-content: center` in the UA sheet). Variants:
@@ -44,6 +49,10 @@ button[type=checkbox] indicator { color: #0a58ca; }
 - `<button type=split>` - a [split button](#split-button): an action area plus a dropdown arrow.
 
 Inside a `<dialog>` or `<form>`, buttons gain default/cancel semantics: [dialogs](/html/dialogs/#the-dialog-is-a-form).
+
+<Shot name="controls/buttons" alt="Buttons drawn by rwg: a blue default button with a focus ring, a plain button, a reset input and a greyed disabled button." compact />
+
+<Shot name="controls/content-buttons" alt="Three content buttons drawn by rwg: a checked checkbox titled Background sync with a description, and two radio buttons, Light chosen and Dark, each with a description under its title." compact />
 
 ## Select
 
@@ -71,13 +80,19 @@ Buttons, unnamed fields, and fields inside a nested form/dialog are excluded.
 
 `<fieldset>` groups controls; `<fieldset disabled>` disables every contained control except those in its first `<legend>`. The legend sits in the top border.
 
+<Shot name="html/fieldset" alt="A form drawn by rwg: an Account group framed with its title in the top border, holding a name field and a checked checkbox; a disabled Sync group with two radio buttons; Cancel and Save buttons." compact />
+
 ## Progress and meter
 
 `<progress>` and `<meter>` are gauges: the element is the track, its virtual `bar` part is the value, both themed by the UA sheet and stylable in CSS. `<progress>` without `value` is indeterminate (an animated bar is opt-in).
 
+<Shot name="html/gauges" alt="Gauges drawn by rwg: two blue progress bars, one wide and one at three eighths, an empty indeterminate track, and three meters - green at a third, amber at a half, red nearly empty." compact />
+
 ## Links
 
 `a[href]` gets the `hyperlink` behavior: keyboard focus, activation on Enter, and a `navigate` request the host decides on (there is no browsing - an app opens links itself, e.g. in the system browser).
+
+<Shot name="controls/links" alt="Text drawn by rwg with two links, and a checkbox whose caption is its label." compact />
 
 ## Split button
 

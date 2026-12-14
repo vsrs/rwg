@@ -92,7 +92,7 @@ The extra `<span class="switch-thumb">` supplies the JS thumb. `pointer-events: 
 
 `dispose()` cancels an armed press and removes the controller's own element/window subscriptions. The caller owns any additional application subscriptions, including the demo's change-status handler. Dispose controllers before removing/replacing their elements; detached DOM nodes do not provide an automatic controller destructor.
 
-The JS body uses the current rwg event and state APIs, not browser-only geometry, `element.style`, `focus()`, `MutationObserver` or Pointer Events. It works with the present script surface. `window.on("deactivate", ...)` handles loss of window activation separately from element blur.
+The JavaScript implementation uses rwg events and control states. It handles loss of window activation with `window.on("deactivate", ...)` separately from element blur. For other controls, the [DOM API](/script/dom-api/) also provides `element.style`, `focus()` and `MutationObserver`.
 
 ## JavaScript: a reusable Element component
 

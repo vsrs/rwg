@@ -2,6 +2,7 @@
 title: Scrolling and scrollbars
 description: Constrain scroll areas, configure reserved and overlay scrollbars, handle horizontal input, and use scroll events and script methods.
 ---
+import Shot from '../../../components/Shot.astro';
 
 Scrolling needs a viewport smaller than its contents. The page has its own scroll area; an element with constrained dimensions can establish another. An HTML title-bar strip remains pinned above the page scroll area; see [Window title and chrome](/html/window-chrome/).
 
@@ -79,6 +80,8 @@ Overlay bars can obscure content at the edge. Leave suitable padding if text or 
 | `scrollbar-thumb-margin` | rwg extension: block and optional inline inset of the thumb within its track. |
 
 These are rwg-painted scrollbars, not browser `::-webkit-scrollbar` pseudo-elements. A hidden bar does not itself make a long region discoverable; provide visible context and preserve keyboard access to its controls.
+
+<Shot name="controls/scrollbars" alt="Two scroll boxes drawn by rwg: on the left a grey bar with room of its own beside the text, on the right a thin bar over the content." compact />
 
 ## Scroll from JavaScript
 

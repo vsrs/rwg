@@ -32,6 +32,8 @@ export default defineConfig({
             { label: '1.2 Installation', slug: 'getting-started/installation' },
             { label: '1.3 Your first window', slug: 'getting-started/first-window' },
             { label: '1.4 Anatomy of a project', slug: 'getting-started/project-structure' },
+            { label: '1.5 Platform support', slug: 'getting-started/platforms' },
+            { label: '1.6 Port a browser interface', slug: 'getting-started/porting' },
           ],
         },
         {
@@ -51,7 +53,8 @@ export default defineConfig({
           label: '3. Examples',
           items: [
             { label: '3.1 Runnable examples', slug: 'examples' },
-            { label: '3.2 Calculator roadmap', slug: 'tutorial' },
+            { label: '3.2 Sample gallery', slug: 'samples' },
+            { label: '3.3 Build a calculator', slug: 'tutorial' },
           ],
         },
         {
@@ -138,6 +141,8 @@ export default defineConfig({
             { label: '8.20 Tooltips', slug: 'guides/tooltips' },
             { label: '8.21 Typography', slug: 'guides/typography' },
             { label: '8.22 Toggle switches', slug: 'native/toggle-switch' },
+            { label: '8.23 Tables and virtual rows', slug: 'guides/tables' },
+            { label: '8.24 Trees and lazy loading', slug: 'guides/trees' },
           ],
         },
         { label: 'Rust API', link: '/api/rwg/' },

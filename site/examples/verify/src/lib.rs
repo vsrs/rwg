@@ -86,6 +86,18 @@ mod tests {
             "You clicked a native rwg interface."
         );
     }
+    #[test]
+    fn ported_list_appends_literal_text_and_skips_empty_input() {
+        let mut doc = page("porting");
+        doc.eval_script("$('#task').value = 'Read <notes>'")
+            .unwrap();
+        click(&mut doc, "#add");
+        click(&mut doc, "#add");
+        assert_eq!(text(&doc, "#tasks li"), "Read <notes>");
+        assert_eq!(doc.query_all("#tasks li").len(), 1);
+        assert!(doc.query("notes").is_none());
+    }
+
     /// Every sample the site shows a picture of (`site/samples`) loads with
     /// no warning, as the page it is: with the shared picture styles.
     #[test]

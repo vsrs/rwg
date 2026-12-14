@@ -34,4 +34,27 @@ The default handler, `FileDropHandler`, prepares a `Vec<DroppedFile>` from a nat
 
 ## The JS side
 
-Drop targets in the page see the ordinary event sequence: `dragenter`, `dragover`, `dragleave`, `drop` ([event types](/script/events/#drag-and-drop)). As in browsers, `dragover` must be cancelled (`preventDefault()`) for a drop to be allowed on the element; `drop` carries the payload your handler's `read` produced.
+A native drag sends `dragenter`, `dragover`, then `dragleave` or `drop`. All listeners in the same drag session see the same `event.dataTransfer` object. Inspect `preview` to decide whether to accept the offer. Its `data` property stays `undefined` until the drop handler reads the data.
+
+With the default file handler, a target can accept a single file and display its name. Cancel `dragover` to allow a drop. Cancel `drop` when you accept the delivered data.
+
+```html
+<div id="zone">Drop one file here</div>
+<script>
+  const zone = document.querySelector("#zone");
+  function singleFile(items) {
+    return items && items.length === 1 && items[0].kind === "file";
+  }
+  zone.on("dragover", event => {
+    if (singleFile(event.dataTransfer?.preview)) event.preventDefault();
+  });
+  zone.on("drop", event => {
+    const files = event.dataTransfer?.data;
+    if (!singleFile(files)) return;
+    event.preventDefault();
+    zone.textContent = files[0].name;
+  });
+</script>
+```
+
+The file handler reads the offer again at drop time, so check the delivered data even if the preview matched. A [script-created event](/script/events/#drag-and-drop) has no native transfer session.
