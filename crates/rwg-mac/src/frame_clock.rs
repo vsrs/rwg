@@ -106,7 +106,6 @@ impl Clock {
             // argument. Run on the main thread, including tracking modes.
             unsafe {
                 let link = view.displayLinkWithTarget_selector(view, objc2::sel!(rwgDisplayTick:));
-                link.setPreferredFramesPerSecond(screen.maximumFramesPerSecond());
                 link.addToRunLoop_forMode(&NSRunLoop::mainRunLoop(), NSRunLoopCommonModes);
                 return Some(Link::AppKit(link));
             }
