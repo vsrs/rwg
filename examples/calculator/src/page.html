@@ -1,0 +1,840 @@
+<title type="system" material="mica titlebar">
+  <div class="titlebar">
+    <img src="app:///logo.png" width="18" height="18" alt="">
+    <span role="label">Calculator</span>
+    <span class="tagline">HTML, CSS, JSX and Rust - rwg</span>
+  </div>
+</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #eef0f4;
+    --card: #ffffff;
+    --card-line: #e1e4ea;
+    --text: #1d2129;
+    --muted: #6b7280;
+    --key: #ffffff;
+    --key-hover: #f3f4f8;
+    --key-down: #e7e9f0;
+    --fn: #f2f3f7;
+    --op: #ebeafe;
+    --op-text: #4c3fd9;
+    --accent: #635bff;
+    --accent-hover: #5248f0;
+    --accent-down: #4136d8;
+    --error: #d93636;
+    --grid: #eceef3;
+    --axis: #b5bac6;
+    --c1: #635bff;
+    --c2: #e5484d;
+    --c3: #12a594;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c;
+      --card: #202127;
+      --card-line: #2d2f37;
+      --text: #eceef3;
+      --muted: #9097a3;
+      --key: #2a2c33;
+      --key-hover: #33363e;
+      --key-down: #3c3f48;
+      --fn: #25272d;
+      --op: #2f2b52;
+      --op-text: #b4adff;
+      --accent: #7a73ff;
+      --accent-hover: #8a84ff;
+      --accent-down: #6a62f0;
+      --error: #ff6b6b;
+      --grid: #282a31;
+      --axis: #4b4f5a;
+      --c1: #8f88ff;
+      --c2: #ff6d72;
+      --c3: #2ec4b0;
+    }
+  }
+
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex;
+    flex-direction: column;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--text);
+    background-color: var(--bg);
+  }
+
+  /* the title strip: the system draws its buttons and background */
+  title { display: flex; }
+  .titlebar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 14px;
+    font-size: 12px;
+    app-region: drag;
+  }
+  .titlebar > * { app-region: drag; }
+  .titlebar .tagline { color: var(--muted); }
+  body:window-inactive .titlebar { opacity: 0.6; }
+
+  calc-app {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 14px;
+    padding: 6px 14px 14px;
+  }
+  .card {
+    background-color: var(--card);
+    border: 1px solid var(--card-line);
+    border-radius: 14px;
+    box-shadow: 0 1px 3px 0 rgba(15, 20, 40, 0.06);
+  }
+
+  /* --- the calculator ------------------------------------------------- */
+  /* as wide as its keypad: the keys keep their size, the window's room
+     brings more of them (CalcApp.layout) */
+  .calc { display: flex; flex-direction: column; gap: 12px; flex: none; min-height: 0; }
+
+  .display { padding: 12px 16px 10px; flex: none; }
+  calc-status { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+  calc-status .mode {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    flex: 1;
+  }
+  calc-status .copy {
+    display: flex; align-items: center; gap: 4px;
+    padding: 2px 8px;
+    border: none; border-radius: 6px;
+    background-color: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    transition: background-color 120ms ease;
+  }
+  calc-status .copy:hover { background-color: var(--key-hover); }
+  calc-status .copy.done { color: var(--accent); }
+
+  /* the expression: a real field - caret, selection, undo, paste */
+  #expr {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+    padding: 0 2px;
+    border: none;
+    background-color: transparent;
+    color: var(--text);
+    caret-color: var(--accent);
+    text-align: right;
+    font-size: 30px;
+    font-weight: 300;
+    line-height: 1.3;
+    transition: font-size 120ms ease;
+  }
+  /* the caret says where typing goes: no ring around the field */
+  #expr:focus, #expr:focus-visible { border: none; outline: none; }
+  #expr.long { font-size: 22px; }
+  #expr.longer { font-size: 17px; }
+
+  calc-result { display: block; min-height: 26px; }
+  calc-result .line {
+    text-align: right;
+    font-size: 17px;
+    color: var(--muted);
+    animation: rise 220ms ease-out;
+  }
+  calc-result .line.final { color: var(--text); font-size: 20px; font-weight: 600; }
+  calc-result .line.error { color: var(--error); animation: shake 360ms ease-in-out; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0px); }
+  }
+  @keyframes shake {
+    0% { transform: translateX(0px); }
+    20% { transform: translateX(-7px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(2px); }
+    100% { transform: translateX(0px); }
+  }
+
+  /* the grid's tracks come from CalcApp.layout: a key's size, a little
+     less when the window is small */
+  calc-keypad {
+    display: grid;
+    gap: 6px;
+    padding: 10px;
+    flex: 0 1 auto;
+    min-height: 0;
+    align-content: start;
+  }
+  calc-keypad .key {
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0;
+    padding: 0;
+    border: 1px solid var(--card-line);
+    border-radius: 9px;
+    background-color: var(--key);
+    color: var(--text);
+    font-size: 17px;
+    transition: background-color 110ms ease, transform 110ms ease;
+  }
+  calc-keypad .key:hover { background-color: var(--key-hover); }
+  calc-keypad .key:active, calc-keypad .key.pressed {
+    background-color: var(--key-down);
+    transform: scale(0.95);
+  }
+  calc-keypad .key.fn { background-color: var(--fn); font-size: 14px; color: var(--muted); }
+  calc-keypad .key.fn:hover { background-color: var(--key-hover); }
+  calc-keypad .key.x { background-color: var(--fn); font-size: 13px; color: var(--muted); }
+  calc-keypad .key.x:hover { background-color: var(--key-hover); }
+  calc-keypad .key.small { font-size: 11px; }
+  calc-keypad .key.op { background-color: var(--op); color: var(--op-text); border-color: transparent; }
+  calc-keypad .key.op:hover { background-color: var(--key-hover); }
+  calc-keypad .key.eq {
+    background-color: var(--accent); color: #ffffff; border-color: transparent;
+    font-size: 22px;
+  }
+  calc-keypad .key.eq:hover { background-color: var(--accent-hover); }
+  calc-keypad .key.eq:active, calc-keypad .key.eq.pressed { background-color: var(--accent-down); }
+  calc-keypad .key img { opacity: 0.9; }
+  calc-keypad .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* the functions that didn't get a key: a native list in ln's place */
+  calc-keypad select.more {
+    /* its cell, not its longest option */
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0 4px 0 8px;
+    border: 1px solid var(--card-line);
+    border-radius: 9px;
+    background-color: var(--op);
+    color: var(--op-text);
+    font-size: 13px;
+  }
+
+  /* --- the plot and the history -------------------------------------- */
+  .side { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .graph { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+
+  plot-legend {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+    padding: 10px 12px 8px; min-height: 30px;
+  }
+  plot-legend .hint { color: var(--muted); flex: 1; }
+  plot-legend .chip {
+    white-space: nowrap;
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 10px 3px 8px;
+    border-radius: 999px;
+    background-color: var(--fn);
+    font-size: 13px;
+    animation: rise 200ms ease-out;
+  }
+  plot-legend .swatch { width: 10px; height: 10px; border-radius: 999px; }
+  plot-legend .c1 .swatch { background-color: var(--c1); }
+  plot-legend .c2 .swatch { background-color: var(--c2); }
+  plot-legend .c3 .swatch { background-color: var(--c3); }
+  plot-legend .spacer { flex: 1; }
+  plot-legend button {
+    white-space: nowrap;
+    border: none; border-radius: 6px; padding: 3px 8px;
+    background-color: transparent; color: var(--muted); font-size: 12px;
+  }
+  plot-legend button:hover { background-color: var(--key-hover); color: var(--text); }
+
+  plot-view {
+    behavior: plot-view;
+    display: block;
+    flex: 1;
+    min-height: 160px;
+    margin: 0 10px 10px;
+    border-radius: 10px;
+    background-color: var(--card);
+    cursor: crosshair;
+    font-size: 11px;
+  }
+  plot-view grid { color: var(--grid); }
+  plot-view axis { color: var(--axis); }
+  plot-view label { color: var(--muted); font-size: 11px; }
+  plot-view curve.c1 { color: var(--c1); }
+  plot-view curve.c2 { color: var(--c2); }
+  plot-view curve.c3 { color: var(--c3); }
+
+  calc-history { display: flex; flex-direction: column; height: 190px; flex: none; }
+  calc-history .head {
+    display: flex; align-items: center; gap: 6px;
+    /* the same with or without its Clear button */
+    height: 38px; box-sizing: border-box;
+    padding: 10px 14px 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.5px;
+    color: var(--muted); text-transform: uppercase;
+  }
+  calc-history .head .spacer { flex: 1; }
+  calc-history .head button {
+    border: none; border-radius: 6px; padding: 2px 8px;
+    background-color: transparent; color: var(--muted);
+    font-size: 11px; text-transform: none; letter-spacing: 0px;
+  }
+  calc-history .head button:hover { background-color: var(--key-hover); color: var(--text); }
+  calc-history .list { flex: 1; overflow-y: auto; padding: 0 6px 8px; }
+  calc-history .entry {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: none; border-radius: 8px;
+    background-color: transparent;
+    color: var(--text);
+    text-align: start;
+    animation: rise 200ms ease-out;
+    transition: background-color 110ms ease;
+  }
+  calc-history .entry:hover { background-color: var(--key-hover); }
+  calc-history .entry .e { flex: 1; color: var(--muted); }
+  calc-history .entry .v { font-weight: 600; }
+  calc-history .empty { color: var(--muted); padding: 8px 10px; }
+</style>
+
+<calc-app>
+  <div class="calc">
+    <div class="display card">
+      <calc-status></calc-status>
+      <input id="expr" placeholder="0" spellcheck="false" autocomplete="off" aria-label="Expression">
+      <calc-result aria-live="polite"></calc-result>
+    </div>
+    <calc-keypad class="card"></calc-keypad>
+  </div>
+  <div class="side">
+    <div class="graph card">
+      <plot-legend></plot-legend>
+      <plot-view id="plot" aria-label="Graph"></plot-view>
+    </div>
+    <calc-history class="card"></calc-history>
+  </div>
+</calc-app>
+
+<script>
+  // The signs the field shows; the Rust parser reads them as its ASCII
+  // operators. Typed * / - turn into them as they're typed.
+  const TIMES = "\u00d7", DIVIDE = "\u00f7", MINUS = "\u2212", ROOT = "\u221a", PI = "\u03c0";
+
+  // A key: [label, what it types, kind, tooltip]. The main block, 5 by 6,
+  // row by row; "ln" is the place the list of the other functions takes.
+  const MAIN = [
+    ["sin", "sin(", "fn", "Sine (radians)"], ["cos", "cos(", "fn", "Cosine"],
+    ["tan", "tan(", "fn", "Tangent"], ["ln", "ln(", "fn", "Natural logarithm"],
+    ["AC", "clear", "fn", "Clear (Esc)"],
+    ["x", "x", "op", "The variable: = plots"], ["x\u02b8", "^", "fn", "Power (^)"],
+    ["(", "(", "fn", ""], [")", ")", "fn", ""], ["back", "back", "fn", "Delete (Backspace)"],
+    ["7", "7"], ["8", "8"], ["9", "9"], [ROOT, "sqrt(", "fn", "Square root"], [DIVIDE, DIVIDE, "op", "Divide (/)"],
+    ["4", "4"], ["5", "5"], ["6", "6"], [PI, PI, "fn", "Pi"], [TIMES, TIMES, "op", "Multiply (*)"],
+    ["1", "1"], ["2", "2"], ["3", "3"], ["%", "%", "fn", "Remainder (7 % 3) or percent (50%)"], [MINUS, MINUS, "op", "Subtract (-)"],
+    ["0", "0", "wide"], [".", "."], ["=", "=", "eq", "Calculate, plot or define (Enter)"], ["+", "+", "op", "Add (+)"],
+  ];
+
+  // The other functions, the most useful first: as many get keys as the
+  // window has room for, the rest are in the list. [label, types,
+  // tooltip, group]
+  const EXTRA = [
+    ["x\u00b2", "^2", "Square", "Powers and roots"],
+    [",", ",", "Between a function's arguments", "Syntax"],
+    ["1/x", "1" + DIVIDE + "(", "Reciprocal", "Arithmetic"],
+    ["log", "log(", "Logarithm, base 10; log(x, b) for base b", "Logarithms"],
+    ["e\u02e3", "exp(", "e to the power", "Exponents"],
+    ["10\u02e3", "10^(", "10 to the power", "Exponents"],
+    ["|x|", "abs(", "Absolute value", "Numbers"],
+    ["n!", "!", "Factorial", "Combinatorics"],
+    ["e", "e", "Euler's number", "Constants"],
+    ["asin", "asin(", "Arcsine", "Trigonometry"],
+    ["acos", "acos(", "Arccosine", "Trigonometry"],
+    ["atan", "atan(", "Arctangent", "Trigonometry"],
+    ["sinh", "sinh(", "Hyperbolic sine", "Hyperbolic"],
+    ["cosh", "cosh(", "Hyperbolic cosine", "Hyperbolic"],
+    ["tanh", "tanh(", "Hyperbolic tangent", "Hyperbolic"],
+    ["\u221b", "cbrt(", "Cube root", "Powers and roots"],
+    ["log\u2082", "log2(", "Logarithm, base 2", "Logarithms"],
+    ["=", "=", "Define: a = 2, f(x) = x^2", "Syntax"],
+    ["<", "<", "Less than: 1 or 0", "Comparisons"],
+    [">", ">", "Greater than: 1 or 0", "Comparisons"],
+    ["?", "?", "If: c ? a : b", "Syntax"],
+    [":", ":", "Else: c ? a : b", "Syntax"],
+    ["mod", "mod(", "Remainder: mod(a, b)", "Arithmetic"],
+    ["min", "min(", "Smallest: min(a, b, ...)", "Numbers"],
+    ["max", "max(", "Largest: max(a, b, ...)", "Numbers"],
+    ["clamp", "clamp(", "clamp(x, low, high)", "Numbers"],
+    ["round", "round(", "Round", "Rounding"],
+    ["floor", "floor(", "Round down", "Rounding"],
+    ["ceil", "ceil(", "Round up", "Rounding"],
+    ["trunc", "trunc(", "Round toward zero", "Rounding"],
+    ["sign", "sign(", "Sign: -1, 0 or 1", "Numbers"],
+    ["fract", "fract(", "Fractional part", "Periodic"],
+    ["atan2", "atan2(", "Angle of (x, y): atan2(y, x)", "Trigonometry"],
+    ["hypot", "hypot(", "Hypotenuse: hypot(a, b)", "Numbers"],
+    ["pow", "pow(", "Power: pow(a, b)", "Powers and roots"],
+    ["\u03c4", "\u03c4", "Tau, 2 pi", "Constants"],
+    ["\u221e", "\u221e", "Infinity", "Constants"],
+    ["nCr", "nCr(", "Combinations: nCr(n, r)", "Combinatorics"],
+    ["nPr", "nPr(", "Permutations: nPr(n, r)", "Combinatorics"],
+    ["\u0393", "gamma(", "Gamma function", "Special"],
+    ["erf", "erf(", "Error function", "Special"],
+    ["erfc", "erfc(", "Complementary error function", "Special"],
+    ["ln\u0393", "lgamma(", "Log of the gamma function", "Special"],
+    ["asinh", "asinh(", "Inverse hyperbolic sine", "Hyperbolic"],
+    ["acosh", "acosh(", "Inverse hyperbolic cosine", "Hyperbolic"],
+    ["atanh", "atanh(", "Inverse hyperbolic tangent", "Hyperbolic"],
+    ["log10", "log10(", "Logarithm, base 10", "Logarithms"],
+    ["log1p", "log1p(", "ln(1 + x), exact near 0", "Logarithms"],
+    ["expm1", "expm1(", "exp(x) - 1, exact near 0", "Exponents"],
+    ["lerp", "lerp(", "lerp(a, b, t)", "Interpolation"],
+    ["step", "step(", "step(edge, x): 0, then 1", "Interpolation"],
+    ["smooth", "smoothstep(", "smoothstep(edge0, edge1, x)", "Interpolation"],
+    ["saw", "sawtooth(", "Sawtooth wave", "Periodic"],
+    ["square", "squarewave(", "Square wave", "Periodic"],
+    ["pw", "piecewise(", "piecewise(condition, value, ..., otherwise)", "Syntax"],
+    ["rand", "random(", "random() in [0, 1), random(a, b)", "Random"],
+    ["normal", "normal(", "normal(), normal(mean, deviation)", "Random"],
+  ];
+
+  // the key's sizes, px; the grid's gap and padding
+  const KEY_W = 54, KEY_H = 42, GAP = 6, PAD = 10;
+
+  class CalcStatus extends Element {
+    mode = "Calculate";
+    copied = false;
+    render() {
+      return [
+        <span class="mode">{this.mode}</span>,
+        <button class={this.copied ? "copy done" : "copy"} title="Copy the result (Ctrl+C / Cmd+C)">
+          <img src="app:///copy.png" width="14" height="14" alt="" />
+          {this.copied ? "Copied" : "Copy"}
+        </button>,
+      ];
+    }
+    ["on click at button.copy"]() {
+      this.post(new Event("calc-copy"));
+    }
+  }
+
+  class CalcResult extends Element {
+    line = "";       // a preview, a result, an error
+    kind = "";       // "", "final", "error"
+    shown = 0;       // bumped per result: a new element, so it animates
+    render() {
+      return <div class={"line " + this.kind} key={"r" + this.shown}>{this.line}</div>;
+    }
+  }
+
+  class CalcKeypad extends Element {
+    cols = 5;        // the grid's size: the main block, and what's around it
+    rows = 6;
+    keyW = 0;        // the size its keys have, px
+    keyH = 0;
+
+    // The keys for a grid of `cols` x `rows`: the main block at the bottom
+    // right, the other functions in the rows above and the columns to its
+    // left, the most useful first; what's left goes in the list.
+    render() {
+      const ec = this.cols - 5, er = this.rows - 6;
+      const slots = [];
+      for (let r = 1; r <= er; r++) for (let c = 1; c <= this.cols; c++) slots.push([r, c]);
+      for (let r = er + 1; r <= this.rows; r++) for (let c = 1; c <= ec; c++) slots.push([r, c]);
+      const shown = EXTRA.slice(0, slots.length);
+      const hidden = EXTRA.slice(slots.length);
+      const at = (r, c, span) => "grid-row: " + r + "; grid-column: " + c + (span ? " / span 2" : "");
+      const keys = shown.map(([label, types, tip], i) => (
+        <button class={"key x" + (label.length > 4 ? " small" : "")} key={"x" + types}
+                data-key={types} title={tip} style={at(...slots[i])}>{label}</button>
+      ));
+      let col = 0;
+      MAIN.forEach(([label, types, kind, tip], i) => {
+        const r = er + 1 + Math.floor(i / 5);
+        if (i % 5 === 0) col = 0;
+        const c = ec + 1 + col;
+        col += kind === "wide" ? 2 : 1;
+        if (types === "ln(" && hidden.length) {
+          keys.push(this.list(hidden, at(r, c)));
+          return;
+        }
+        keys.push(
+          <button class={"key " + (kind || "")} key={types} data-key={types} title={tip || null}
+                  aria-label={types === "back" ? "Delete" : null} style={at(r, c, kind === "wide")}>
+            {types === "back" ? <img src="app:///backspace.png" width="20" height="20" alt="" /> : label}
+          </button>
+        );
+      });
+      return keys;
+    }
+
+    // the native list of `hidden` and ln, by group
+    list(hidden, style) {
+      const all = [["ln", "ln(", "Natural logarithm", "Logarithms"], ...hidden];
+      const groups = [];
+      for (const f of all) {
+        let g = groups.find(g => g.name === f[3]);
+        if (!g) groups.push(g = { name: f[3], fns: [] });
+        g.fns.push(f);
+      }
+      return (
+        <select class="more" key="more" title="More functions" style={style} aria-label="More functions">
+          <option value="" selected>f(x)</option>
+          {groups.map(g => [
+            <option disabled>{"- " + g.name + " -"}</option>,
+            ...g.fns.map(([label, types, tip]) => <option value={types}>{"  " + label + "   " + tip}</option>),
+          ])}
+        </select>
+      );
+    }
+
+    ["on click at button.key"](event, button) {
+      this.post(new Event("calc-key", { data: button.getAttribute("data-key") }));
+    }
+
+    ["on change at select.more"](event, select) {
+      const types = select.value;
+      select.value = "";
+      if (types) this.post(new Event("calc-key", { data: types }));
+    }
+
+    // a key pressed on the keyboard shows on its button for a moment
+    flash(key) {
+      const button = this.$(`button[data-key="${key}"]`);
+      if (!button) return;
+      button.classList.add("pressed");
+      setTimeout(() => button.classList.remove("pressed"), 120);
+    }
+  }
+
+  class CalcHistory extends Element {
+    items = [];
+    render() {
+      return [
+        <div class="head">
+          <img src="app:///history.png" width="14" height="14" alt="" />
+          History
+          <span class="spacer"></span>
+          {this.items.length ? <button class="clear">Clear</button> : null}
+        </div>,
+        <div class="list">
+          {this.items.length
+            ? this.items.map(it => (
+                <button class="entry" key={it.id} data-id={String(it.id)} title="Use again">
+                  {it.plot ? <img src="app:///graph.png" width="16" height="16" alt="" /> : null}
+                  <span class="e">{it.expr}</span>
+                  <span class="v">{it.plot ? "plotted" : it.value}</span>
+                </button>
+              ))
+            : <div class="empty">Results, plotted functions and names appear here.</div>}
+        </div>,
+      ];
+    }
+    ["on click at button.entry"](event, button) {
+      this.post(new Event("calc-recall", { data: Number(button.getAttribute("data-id")) }));
+    }
+    ["on click at button.clear"]() {
+      this.componentUpdate({ items: [] });
+    }
+  }
+
+  class PlotLegend extends Element {
+    curves = [];
+    render() {
+      if (!this.curves.length)
+        return <span class="hint">Type a function of x, like sin(x), and press =</span>;
+      return [
+        ...this.curves.map((c, i) => (
+          <span class={"chip c" + (i + 1)} key={c.expr}>
+            <span class="swatch"></span>{c.label}
+          </span>
+        )),
+        <span class="spacer" key="spacer"></span>,
+        <button class="home" key="home" title="Back to the origin (double click the graph)">Reset view</button>,
+        <button class="clear" key="clear">Clear</button>,
+      ];
+    }
+    ["on click at button.clear"]() { this.post(new Event("plot-clear")); }
+    ["on click at button.home"]() { document.querySelector("#plot").home(); }
+  }
+
+  // The application: the state, and the one place that reacts to the
+  // keys, the keyboard and the other components' events. The components
+  // don't know about each other; their events bubble up to here.
+  class CalcApp extends Element {
+    result = "";      // the last result, to continue from or copy
+    fresh = false;    // a result is shown: an operator goes on from it
+    history = [];
+    nextId = 1;
+
+    // the parts, found when needed: the components mount after this one
+    get input() { return this.$("#expr"); }
+    get status() { return this.$("calc-status"); }
+    get resultLine() { return this.$("calc-result"); }
+    get keypad() { return this.$("calc-keypad"); }
+    get historyList() { return this.$("calc-history"); }
+    get legend() { return this.$("plot-legend"); }
+    get plot() { return this.$("#plot"); }
+    get expr() { return this.input.value; }
+
+    attached() {
+      this.on("calc-key", e => this.press(e.data));
+      this.on("calc-recall", e => this.recall(e.data));
+      this.on("calc-copy", () => this.copy());
+      this.on("plot-clear", () => {
+        this.plot.clear();
+        this.legend.componentUpdate({ curves: [] });
+      });
+      document.on("keydown", e => this.keydown(e));
+      this.input.on("input", () => this.typed());
+      // the keypad gets the room the window has
+      new ResizeObserver(es => this.layout(es[0].contentRect)).observe(this);
+      this.input.focus();
+    }
+
+    // How many keys fit: the plot keeps half the width (380 px at least),
+    // the keypad takes the height under the display. Keys never grow.
+    layout(box) {
+      const graph = Math.max(380, box.width * 0.5);
+      const width = box.width - 14 - graph;
+      const display = this.$(".display").offsetHeight;
+      const height = box.height - display - 12;
+      const fit = (room, key) => Math.floor((room - 2 * PAD + GAP) / (key + GAP));
+      const cols = Math.min(11, Math.max(5, fit(width, KEY_W)));
+      // no row more than the functions need
+      const left = Math.max(0, EXTRA.length - (cols - 5) * 6);
+      const rows = Math.min(6 + Math.ceil(left / cols), 10, Math.max(6, fit(height, KEY_H)));
+      // a key's size: its own, or less where even the main block lacks room
+      const size = (room, n, key, least) =>
+        Math.max(least, Math.min(key, Math.floor((room - 2 * PAD + GAP) / n - GAP)));
+      const w = size(width, cols, KEY_W, 36), h = size(height, rows, KEY_H, 28);
+      const k = this.keypad;
+      if (k.cols === cols && k.rows === rows && k.keyW === w && k.keyH === h) return;
+      k.setAttribute("style",
+        "grid-template-columns: repeat(" + cols + ", " + w + "px); " +
+        "grid-template-rows: repeat(" + rows + ", " + h + "px)");
+      k.componentUpdate({ cols, rows, keyW: w, keyH: h });
+    }
+
+    keydown(e) {
+      const input = this.input;
+      if (e.ctrlKey || e.metaKey) {
+        // the result, unless the field has a selection of its own
+        if (e.code === "KeyC" && (this.fresh || input.selectionStart === input.selectionEnd)) {
+          this.copy();
+          e.preventDefault();
+        }
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        this.keypad.flash("=");
+        return this.commit();
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        return this.set("");
+      }
+      if (e.key === "ArrowUp" && this.history.length) {
+        e.preventDefault();
+        return this.recall(this.history[0].id);
+      }
+      if (e.key.length !== 1) return;
+      const sign = { "*": TIMES, "/": DIVIDE, "-": MINUS }[e.key] || e.key;
+      this.keypad.flash(sign);
+      // a typed = after a name or a function's head (`a`, `f(x, y)`)
+      // defines it; anywhere else it calculates
+      if (e.key === "=" && !this.defining()) {
+        e.preventDefault();
+        return this.commit();
+      }
+      // after a result an operator goes on from it
+      if (this.fresh && /^[+\-*\/^%!]$/.test(e.key)) {
+        e.preventDefault();
+        return this.insert(sign);
+      }
+      // typing anywhere else in the window types into the field
+      if (!input.matches(":focus")) {
+        e.preventDefault();
+        this.insert(sign);
+      }
+    }
+
+    // the field holds just a name or a function's head: = defines it
+    defining() {
+      const text = this.expr.slice(0, this.input.selectionStart);
+      return /^\s*[a-z_]\w*\s*(\(\s*[a-z_]\w*(\s*,\s*[a-z_]\w*)*\s*\))?\s*$/i.test(text);
+    }
+
+    // a key from the keypad or the list
+    press(key) {
+      if (key === "=") return this.defining() ? this.insert("=") : this.commit();
+      if (key === "clear") return this.set("");
+      if (key === "back") return this.back();
+      this.insert(key);
+    }
+
+    // `text` at the caret, over the selection; after a result an operator
+    // goes on from it, anything else starts over
+    insert(text) {
+      const input = this.input;
+      if (this.fresh) {
+        const op = /^[+^%!=<>?:,\u00d7\u00f7\u2212]/.test(text);
+        input.value = op ? this.result : "";
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+      input.setRangeText(text);
+      input.focus();
+      this.typed();
+    }
+
+    // Backspace from the keypad: the selection, or what's before the
+    // caret - a function's name with its bracket
+    back() {
+      const input = this.input;
+      let a = input.selectionStart, b = input.selectionEnd;
+      if (a === b) {
+        const m = this.expr.slice(0, a).match(/([a-z_][a-z0-9_]*\(|.)$/i);
+        if (!m) return input.focus();
+        a -= m[0].length;
+      }
+      input.setRangeText("", a, b);
+      input.focus();
+      this.typed();
+    }
+
+    set(text) {
+      this.input.value = text;
+      this.input.setSelectionRange(text.length, text.length);
+      this.input.focus();
+      this.typed();
+    }
+
+    // the field changed: the signs as shown, its size, the preview
+    typed() {
+      const input = this.input;
+      const text = this.expr;
+      const pretty = text.replaceAll("*", TIMES).replaceAll("/", DIVIDE).replaceAll("-", MINUS);
+      if (pretty !== text) {
+        // one sign for one: the selection stays where it was
+        const a = input.selectionStart, b = input.selectionEnd;
+        input.value = pretty;
+        input.setSelectionRange(a, b);
+      }
+      input.classList.toggle("long", pretty.length > 16 && pretty.length <= 26);
+      input.classList.toggle("longer", pretty.length > 26);
+      this.fresh = false;
+      this.preview();
+    }
+
+    // the live line under the expression
+    preview() {
+      const r = calc.evaluate(this.expr);
+      let line = "", mode = "Calculate";
+      if (r.ok && r.kind === "plot") {
+        mode = "Function of x";
+        line = "Press = to plot";
+      } else if (r.ok && r.kind === "variable") {
+        mode = "Variable";
+        line = r.name + " = " + r.text;
+      } else if (r.ok && r.kind === "function") {
+        mode = "Function";
+        line = "Press = to define " + r.name + "(" + r.params.join(", ") + ")";
+      } else if (r.ok && !/^[0-9.,]+$/.test(this.expr)) {
+        line = "= " + r.text;
+      }
+      this.status.componentUpdate({ mode, copied: false });
+      this.resultLine.componentUpdate({ line, kind: "" });
+    }
+
+    commit() {
+      const input = this.input;
+      if (!this.expr) return;
+      // the brackets left open close here, and show closed
+      const open = this.expr.split("(").length - this.expr.split(")").length;
+      if (open > 0) input.value = this.expr + ")".repeat(open);
+      const r = calc.run(this.expr);
+      const res = this.resultLine;
+      const show = (line, kind) => res.componentUpdate({ line, kind, shown: res.shown + 1 });
+      input.focus();
+      if (!r.ok) return show(r.error, "error");
+      // the next thing typed replaces it; after a value, an operator goes
+      // on from it
+      input.select();
+      if (r.kind === "variable" || r.kind === "function") {
+        // the curves read the names as they are now
+        this.replot();
+        const signature = r.name + "(" + r.params.join(", ") + ")";
+        // a function of one argument is drawn: f(x); a name that's no
+        // longer one takes its curve away
+        if (r.kind === "function" && r.params.length === 1) {
+          this.addCurve(r.name + "(x)", this.expr, r.name);
+        } else {
+          for (const c of this.legend.curves.filter(c => c.fn === r.name)) this.removeCurve(c.expr);
+        }
+        const what = r.kind === "variable" ? r.name + " = " + r.text : signature + " defined";
+        this.remember({ expr: this.expr, value: what });
+        return show(what, "final");
+      }
+      if (r.kind === "plot") {
+        try {
+          this.addCurve(this.expr, "y = " + this.expr);
+        } catch (err) {
+          return show(err.message, "error");
+        }
+        this.remember({ expr: this.expr, plot: true });
+        return show("Plotted", "final");
+      }
+      this.remember({ expr: this.expr, value: "= " + r.text });
+      this.result = r.text.replaceAll(",", "");
+      show("= " + r.text, "final");
+      this.fresh = true;
+    }
+
+    // a curve on the plot and in the legend, newest first; `fn`: the
+    // function it draws, when it's a definition's
+    addCurve(expr, label, fn) {
+      this.plot.plot(expr);
+      const curves = [{ expr, label, fn }, ...this.legend.curves.filter(c => c.expr !== expr)];
+      this.legend.componentUpdate({ curves: curves.slice(0, 3) });
+    }
+
+    removeCurve(expr) {
+      this.plot.unplot(expr);
+      this.legend.componentUpdate({ curves: this.legend.curves.filter(c => c.expr !== expr) });
+    }
+
+    // the names changed: the plot reads them again; a curve that no
+    // longer parses leaves the legend too
+    replot() {
+      this.plot.replot();
+      const kept = this.plot.curves;
+      this.legend.componentUpdate({ curves: this.legend.curves.filter(c => kept.includes(c.expr)) });
+    }
+
+    remember(item) {
+      item.id = this.nextId++;
+      this.history = [item, ...this.history.filter(h => h.expr !== item.expr)].slice(0, 50);
+      this.historyList.componentUpdate({ items: this.history });
+    }
+
+    recall(id) {
+      const item = this.history.find(h => h.id === id);
+      if (item) this.set(item.expr);
+    }
+
+    copy() {
+      const text = this.fresh ? this.result : calc.evaluate(this.expr).text;
+      if (!text) return;
+      calc.copy(text);
+      this.status.componentUpdate({ copied: true });
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => this.status.componentUpdate({ copied: false }), 1400);
+    }
+  }
+</script>

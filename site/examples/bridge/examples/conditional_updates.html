@@ -1,0 +1,77 @@
+<style>
+  body { padding: 24px; }
+  model-demo { display: block; }
+  button { margin: 4px; padding: 6px 12px; }
+  #state { display: block; margin-top: 16px; }
+</style>
+
+<h1>Conditional component updates</h1>
+<p>Compare the rendered model with the current field values below.</p>
+<model-demo id="demo"></model-demo>
+<output id="state">Fields: count=4, model.name=Grace</output>
+
+<script>
+  class ModelDemo extends Element {
+    count = 4;
+    model = { name: "Grace" };
+    renderCount = 0;
+
+    report() {
+      document.querySelector("#state").textContent =
+        "Fields: count=" + this.count + ", model.name=" + this.model.name;
+    }
+
+    ["on click at button.same"]() {
+      this.componentUpdate({ count: 4 });
+      this.report();
+    }
+
+    ["on click at button.change"]() {
+      this.componentUpdate({ count: 5 });
+      this.report();
+    }
+
+    ["on click at button.assign"]() {
+      this.count = 4;
+      this.componentUpdate();
+      this.report();
+    }
+
+    ["on click at button.mutate"]() {
+      this.model.name = "Ada";
+      this.componentUpdate({ model: this.model });
+      this.report();
+    }
+
+    ["on click at button.force"]() {
+      this.componentUpdate();
+      this.report();
+    }
+
+    ["on click at button.replace"]() {
+      this.componentUpdate({
+        model: { ...this.model, name: "Ada" }
+      });
+      this.report();
+    }
+
+    render() {
+      // This counter is diagnostic: it does not request another render.
+      this.renderCount++;
+      return <section>
+        <p class="summary">Rendered: {this.count} / {this.model.name}</p>
+        <p class="renders">Render calls: {this.renderCount}</p>
+        <div>
+          <button class="same">Set count to 4</button>
+          <button class="change">Set count to 5</button>
+          <button class="assign">Assign 4, then force render</button>
+        </div>
+        <div>
+          <button class="mutate">Mutate the existing model</button>
+          <button class="force">Force render</button>
+          <button class="replace">Replace the model</button>
+        </div>
+      </section>;
+    }
+  }
+</script>

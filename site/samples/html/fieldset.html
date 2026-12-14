@@ -1,0 +1,26 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: block; }
+  form { display: flex; flex-direction: column; gap: 12px; }
+  fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+  label { display: flex; align-items: baseline; gap: 6px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; }
+</style>
+<div id="shot">
+  <form>
+    <fieldset>
+      <legend>Account</legend>
+      <label>Name <input value="Ada"></label>
+      <label><input type="checkbox" checked> Keep me signed in</label>
+    </fieldset>
+    <fieldset disabled>
+      <legend>Sync (disabled)</legend>
+      <label><input type="radio" name="s" checked> Every hour</label>
+      <label><input type="radio" name="s"> Never</label>
+    </fieldset>
+    <div class="row"><button>Cancel</button>
+      <button role="default">Save</button></div>
+  </form>
+</div>

@@ -1,0 +1,23 @@
+<style>
+  /* the window takes the page's size (ADR-0187); `size` is width and
+     height at once (ADR-0217) */
+  html   { size:fit-content; min-width:320px; }
+  body   { margin:0; padding:24px 28px; font-size:14px; color:#1b1f23;
+           background-color:#f6f8fa; }
+  h1     { font-size:20px; margin:0 0 4px 0; }
+  .sub   { margin:0 0 16px 0; opacity:0.65; max-width:270px; }
+  label  { display:block; margin:10px 0 3px 0; }
+  input:not([type=checkbox]) { width:260px; }
+  .row   { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
+  button.primary { background-color:#0969da; color:#ffffff; border-color:#0969da; }
+</style>
+
+<h1>Sign in</h1>
+<p class=sub>The window fits this form: <code>html { size: fit-content }</code>.</p>
+<label for=user>User name</label><input id=user autofocus>
+<label for=pass>Password</label><input id=pass type=password>
+<label><input type=checkbox id=keep> Keep me signed in</label>
+<div class=row>
+  <button id=cancel>Cancel</button>
+  <button id=ok class=primary>Sign in</button>
+</div>

@@ -1,0 +1,34 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: grid; grid-template-columns: 100px 260px; gap: 8px 12px; }
+  .box {
+    width: 260px;
+    padding: 4px 6px;
+    border: 1px solid #c9d2cc;
+    font-size: 13px;
+  }
+  .label { font-family: ui-monospace, monospace; font-size: 13px; }
+  .normal { white-space: normal; }
+  .nowrap { white-space: nowrap; overflow: hidden; }
+  .pre { white-space: pre; overflow: hidden; }
+  .pre-wrap { white-space: pre-wrap; }
+  @media (prefers-color-scheme: dark) {
+    .box { border-color: #2d4237; }
+  }
+</style>
+<div id="shot">
+  <div class="label">normal</div>
+  <div class="box normal">Two   spaces and
+    a line break collapse; long lines wrap at the box's edge.</div>
+  <div class="label">nowrap</div>
+  <div class="box nowrap">One line, never wrapped,
+    however long it gets here.</div>
+  <div class="label">pre</div>
+  <div class="box pre">Kept   as written,
+    line breaks and all.</div>
+  <div class="label">pre-wrap</div>
+  <div class="box pre-wrap">Kept   as written,
+and wrapped at the box's edge when a line is too long.</div>
+</div>

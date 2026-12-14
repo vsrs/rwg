@@ -1,0 +1,12 @@
+# The site's examples: a separate cargo workspace with path dependencies
+# on the engine crates. Keep the repository layout when building it.
+[workspace]
+resolver = "2"
+members = ["hello", "headless", "bridge", "native", "capture", "host", "toggle", "verify"]
+
+[workspace.package]
+license-file = "../../LICENSE.md"
+
+[profile.release]
+opt-level = "z"
+lto = true

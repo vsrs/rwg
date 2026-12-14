@@ -1,0 +1,22 @@
+[package]
+name = "rwg-example-calculator"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "calculator"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }
+# the paint and frame contexts of a native element (`<plot-view>`), and a
+# text run for its labels
+rwg-engine = { path = "../../crates/rwg-engine" }
+rwg-paint = { path = "../../crates/rwg-paint" }
+# erf, erfc, gamma and lgamma, which std has only unstably
+libm = "0.2"

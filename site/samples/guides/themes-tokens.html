@@ -1,0 +1,52 @@
+<!-- shot
+width: 440
+-->
+<style>
+  :root {
+    --surface: #ffffff;
+    --text: #202830;
+    --muted: #596775;
+    --accent: #2563eb;
+    --space: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #17212b;
+      --text: #eeeeee;
+      --muted: #a8b5c2;
+      --accent: #8bb4ff;
+    }
+  }
+  #shot { display: flex; gap: 12px; }
+  .panel {
+    width: 190px;
+    padding: var(--space);
+    border: 1px solid var(--muted);
+    border-radius: 6px;
+    background-color: var(--surface);
+    color: var(--text);
+  }
+  .action {
+    margin-top: 8px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background-color: var(--accent);
+    color: white;
+    display: inline-block;
+  }
+  .sidebar { --surface: #2a3a2f; --text: #f0f3ed; --muted: #6f8a78; }
+  .badge { color: var(--badge-color, var(--accent)); font-weight: 600; }
+  .badge.warning { --badge-color: #c46a10; }
+</style>
+<div id="shot">
+  <div class="panel">
+    Tokens on <code>:root</code>
+    <div><span class="badge">accent badge</span></div>
+    <div class="action">Action</div>
+  </div>
+  <div class="panel sidebar">
+    A region's own <code>--surface</code>
+    <div><span class="badge warning">warning badge</span></div>
+    <div class="action">Action</div>
+  </div>
+</div>

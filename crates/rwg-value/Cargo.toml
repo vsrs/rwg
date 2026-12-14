@@ -1,0 +1,13 @@
+[package]
+name = "rwg-value"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Dynamic Value variant used for host<->script interop and behavior calls in the rwg engine."
+
+[dependencies]
+
+[features]
+default = []

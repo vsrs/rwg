@@ -1,0 +1,13 @@
+[package]
+name = "rwg-example-fit-window"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "fit-window"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

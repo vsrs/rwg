@@ -1,0 +1,26 @@
+<!-- shot
+width: 420
+-->
+<style>
+  :root { --accent: #2f7d55; --radius: 8px; }
+  #shot { display: flex; width: fit-content; }
+  .tag {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: var(--radius);
+    background-color:
+      color-mix(in srgb, var(--accent) 15%, transparent);
+    color: var(--accent);
+    &.warn { --accent: #b45309; }
+    &.error { --accent: #c0262d; }
+    & + & { margin-left: 6px; }
+  }
+  :root:dark .tag { --accent: #6fd39b; }
+  :root:dark .tag.warn { --accent: #f2a55a; }
+  :root:dark .tag.error { --accent: #ff7b80; }
+</style>
+<div id="shot">
+  <span class="tag">ready</span>
+  <span class="tag warn">3 warnings</span>
+  <span class="tag error">failed</span>
+</div>

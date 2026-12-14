@@ -1,0 +1,18 @@
+[package]
+name = "rwg-example-components"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "components"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["a11y", "bidi", "grid", "rtl", "scheme-file", "script", "textarea"] }
+
+[dev-dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac"] }
+rwg-text = { path = "../../crates/rwg-text" }
+image = { workspace = true }

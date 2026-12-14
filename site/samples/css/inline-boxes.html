@@ -1,0 +1,32 @@
+<!-- shot
+width: 400
+-->
+<style>
+  #shot { display: block; width: 360px; line-height: 1.6; }
+  .tag {
+    padding: 1px 8px;
+    border: 1px solid #3a8f5c;
+    border-radius: 10px;
+    background-color: #e3f1e7;
+    color: #1e5a37;
+  }
+  code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background-color: #e8ebe6;
+  }
+  .hl { background-color: #ffe08a; padding: 0 2px; }
+  .hl b { background-color: #f6b26b; }
+  @media (prefers-color-scheme: dark) {
+    .tag { background-color: #1d3a29; color: #bfe6cc; border-color: #4caf74; }
+    code { background-color: #233a2d; }
+    .hl { background-color: #6b5a1f; }
+    .hl b { background-color: #8a4f1c; }
+  }
+</style>
+<div id="shot">
+  Filed under <span class="tag">layout</span> and
+  <span class="tag">text</span>: call <code>doc.pump()</code> after
+  a change. <span class="hl">A highlight runs across the line break
+  and <b>nests</b> inside</span>, as in CSS.
+</div>

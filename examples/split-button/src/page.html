@@ -1,0 +1,123 @@
+<!doctype html>
+<html>
+<head>
+  <title>rwg - SplitButton</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { padding: 24px; }
+    h1 { font-size: 26px; margin: 0 0 12px; }
+    p { margin: 8px 0; }
+    .actions { display: flex; gap: 16px; margin: 20px 0; }
+    button[type=split] { min-width: 110px; }
+    #settings-popup, #advanced-popup, #review-popup { width: 340px; padding: 16px; }
+    #settings-popup label { display: block; margin: 8px 0 4px; }
+    #settings-popup input, #settings-popup textarea { display: block; width: 100%; box-sizing: border-box; }
+    #settings-popup textarea { height: 110px; }
+    #settings-popup select, #advanced-popup input { display: block; width: 100%; box-sizing: border-box; }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    #status { display: block; padding: 12px; border: 1px solid #aaa; }
+    #history { height: 170px; overflow: auto; white-space: pre-wrap; margin-top: 12px; }
+    #rtl-menu { direction: rtl; }
+  </style>
+</head>
+<body>
+  <h1>SplitButton</h1>
+  <p>The main area performs an action. The arrow opens a menu or an editable HTML panel.</p>
+  <p>Keyboard: Enter/Space for the main action, Alt+Down/F4 to open, Esc to close.</p>
+  <button>Save</button>
+  <div class="actions">
+    <button id="save" type="split" menu="save-menu">Save</button>
+    <button id="settings" type="split" menu="settings-popup">Settings</button>
+    <button id="rtl" type="split" dir="rtl" menu="rtl-menu">RTL actions</button>
+    <button id="disabled" type="split" menu="save-menu" disabled>Disabled</button>
+  </div>
+  <button id="after" type="button">After the popup</button>
+  <output id="status" aria-live="polite">Ready</output>
+  <pre id="history"></pre>
+
+  <menu id="save-menu" popup aria-label="Save options">
+    <li>Save options</li>
+    <li id="save-as" value="save-as"><span>Save as...</span></li>
+    <li value="save-copy">Save a copy</li>
+    <hr>
+    <li value="export" disabled>Export (disabled)</li>
+    <li id="dynamic">Dynamic command</li>
+  </menu>
+
+  <menu id="settings-popup" popup role="dialog" aria-label="Document settings">
+    <h2>Document settings</h2>
+    <label for="name">Name</label>
+    <input id="name" type="text" value="Untitled" autofocus>
+    <label for="notes">Notes</label>
+    <textarea id="notes">Edit here. Enter inserts a new line.</textarea>
+    <label for="format">Format</label>
+    <select id="format">
+      <optgroup label="Text formats">
+        <option value="plain" label="Plain text" selected>txt</option>
+        <option value="markdown" label="Markdown">md</option>
+      </optgroup>
+      <optgroup label="Unavailable formats" disabled>
+        <option value="pdf" label="PDF">pdf</option>
+      </optgroup>
+    </select>
+    <div class="panel-actions">
+      <button id="advanced" type="split" menu="advanced-popup">Advanced</button>
+      <button id="review" type="split" menu="review-popup">Review</button>
+      <button id="apply" type="button" role="menuitem" value="apply">Apply</button>
+      <button id="close-panel" type="button">Close</button>
+    </div>
+  </menu>
+
+  <menu id="advanced-popup" popup role="dialog" aria-label="Advanced settings">
+    <label for="advanced-text">Document tag</label>
+    <input id="advanced-text" value="Draft" autofocus>
+    <div class="panel-actions">
+      <button id="close-advanced" type="button">Close advanced</button>
+    </div>
+  </menu>
+
+  <menu id="rtl-menu" popup dir="rtl" aria-label="RTL options">
+    <li value="rtl-first">&#x5E4;&#x5EA;&#x5D7; document.txt</li>
+    <li value="rtl-second">&#x5E9;&#x5DE;&#x5D5;&#x5E8; 123</li>
+  </menu>
+
+  <menu id="review-popup" popup role="dialog" aria-label="Review settings">
+    <label for="review-text">Reviewer</label>
+    <input id="review-text" value="Unassigned" autofocus>
+  </menu>
+
+  <script>
+    function report(text) {
+      $("#status").textContent = text;
+      $("#history").textContent += text + "\n";
+      console.log("SPLIT " + text);
+    }
+
+    document.querySelector("#save").on("click", () => report("primary save"));
+    document.querySelector("#settings").on("click", () => report("primary settings"));
+    document.querySelector("#rtl").on("click", () => report("primary rtl"));
+    document.querySelector("#after").on("click", () => report("after"));
+
+    document.on("beforepopup", "[popup], select", function() {
+      if (this.id === "save-menu") document.querySelector("#dynamic").value = "dynamic";
+      report("before " + this.id);
+    });
+    document.on("popupopened", "[popup], select", function() { report("opened " + this.id); });
+    document.on("popupclosed", "[popup], select", function() { report("closed " + this.id); });
+    document.on("change", "#format", function() { report("format " + this.value); });
+
+    document.on("click", "#save-menu > #save-as", function(event) {
+      event.preventDefault();
+      report("direct " + this.value);
+    });
+    document.on("command", "button[type=split]", function(event) {
+      const value = event.detail.value;
+      if (value === "apply") report("apply " + document.querySelector("#name").value);
+      else report("command " + value);
+    });
+    document.on("click", "#close-panel, #close-advanced", event => {
+      event.target.closest(":popup")?.closePopup();
+    });
+  </script>
+</body>
+</html>

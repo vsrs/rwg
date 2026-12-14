@@ -1,0 +1,652 @@
+//! The shared element-mutation surface (ADR-0032 section A): one place for "do the
+//! DOM op + the right invalidation", so `BehaviorCtx` (native behaviors),
+//! `EngineHost` (JS bindings) and the public `Document::*` API can't drift.
+//! `rwg_dom` stages per-node restyle / relayout flags on every mutation, so
+//! these don't call `invalidate_all()` - the pump picks the flags up and
+//! restyles only the touched subtree(s). Structural changes also mark the
+//! parent subtree so `:empty` / `:first-child` / `:last-child` /
+//! `:only-child` on the surviving siblings re-match.
+//!
+//! A few are only reachable with the `script` feature (the `EngineHost`
+//! bindings). A stale / freed `NodeId` (a JS wrapper outliving its node)
+//! resolves to a vacant slot - every entry point bails on
+//! `dom.get(id).is_none()` rather than panicking in `rwg_dom` (review2 P0).
+
+use super::*;
+#[cfg(feature = "script")]
+use rwg_value::names::ident;
+
+/// What a `MutationObserver` record says changed (ADR-0179).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg(feature = "script")]
+pub(crate) enum MutationKind {
+    Attributes,
+    ChildList,
+    CharacterData,
+}
+
+/// One change under a watched node (ADR-0179), delivered to the script
+/// after the turn.
+#[derive(Debug)]
+#[cfg(feature = "script")]
+pub(crate) struct MutationRec {
+    pub kind: MutationKind,
+    pub target: NodeId,
+    /// The watched nodes it reached - the target itself, or an ancestor
+    /// watched with its subtree - as of the change.
+    pub hits: Vec<NodeId>,
+    /// The attribute's name.
+    pub name: Option<String>,
+    /// The attribute's or text's value before the change.
+    pub old: Option<String>,
+    pub added: Vec<NodeId>,
+    pub removed: Vec<NodeId>,
+    pub prev: Option<NodeId>,
+    pub next: Option<NodeId>,
+}
+
+#[cfg(feature = "script")]
+impl MutationRec {
+    fn new(kind: MutationKind, target: NodeId, hits: Vec<NodeId>) -> Self {
+        MutationRec {
+            kind,
+            target,
+            hits,
+            name: None,
+            old: None,
+            added: Vec::new(),
+            removed: Vec::new(),
+            prev: None,
+            next: None,
+        }
+    }
+}
+
+/// A box's sizes as a `ResizeObserver` reports them (ADR-0179): the
+/// content box's offset in the border box and its size, then the border
+/// box's size.
+#[cfg(feature = "script")]
+pub(crate) type BoxSizes = [f32; 6];
+
+impl DocInner {
+    /// After a pump: the watched boxes whose sizes changed since last
+    /// reported, into `resize_log` (ADR-0179). A node with no box reports
+    /// zeros, as a `display: none` element does in a browser.
+    #[cfg(feature = "script")]
+    pub(crate) fn collect_resizes(&mut self) {
+        for i in 0..self.resize_watch.len() {
+            let (n, last) = self.resize_watch[i];
+            let now = self.layout.get(n).map_or([0.0; 6], |b| {
+                let (c, bb) = (b.content_box, b.border_box);
+                [b.padding.left, b.padding.top, c.w, c.h, bb.w, bb.h]
+            });
+            if last != Some(now) {
+                self.resize_watch[i].1 = Some(now);
+                self.resize_log.push((n, now));
+            }
+        }
+    }
+
+    /// Take the recorded changes as the script's raw records (ADR-0179):
+    /// `[kind, target, watched nodes reached, name, old value, added,
+    /// removed, previous sibling, next sibling]` each, node ids as numbers
+    /// (`0`: none). `None` when there are none.
+    #[cfg(feature = "script")]
+    pub(crate) fn take_mutation_values(&mut self) -> Option<rwg_value::Value> {
+        use rwg_value::Value;
+        if self.mutation_log.is_empty() {
+            return None;
+        }
+        let id = |n: NodeId| Value::Float(node_to_u64(n) as f64);
+        let opt = |n: Option<NodeId>| n.map_or(Value::Float(0.0), id);
+        let ids = |v: &[NodeId]| Value::Array(v.iter().map(|&n| id(n)).collect());
+        let text = |s: &Option<String>| s.as_deref().map_or(Value::Null, Value::string);
+        let raw = std::mem::take(&mut self.mutation_log)
+            .iter()
+            .map(|r| {
+                Value::Array(vec![
+                    Value::Float(r.kind as u8 as f64),
+                    id(r.target),
+                    ids(&r.hits),
+                    text(&r.name),
+                    text(&r.old),
+                    ids(&r.added),
+                    ids(&r.removed),
+                    opt(r.prev),
+                    opt(r.next),
+                ])
+            })
+            .collect();
+        Some(Value::Array(raw))
+    }
+
+    /// The watched nodes a change at `n` reaches; empty, with no walk, when
+    /// nothing is watched (ADR-0179).
+    #[cfg(feature = "script")]
+    fn mutation_hits(&self, n: NodeId) -> Vec<NodeId> {
+        if self.mutation_watch.is_empty() {
+            return Vec::new();
+        }
+        let mut hits = Vec::new();
+        for (depth, a) in std::iter::once(n).chain(self.dom.ancestors(n)).enumerate() {
+            if self
+                .mutation_watch
+                .iter()
+                .any(|&(w, subtree)| w == a && (depth == 0 || subtree))
+                && !hits.contains(&a)
+            {
+                hits.push(a);
+            }
+        }
+        hits
+    }
+
+    /// Record an attribute change at `id`, before it's made.
+    #[cfg(feature = "script")]
+    fn record_attr(&mut self, id: NodeId, name: &str) {
+        let hits = self.mutation_hits(id);
+        if hits.is_empty() {
+            return;
+        }
+        let mut rec = MutationRec::new(MutationKind::Attributes, id, hits);
+        rec.name = Some(name.to_owned());
+        rec.old = self.dom.get_attribute(id, name).map(str::to_owned);
+        self.mutation_log.push(rec);
+    }
+
+    /// Record children of `parent` added or removed between `prev` and
+    /// `next` (a removal before it's made, so its ancestors still count).
+    #[cfg(feature = "script")]
+    fn record_children(
+        &mut self,
+        parent: NodeId,
+        added: Vec<NodeId>,
+        removed: Vec<NodeId>,
+        prev: Option<NodeId>,
+        next: Option<NodeId>,
+    ) {
+        let hits = self.mutation_hits(parent);
+        if hits.is_empty() || (added.is_empty() && removed.is_empty()) {
+            return;
+        }
+        let mut rec = MutationRec::new(MutationKind::ChildList, parent, hits);
+        (rec.added, rec.removed, rec.prev, rec.next) = (added, removed, prev, next);
+        self.mutation_log.push(rec);
+    }
+
+    /// Record `id` leaving its parent (`removed`) or arriving where it is
+    /// now (`!removed`), if it has a parent.
+    #[cfg(feature = "script")]
+    pub(crate) fn record_move(&mut self, id: NodeId, removed: bool) {
+        if self.mutation_watch.is_empty() {
+            return;
+        }
+        if let Some(p) = self.dom.parent(id) {
+            let prev = self.dom.children(p).take_while(|&c| c != id).last();
+            let next = self.dom.next_sibling(id);
+            let (a, r) = if removed {
+                (Vec::new(), vec![id])
+            } else {
+                (vec![id], Vec::new())
+            };
+            self.record_children(p, a, r, prev, next);
+        }
+    }
+
+    pub(crate) fn el_set_attr(&mut self, id: NodeId, name: &str, value: &str) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        if self.picker.is_some() && self.dom.get_attribute(id, name) != Some(value) {
+            self.picker_attribute_changed(id, name);
+        }
+        self.popup_attribute_written(id, name);
+        #[cfg(feature = "script")]
+        self.record_attr(id, name);
+        // Only snapshot the old value when someone's listening - a plain
+        // element (the common case, e.g. a class toggle) pays nothing extra.
+        let notify = self.behaviors.contains_key(&id);
+        let old = notify.then(|| self.dom.get_attribute(id, name).map(str::to_owned));
+        if old.as_ref().is_some_and(|o| o.as_deref() == Some(value)) {
+            return; // behavior node, unchanged value -> no dirty, no notify
+        }
+        let inputs = self.dom.layout_inputs_epoch();
+        self.dom.set_attribute(id, name, value);
+        if self.dom.layout_inputs_epoch() != inputs {
+            self.layout_cache.get_mut().invalidate();
+        }
+        self.dirty_flag.set(true);
+        if notify {
+            self.fire_attribute_changed(id, name, old.flatten().as_deref(), Some(value));
+        }
+    }
+
+    pub(crate) fn el_remove_attr(&mut self, id: NodeId, name: &str) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        if self.picker.is_some() && self.dom.get_attribute(id, name).is_some() {
+            self.picker_attribute_changed(id, name);
+        }
+        self.popup_attribute_written(id, name);
+        #[cfg(feature = "script")]
+        if self.dom.get_attribute(id, name).is_some() {
+            self.record_attr(id, name);
+        }
+        let notify = self.behaviors.contains_key(&id);
+        let old = notify.then(|| self.dom.get_attribute(id, name).map(str::to_owned));
+        let inputs = self.dom.layout_inputs_epoch();
+        self.dom.remove_attribute(id, name);
+        if self.dom.layout_inputs_epoch() != inputs {
+            self.layout_cache.get_mut().invalidate();
+        }
+        self.dirty_flag.set(true);
+        if let Some(Some(o)) = old {
+            self.fire_attribute_changed(id, name, Some(&o), None);
+        }
+    }
+
+    /// Run [`Behavior::attribute_changed`] for every behavior on `id` (a
+    /// [`ScriptComponent`] defers `inst.attributeChanged(name, old, new)`).
+    /// Skipped entirely when `id` has no behaviors - the common case.
+    pub(crate) fn fire_attribute_changed(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        old: Option<&str>,
+        new: Option<&str>,
+    ) {
+        let Some(mut list) = self.behaviors.remove(&id) else {
+            return;
+        };
+        let dirty = self.dirty_flag.clone();
+        for a in &mut list {
+            let mut ctx = behavior::BehaviorCtx {
+                d: &mut *self,
+                dirty: &dirty,
+            };
+            a.ctl.attribute_changed(id, name, old, new, &mut ctx);
+        }
+        self.behaviors.insert(id, list);
+    }
+
+    pub(crate) fn el_set_state(&mut self, id: NodeId, state: impl Into<State>, on: bool) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        self.dom.set_state(id, state, on);
+        self.dirty_flag.set(true);
+    }
+
+    #[cfg(feature = "script")]
+    pub(crate) fn el_set_class(&mut self, id: NodeId, class: &str, on: bool) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        let mut set: Vec<String> = self
+            .dom
+            .get_attribute(id, ident::CLASS)
+            .map(|c| c.split_whitespace().map(str::to_owned).collect())
+            .unwrap_or_default();
+        set.retain(|c| c != class);
+        if on {
+            set.push(class.to_owned());
+        }
+        let value = set.join(" ");
+        if self.picker.is_some() && self.dom.get_attribute(id, ident::CLASS) != Some(&value) {
+            self.picker_attribute_changed(id, ident::CLASS);
+        }
+        #[cfg(feature = "script")]
+        self.record_attr(id, ident::CLASS);
+        self.dom.set_attribute(id, ident::CLASS, &value);
+        self.dirty_flag.set(true);
+    }
+
+    /// Overwrite a **text node**'s content in place.
+    pub(crate) fn el_set_text_node(&mut self, id: NodeId, text: &str) {
+        if !self
+            .dom
+            .get(id)
+            .is_some_and(|n| matches!(&n.kind, NodeKind::Text(old) if old != text))
+        {
+            return;
+        }
+        if self.picker.is_some()
+            && self
+                .dom
+                .get(id)
+                .is_some_and(|n| matches!(&n.kind, NodeKind::Text(old) if old != text))
+        {
+            self.picker_content_changed(id);
+        }
+        #[cfg(feature = "script")]
+        if let Some(NodeKind::Text(old)) = self.dom.get(id).map(|n| &n.kind)
+            && old != text
+        {
+            let hits = self.mutation_hits(id);
+            if !hits.is_empty() {
+                let mut rec = MutationRec::new(MutationKind::CharacterData, id, hits);
+                rec.old = Some(old.clone());
+                self.mutation_log.push(rec);
+            }
+        }
+        match self.dom.get_mut(id).map(|n| &mut n.kind) {
+            Some(NodeKind::Text(t)) => {
+                if *t == text {
+                    return;
+                }
+                *t = text.to_string();
+            }
+            _ => return, // freed, or not a text node
+        }
+        // A text node has no style or box of its own - its containing element
+        // must re-lay-out (the inline context re-measures) and repaint.
+        // `mark_restyle_subtree(text)` alone did neither (restyle skips
+        // non-elements), so a `patch()` text update never reached the screen.
+        if let Some(p) = self.dom.parent(id) {
+            self.dom.mark_relayout(p);
+        }
+        self.dirty_flag.set(true);
+    }
+
+    /// Replace an **element**'s children with a single text node. An element
+    /// whose only child already is a text node keeps it and has it
+    /// overwritten in place (no restyle, nothing to reap - the common
+    /// "update a label" case).
+    pub(crate) fn el_set_text_content(&mut self, id: NodeId, text: &str) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        let only_text = {
+            let mut kids = self.dom.children(id);
+            match (kids.next(), kids.next()) {
+                (Some(c), None) => matches!(self.dom.node(c).kind, NodeKind::Text(_)).then_some(c),
+                _ => None,
+            }
+        };
+        // an observer is told the children were replaced, as the DOM does
+        // (ADR-0179): no in-place shortcut then
+        #[cfg(feature = "script")]
+        let watched = !self.mutation_hits(id).is_empty();
+        #[cfg(not(feature = "script"))]
+        let watched = false;
+        if let Some(only) = only_text
+            && !watched
+        {
+            self.el_set_text_node(only, text);
+            return;
+        }
+        self.picker_content_changed(id);
+        #[cfg(feature = "script")]
+        let gone: Vec<NodeId> = if watched {
+            self.dom.children(id).collect()
+        } else {
+            Vec::new()
+        };
+        let doomed = self.dom.descendants(id);
+        self.reap_nodes(&doomed);
+        self.dom.clear_children(id);
+        let t = self.dom.create_text(text);
+        self.dom.append_child(id, t);
+        #[cfg(feature = "script")]
+        if watched {
+            self.record_children(id, vec![t], gone, None, None);
+        }
+        self.dom.mark_restyle_subtree(id);
+        self.dirty_flag.set(true);
+    }
+
+    pub(crate) fn el_append_child(&mut self, parent: NodeId, child: NodeId) {
+        self.picker_content_changed(parent);
+        self.picker_content_changed(child);
+        self.popup_structure_changed();
+        if self.dom.get(parent).is_none() || self.dom.get(child).is_none() {
+            return;
+        }
+        // a move (re-parent), never a removal: `dom.append_child` detaches
+        // `child` first, and its behaviors / listeners / `__els` identity follow
+        // it - do **not** reap.
+        #[cfg(feature = "script")]
+        self.record_move(child, true);
+        let same_parent = self.dom.parent(child) == Some(parent);
+        self.dom.append_child(parent, child);
+        if same_parent && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT) {
+            self.layout_cache.get_mut().note_reorder(parent);
+        }
+        #[cfg(feature = "script")]
+        self.record_move(child, false);
+        self.dom.mark_restyle_subtree(parent);
+        #[cfg(feature = "script")]
+        {
+            self.needs_component_rescan = true;
+        }
+        self.dirty_flag.set(true);
+    }
+
+    #[cfg(any(feature = "script", feature = "table", feature = "tree", test))]
+    pub(crate) fn el_insert_before(
+        &mut self,
+        parent: NodeId,
+        child: NodeId,
+        reference: Option<NodeId>,
+    ) {
+        self.picker_content_changed(parent);
+        self.picker_content_changed(child);
+        self.popup_structure_changed();
+        if self.dom.get(parent).is_none() || self.dom.get(child).is_none() {
+            return;
+        }
+        // `reference` not under `parent` (or freed) -> fall back to append, same
+        // as DOM `insertBefore(c, null)`. A move, never a removal - behaviors /
+        // listeners / `__els` identity ride along, so do **not** reap.
+        let reference = reference.filter(|&r| self.dom.parent(r) == Some(parent));
+        #[cfg(feature = "script")]
+        self.record_move(child, true);
+        let same_parent = self.dom.parent(child) == Some(parent);
+        self.dom.insert_before(parent, child, reference);
+        if same_parent && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT) {
+            self.layout_cache.get_mut().note_reorder(parent);
+        }
+        #[cfg(feature = "script")]
+        self.record_move(child, false);
+        self.dom.mark_restyle_subtree(parent);
+        #[cfg(feature = "script")]
+        {
+            self.needs_component_rescan = true;
+        }
+        self.dirty_flag.set(true);
+    }
+
+    pub(crate) fn el_remove_node(&mut self, id: NodeId) {
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        let parent = self.dom.parent(id);
+        #[cfg(feature = "script")]
+        self.record_move(id, true);
+        let mut doomed = self.dom.descendants(id);
+        doomed.push(id);
+        self.reap_nodes(&doomed);
+        self.dom.remove(id);
+        if let Some(p) = parent {
+            self.dom.mark_restyle_subtree(p);
+        }
+        self.dirty_flag.set(true);
+    }
+
+    /// Replace an element's children by parsing `html`. Reaps the freed subtree
+    /// (behaviors + native listeners + queues its keys for the script engine).
+    pub(crate) fn el_replace_children_with_html(&mut self, id: NodeId, html: &str) {
+        self.picker_content_changed(id);
+        if self.dom.get(id).is_none() {
+            return;
+        }
+        #[cfg(any(feature = "table", feature = "vtree"))]
+        let context = self.dom.node(id).as_element().map(|e| e.name.to_string());
+        #[cfg(any(feature = "table", feature = "vtree"))]
+        let id = self.dom.ensure_template_content(id).unwrap_or(id);
+        #[cfg(feature = "script")]
+        let watched = !self.mutation_hits(id).is_empty();
+        #[cfg(feature = "script")]
+        let gone: Vec<NodeId> = if watched {
+            self.dom.children(id).collect()
+        } else {
+            Vec::new()
+        };
+        let doomed = self.dom.descendants(id);
+        self.reap_nodes(&doomed);
+        self.dom.clear_children(id);
+        #[cfg(any(feature = "table", feature = "vtree"))]
+        let frag = html::parse_fragment(&mut self.dom, html, context.as_deref());
+        #[cfg(not(any(feature = "table", feature = "vtree")))]
+        let frag = html::parse_fragment(&mut self.dom, html, None);
+        let kids: Vec<NodeId> = self.dom.children(frag).collect();
+        for &k in &kids {
+            self.dom.append_child(id, k);
+        }
+        #[cfg(feature = "script")]
+        if watched {
+            self.record_children(id, kids, gone, None, None);
+        }
+        self.dom.remove(frag);
+        self.dom.mark_restyle_subtree(id);
+        #[cfg(feature = "script")]
+        {
+            self.needs_component_rescan = true;
+        }
+        self.dirty_flag.set(true);
+    }
+}
+
+impl Document {
+    // --- mutation -------------------------------------------------
+
+    pub fn set_state(&mut self, id: NodeId, state: impl Into<State>, on: bool) {
+        self.inner.borrow_mut().el_set_state(id, state, on);
+    }
+
+    /// Whether the text field `id` types over its text (Insert toggles it;
+    /// the `:overwrite` state, ADR-0143).
+    pub fn overwrite(&self, id: NodeId) -> bool {
+        crate::behavior::overwrites(&self.inner.borrow().dom, id)
+    }
+
+    /// Switch the text field `id` to overwriting or inserting, as Insert
+    /// does (ADR-0143).
+    pub fn set_overwrite(&mut self, id: NodeId, on: bool) {
+        self.set_state(id, StateKind::Overwrite, on);
+    }
+
+    /// Set an attribute of the element `id`; a freed id or another node
+    /// kind is ignored ([`Self::try_set_attribute`] reports it).
+    pub fn set_attribute(&mut self, id: NodeId, name: &str, value: &str) {
+        self.inner.borrow_mut().el_set_attr(id, name, value);
+    }
+
+    /// [`Self::set_attribute`], with an error when `id` is gone or isn't an
+    /// element (ADR-0164).
+    pub fn try_set_attribute(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        value: &str,
+    ) -> Result<(), DocumentError> {
+        self.element(id)?;
+        self.set_attribute(id, name, value);
+        Ok(())
+    }
+
+    /// Remove an attribute of the element `id`; see [`Self::set_attribute`].
+    pub fn remove_attribute(&mut self, id: NodeId, name: &str) {
+        self.inner.borrow_mut().el_remove_attr(id, name);
+    }
+
+    /// [`Self::remove_attribute`], with an error when `id` is gone or isn't
+    /// an element.
+    pub fn try_remove_attribute(&mut self, id: NodeId, name: &str) -> Result<(), DocumentError> {
+        self.element(id)?;
+        self.remove_attribute(id, name);
+        Ok(())
+    }
+
+    /// `Ok` when `id` is a live element.
+    pub(crate) fn element(&self, id: NodeId) -> Result<(), DocumentError> {
+        match self.inner.borrow().dom.get(id).map(|n| &n.kind) {
+            None => Err(DocumentError::NoSuchNode(id)),
+            Some(NodeKind::Element(_)) => Ok(()),
+            Some(_) => Err(DocumentError::NotAnElement(id)),
+        }
+    }
+
+    /// Set the text of `id`, like the DOM's `textContent` setter: a **text
+    /// node** is overwritten in place; an **element**'s children are
+    /// replaced by a single text node holding `text` (taken literally - no
+    /// markup is parsed; [`Self::set_inner_html`] parses). Freed ids and
+    /// other node kinds are ignored ([`Self::try_set_text`] reports them).
+    pub fn set_text(&mut self, id: NodeId, text: &str) {
+        let mut d = self.inner.borrow_mut();
+        match d.dom.get(id).map(|n| &n.kind) {
+            Some(NodeKind::Text(_)) => d.el_set_text_node(id, text),
+            Some(NodeKind::Element(_)) => d.el_set_text_content(id, text),
+            _ => {}
+        }
+    }
+
+    /// [`Self::set_text`], with an error when `id` is gone or is neither an
+    /// element nor a text node (ADR-0164).
+    pub fn try_set_text(&mut self, id: NodeId, text: &str) -> Result<(), DocumentError> {
+        match self.inner.borrow().dom.get(id).map(|n| &n.kind) {
+            Some(NodeKind::Text(_) | NodeKind::Element(_)) => {}
+            None => return Err(DocumentError::NoSuchNode(id)),
+            Some(_) => return Err(DocumentError::NotAnElement(id)),
+        }
+        self.set_text(id, text);
+        Ok(())
+    }
+
+    /// Replace the children of the element `id` with parsed `html_src`; a
+    /// freed id or another node kind is ignored
+    /// ([`Self::try_set_inner_html`] reports it).
+    pub fn set_inner_html(&mut self, id: NodeId, html_src: &str) {
+        // `el_replace_children_with_html` reaps the freed subtree (behaviors +
+        // native listeners) and queues its keys; `reap_script_side` then drops
+        // their QuickJS listeners. One protocol, shared with the JS path.
+        self.inner
+            .borrow_mut()
+            .el_replace_children_with_html(id, html_src);
+        self.reap_script_side();
+    }
+
+    /// [`Self::set_inner_html`], with an error when `id` is gone or isn't an
+    /// element (ADR-0164).
+    pub fn try_set_inner_html(&mut self, id: NodeId, html_src: &str) -> Result<(), DocumentError> {
+        self.element(id)?;
+        self.set_inner_html(id, html_src);
+        Ok(())
+    }
+
+    /// Remove the node `id` and everything under it, as the DOM's
+    /// `el.remove()`: its behaviors detach, its listeners go, its ids are
+    /// freed. A freed id, or the document node itself, is ignored
+    /// ([`Self::try_remove`] reports them).
+    pub fn remove(&mut self, id: NodeId) {
+        if id == self.document() {
+            return;
+        }
+        self.inner.borrow_mut().el_remove_node(id);
+        self.reap_script_side();
+    }
+
+    /// [`Self::remove`], with an error when `id` is gone or is the document
+    /// node.
+    pub fn try_remove(&mut self, id: NodeId) -> Result<(), DocumentError> {
+        if self.inner.borrow().dom.get(id).is_none() {
+            return Err(DocumentError::NoSuchNode(id));
+        }
+        if id == self.document() {
+            return Err(DocumentError::NotAnElement(id));
+        }
+        self.remove(id);
+        Ok(())
+    }
+}

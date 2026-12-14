@@ -1,0 +1,28 @@
+{
+  "name": "rwg-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "api": "node scripts/api-docs.mjs",
+    "shots": "cargo run --manifest-path examples/Cargo.toml -p rwg-docs-capture -- --all",
+    "test": "node --test plugins/remark-code-imports.test.mjs",
+    "dev": "astro dev --host 127.0.0.1",
+    "check": "astro check",
+    "build": "npm run api && astro build && node scripts/check-links.mjs",
+    "preview": "astro preview --host 127.0.0.1",
+    "verify": "npm test && npm run check && npm run build"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.42.6",
+    "astro": "^7.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@astrojs/markdown-remark": "^7.3.10",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "rwg-example-external-assets"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "external-assets"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }
+
+[dev-dependencies]
+rwg-text = { path = "../../crates/rwg-text" }
+image = { workspace = true }

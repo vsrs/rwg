@@ -1,0 +1,64 @@
+<!doctype html>
+<html><head><title>Native trees</title><style>
+* { box-sizing:border-box }
+html,body { margin:0;height:100%;font-family:Segoe UI;font-size:14px;color:#243146;background:#f4f6fa }
+body { padding:24px;display:flex;flex-direction:column;gap:14px }
+h1 { margin:0;font-size:24px } p { margin:0;color:#526078 }
+.panes { display:flex;gap:20px;flex:1;min-height:0 }
+section { display:flex;flex-direction:column;gap:12px;min-height:0 }
+aside { width:250px;flex-shrink:0 } main { flex:1;min-width:0 }
+h2 { font-size:16px;margin:0 }
+ul[type=tree] { margin:0;padding:10px;background:white;border:1px solid #cbd4e2;border-radius:6px;overflow:auto;flex:1;min-height:0 }
+li { line-height:26px }
+.label { padding:2px 6px;border-radius:3px }
+.kind { color:#71809a;font-size:12px;margin-left:12px }
+.detail { display:block;font-size:12px;color:#71809a;line-height:20px }
+button { padding:5px 12px } .toolbar { display:flex;gap:8px;align-items:center }
+input:not([type=checkbox]) { width:180px }
+textarea { width:100%;height:62px;flex-shrink:0 }
+ul[type=tree] { tree-selection-area:row; --tree-indent:20px }
+ul[type=tree] row:hover { background:#edf2fa }
+ul[type=tree] expander:hover { background:#dbe8fb;border-radius:3px }
+ul[type=tree] expander:active { background:#b9d1f4 }
+ul[type=tree] [role=icon] { color:#b88724;margin-right:5px }
+ul[type=tree] li[expanded] > [role=expander] { transform:rotate(90deg) }
+ul[type=tree] selection { background:#e2e7ee }
+ul[type=tree] selection.focused { background:#c9dfff;color:#152f55 }
+ul[type=tree].compact { tree-selection-area:label;tree-hit-area:label;tree-expand-trigger:content-click }
+ul[type=tree].compact content { min-height:20px;line-height:20px }
+ul[type=tree].compact expander,ul[type=tree].compact [role=expander] { min-height:20px;line-height:20px }
+ul[type=tree].classic { tree-lines:branches }
+ul[type=tree].classic line { border:1px dotted #8a97ac }
+ul[type=tree].classic expander { width:16px;height:16px;align-self:center;margin:3px 2px;background:white;border:1px solid #8794a8;content:"+";font-size:12px;line-height:14px }
+ul[type=tree].classic [role=expander] { width:16px;height:16px;align-self:center;margin:3px 2px }
+ul[type=tree].classic expander.expanded { content:"-" }
+ul[type=tree].editor { tree-lines:guides;background:#f8f9fc }
+ul[type=tree].editor line { opacity:0;border-color:#bac5d6 }
+ul[type=tree].editor:hover line { opacity:0.6 }
+ul[type=tree].editor line.active-path,ul[type=tree].editor line.hover-path { opacity:1;border-color:#5174a8 }
+ul[type=tree].rich content { padding:5px 3px }
+.styles { display:flex;gap:6px }
+</style></head><body>
+<h1>Native trees</h1>
+<p>Arrow keys navigate; Left/Right collapse and expand. Shift selects a range, Ctrl toggles an item. F2 edits a file name; Enter submits, Escape cancels.</p>
+<div class=styles><button id=style-explorer>Explorer</button><button id=style-compact>Compact</button><button id=style-classic>Branches</button><button id=style-editor>Guides</button><button id=style-rich>Rich content</button></div>
+<div class=panes>
+<aside><section style="height:100%"><h2>Authored HTML</h2>
+<ul type=tree id=static aria-label="Project navigation" selection=multiple>
+  <li key=project expanded><span role=icon aria-hidden=true>+</span><span class=label role=label>Project</span><ul>
+    <li key=src expanded><span class=label role=label>src</span><ul><li key=lib><span class=label role=label>lib.rs</span></li><li key=main><span class=label role=label>main.rs</span></li></ul></li>
+    <li key=tests><span role=expander>&gt;</span><span class=label role=label>tests</span><ul><li><span class=label role=label>native.rs</span></li></ul></li>
+    <li key=manifest><span class=label role=label>Cargo.toml</span></li>
+    <li key=actions><span role=label>Build options</span><span class=kind>local</span><input type=checkbox aria-label="Enable build"><button>Run</button></li>
+  </ul></li>
+</ul></section></aside>
+<main><section style="height:100%"><h2>Virtual source</h2>
+<div class=toolbar><button id=refresh>Refresh branch</button><button id=last>Reveal last file</button></div>
+<ul type=tree id=files aria-label="Virtual files" selection=multiple>
+  <template id=folder><li aria-labelledby=name><span id=name class=label role=label field=name></span><span class=kind aria-hidden=true>folder</span></li></template>
+  <template id=file><li aria-labelledby=name><span id=name class=label role=label field=name editable></span></li></template>
+  <template id=detail><li aria-labelledby=name aria-describedby=description><span id=name class=label role=label field=name editable></span><span id=description class=detail field=detail></span></li></template>
+</ul></section></main>
+</div>
+<textarea id=notes aria-label="Notes">Notes: focus stays inside the content. Use Tab to move between controls.</textarea>
+</body></html>

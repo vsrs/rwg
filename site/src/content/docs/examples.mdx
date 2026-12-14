@@ -1,0 +1,113 @@
+---
+title: Runnable examples
+description: Open the documentation's pages and samples in a real window, the toggle-switch comparison and the repository's larger galleries.
+---
+import GalleryItem from '../../components/GalleryItem.astro';
+
+The sample gallery uses native rwg renderings. Each sample opens in a real window. The supplied native host and the headless verifier load these same files; the examples are not browser simulations.
+
+## Open a sample
+
+From the repository root:
+
+```sh
+cd site/examples
+cargo run -p rwg-docs-host -- controls/checkbox-states
+cargo run -p rwg-docs-host -- --list
+```
+
+`--list` prints every page and sample. The native host requires Windows or macOS. Other build targets can use the [headless checks](/guides/testing-ui/). The samples live in `site/samples/`; edit one, close the window and run it again.
+
+## Rust and JavaScript toggle switches
+
+Run the side-by-side native/JS comparison from the repository root:
+
+```sh
+cd site/examples
+cargo run -p rwg-docs-host -- toggle-switch
+cargo test -p rwg-docs-toggle
+```
+
+The [toggle-switch article](/native/toggle-switch/) includes all three implementations, shared CSS/markup and an actual native rendering. Try labels, keyboard input, animation reversal, reduced motion, disabled states and the common programmatic API.
+
+## Gallery of the repository's examples
+
+For shared external JS/CSS, run `cargo run -p rwg-example-external-assets`
+from the repository root. Two HTML pages reuse one JSX component and a
+stylesheet with a relative CSS import, with independent counters. See
+[Shared JavaScript and CSS](/guides/external-assets/).
+
+Larger examples live in the repository's `examples/`. Each opens a window
+on Windows; run them from the **repository root**, not from
+`site/examples`. The screenshots are of those windows.
+
+<GalleryItem name="inputs" title="Form controls" alt="The inputs example: a page of text fields with their labels, under a card heading about live value and input events.">
+Text fields, password, checkboxes and radios, content buttons, `<select>`
+with its dropdown window, buttons and tooltips; every event lands in a log.
+</GalleryItem>
+
+<GalleryItem name="reactor" title="Components and JSX" alt="The reactor example: a click counter button, a keyed list of removable chips, and a stateless render saying Hello, Ada.">
+`render()` with JSX, `componentUpdate`, keyed lists - live, in a window.
+</GalleryItem>
+
+The headless `components` example also demonstrates parent-supplied labels
+and JSX content while preserving a counter's count and a panel's expanded
+state. Run `cargo run -p rwg-example-components -- --updates`; see
+[Component inputs and local state](/script/components/updates/).
+
+<GalleryItem name="editor" title="Text editor" alt="The editor example: Rust code with syntax colours and line numbers on the left, Markdown notes highlighted by a script on the right, under a toolbar of Check, Fold and Chip.">
+Two `<textarea>` editors: a Rust highlighter written in Rust, a Markdown one
+in script; folding, marks and inline chips.
+</GalleryItem>
+
+<GalleryItem name="frameset" title="IDE layout" alt="The frameset example: explorer, editor, output and properties panes split by dividers, with a blue status bar.">
+Panes sized by `cols` / `rows`, with dividers you drag or move with the
+keyboard.
+</GalleryItem>
+
+<GalleryItem name="logview" title="Log view" alt="The log view example: dark rows of timestamped log lines with coloured levels and links, line numbers, and Wrap, Line numbers, Follow and Top buttons.">
+200 000 lines in a `log-view`: wrapping, line numbers, follow mode, links.
+</GalleryItem>
+
+<GalleryItem name="titlebar" title="Custom title bar" alt="The titlebar example: a dark title bar of plain markup with tabs One, Two, Three and window buttons, above a page explaining it.">
+A title bar of ordinary markup in `<title>`: drag regions, tabs, window
+buttons, Snap Layouts on the maximize button.
+</GalleryItem>
+
+<GalleryItem name="rtl" title="Right to left" alt="The rtl example: a Hebrew settings form laid out right to left, with fields, checkboxes, radios, a select and a textarea of mixed Hebrew and English text.">
+A settings form in Hebrew: mirrored layout, controls and scrollbars, text
+of mixed directions, an editor.
+</GalleryItem>
+
+<GalleryItem name="anim" title="Animations" alt="The anim example: cards of hover buttons, a toggle with a slow transition, and a column of timing functions from linear to bounce-out.">
+CSS transitions and `@keyframes`, timing functions, show / hide with
+`@starting-style`.
+</GalleryItem>
+
+<GalleryItem name="lists" title="Lists" alt="The lists example: cards of bullet lists, nested lists, decimal, letter and roman numbering, counting from a start and reversed, and inside markers.">
+List markers: bullets, numbering styles, `start` and `reversed`, markers
+inside and outside.
+</GalleryItem>
+
+<GalleryItem name="images" title="Images" alt="The images example: a tiled striped background and cards of images in their natural sizes, one sized by width only, and a missing one that paints nothing.">
+Images from the host's `app://` assets: tiled backgrounds, natural and
+given sizes, a missing image.
+</GalleryItem>
+
+<GalleryItem name="decorations" title="Text decoration" alt="The decorations example: underlined, overlined and struck-through text, and solid, double, dotted, dashed and wavy underlines.">
+Underline, overline and line-through, alone and together, in every line
+style.
+</GalleryItem>
+
+The image gallery supplies its own configured asset bundle; its image URLs are not global resources available to any document. `cargo run -p rwg-example-ime` (IME composition) and `cargo run -p rwg-example-hello` (the smallest window) are worth a look too.
+
+Run `cargo test -p rwg-docs-verify --test native_guides` from `site/examples` to check the native bridge, background work, assets, behaviors and virtual parts. See [Select](/guides/select/) and [Typography](/guides/typography/) for the corresponding gallery walkthroughs.
+
+## Verify behavior
+
+```sh
+cd site/examples
+cargo test -p rwg-docs-verify
+```
+
+The verifier loads the quickstart page and every sample, and checks real rwg script execution and the native host helpers. It uses deterministic text measurement, so it cannot establish native font appearance, system IME behavior or popup geometry. See [testing UI](/guides/testing-ui/) for those boundaries.

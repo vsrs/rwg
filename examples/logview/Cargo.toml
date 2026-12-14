@@ -1,0 +1,14 @@
+[package]
+name = "rwg-example-logview"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "logview"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }
+rwg-logview = { path = "../../crates/rwg-logview" }

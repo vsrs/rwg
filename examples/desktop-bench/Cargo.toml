@@ -1,0 +1,24 @@
+[package]
+name = "rwg-desktop-bench"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "desktop"
+path = "src/main.rs"
+
+[features]
+script = ["rwg/script"]
+a11y = ["rwg/a11y"]
+
+[dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "vsync", "table", "vtree", "textarea", "bidi"] }
+rwg-text = { path = "../../crates/rwg-text" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[dev-dependencies]
+image = { workspace = true }

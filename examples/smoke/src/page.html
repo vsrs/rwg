@@ -1,0 +1,30 @@
+
+<title>
+  <div class="bar" style="app-region: drag">
+    <span class="name" role="label" style="app-region: drag">rwg smoke</span>
+    <div class="spacer" style="app-region: drag"></div>
+    <div class="cap" style="app-region: minimize">&#x2212;</div>
+    <div class="cap" style="app-region: maximize">&#x25A1;</div>
+    <div class="cap" style="app-region: close">&#x2715;</div>
+  </div>
+</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { font-size: 13px; background-color: #fafafa; }
+  .bar { display: flex; align-items: center; height: 36px; background-color: #24292f; color: #eee; }
+  .name { padding-left: 12px; }
+  .spacer { flex: 1; height: 100%; }
+  .cap { display: flex; align-items: center; justify-content: center; width: 46px; height: 100%; }
+  .cap:hover { background-color: #3a4048; }
+  /* fixed geometry: see the module docs */
+  #tip { position: absolute; left: 20px; top: 20px; width: 140px; height: 30px; background-color: #dde; }
+  #sel { position: absolute; left: 20px; top: 80px; width: 160px; }
+  #btn { position: absolute; left: 20px; top: 140px; width: 120px; height: 30px; }
+</style>
+<div id="tip" title="Smoke tip">hover me</div>
+<select id="sel">
+  <option value="a" selected>Alpha</option>
+  <option value="b">Beta</option>
+  <option value="c">Gamma</option>
+</select>
+<button id="btn" accesskey="p" aria-keyshortcuts="Alt+P">Press</button>

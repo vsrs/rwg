@@ -1,0 +1,193 @@
+---
+title: Toggle switch in Rust and JavaScript
+description: Compare native Rust, JavaScript controller and Switch extends Element implementations of an animated toggle.
+---
+import { Code } from '@astrojs/starlight/components';
+import nativeSource from '../../../../examples/toggle/src/lib.rs?raw';
+import javascriptSource from '../../../../examples/toggle/src/switch.js?raw';
+import componentSource from '../../../../examples/toggle/src/switch-component.js?raw';
+import cssSource from '../../../../examples/toggle/src/switch.css?raw';
+import markupSource from '../../../../examples/toggle/src/page.html?raw';
+
+This example builds the orange pill switch in three ways: a Rust `Behavior` that paints its thumb natively, a JavaScript controller with a real thumb element, and a reusable `class Switch extends Element` component. All run in rwg and share the same CSS, animation and keyboard policy. The runnable page places them side by side.
+
+![Rust and JavaScript switch implementations rendered side by side by rwg, each showing On, Off and disabled states.](/images/toggle-switch.png)
+
+The image is an actual rwg Direct2D/DirectWrite offscreen render, not a browser imitation. Use the runnable window to try input and animation; the static image captures settled states.
+
+The design follows the immediate on/off-setting model of [WinUI's ToggleSwitch](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/toggles). It is a native rwg implementation, not an embedded WinUI control or a claim of complete Windows App SDK parity. The platform accessibility and pointer-drag limits are listed below.
+
+## Run the comparison
+
+From the repository root:
+
+```sh
+cd site/examples
+cargo run -p rwg-docs-host -- toggle-switch
+```
+
+The host installs the Rust behavior in `on_document_ready`, then calls `onSwitchHostReady()` to create the plain JS controllers and demonstration actions. rwg mounts the `Switch` components during frame processing. The component API is available after mounting; the demo resolves it through a getter instead of retaining the pre-mount `Element` wrapper.
+
+Try the three Notifications switches, their labels, the shared Set On/Off actions and Disable/enable. Each column also shows an initially Off switch and a disabled On switch. The caption and On/Off text remain outside the track so that the compact switch keeps the reference proportions.
+
+## One control contract
+
+The following table describes the original Rust and plain JS implementations. The component follows the same input and notification rules, with its initialization and attribute handling described in its own section below.
+
+| Feature | Both implementations |
+| --- | --- |
+| State | Two states, exposed through `:checked`, `aria-checked` and `getChecked()`. No indeterminate state. |
+| Initial value | Presence of `checked` on first initialization; subsequent attachment preserves live `checked` state. `aria-checked` is output metadata only. Initial mounting is silent and does not slide from Off to On. |
+| Pointer | Click/release activates once. Release outside the original control does not commit a click. |
+| Label | A real `<label for="...">` focuses and activates the button once. |
+| Keyboard | Space arms on keydown and commits on keyup; repeated keydown does not repeatedly toggle. Left selects Off; Right selects On. Enter is intentionally not an activation key. |
+| Cancel pending Space | Escape, blur, mouse press, window deactivation or the API's disabling operation clears the armed state. |
+| Modified keys | Ctrl/Alt/Meta combinations do not activate it. A modified release cancels an armed press. |
+| Disabled | Own `disabled` or an inherited disabled fieldset blocks user input. Programmatic state changes are still allowed. |
+| Focus | Normal button Tab stop, disabled skipped; keyboard focus uses a visible outline. |
+| Appearance | Hover, pointer press, keyboard press, On/Off, disabled, light/dark palettes and responsive layout. |
+| Motion | A 160ms thumb/color transition, interruption/reversal through rwg's animation engine, and no transition with reduced motion. |
+| Notifications | One `input` then `change` pair for each actual notifying state change. No notification for a no-op or silent update. |
+
+The track is a `<button type="button">`, which gives it an existing focus/label target. Its behavior is explicitly replaced in CSS: `toggle-switch` for Rust, `none` for JS. Keeping the ordinary `button` behavior as well would add its own Enter/Space click generation and could double-activate the control.
+
+## Shared appearance and animation
+
+<Code code={cssSource} lang="css" title="toggle/src/switch.css - shared by both implementations" />
+
+The 50x26px track uses a 2px border and 2px padding. Its content height is therefore 18px: the thumb diameter. Off starts at a 4px inset from the outer left edge; On changes `padding-left` to 26px, moving the thumb to a 28px outer inset. Travel is 24px. The outer width stays fixed with `box-sizing: border-box`.
+
+The native painter uses the animated content box's top-left corner. The JavaScript version puts an 18px block in that same content box. Thus both follow the same animated geometry rather than independently approximating time or easing in Rust and JS.
+
+CSS owns track fill, border, focus outline and thumb color (`color`). Transitions interpolate these fields and the padding; the host's normal frame scheduling drives them. No control-specific thread, timeout, interval or animation loop is created. Padding animation does run layout, so this is not a compositor-only technique. It keeps a small switch example explicit and uses the engine's existing reversal behavior.
+
+`prefers-reduced-motion: reduce` removes the transition. Color tokens provide the dark palette. The initial native state is seeded before the first style pass, and JS initialization also runs before that frame, so the initial On position is not treated as a user transition.
+
+## Rust: state/input behavior and native thumb painting
+
+<Code code={nativeSource} lang="rust" title="toggle/src/lib.rs - native implementation and shared page assembly" />
+
+The library uses `rwg` and `rwg-engine`; the latter exposes `behavior::BehaviorPaintCtx`. The Rust implementation has four responsibilities:
+
+1. Initialize live state and its `role="switch"`/`aria-checked` metadata without emitting a user event.
+2. Translate pointer/keyboard input into a state change, checking disabled state again before deferred work commits.
+3. Update state and metadata before emitting `input` and `change`, with no events when the value did not change.
+4. Draw the circular thumb from the animated content box and current CSS color.
+
+The track/background is still painted by the ordinary CSS renderer. The native thumb is a canvas draw operation, not a DOM child or a virtual part. No separate part is needed because this small control consumes its host's color and content geometry directly. [Virtual parts](/native/virtual-parts/) become useful when the native painter needs several independently styled regions.
+
+Space uses the `key-pressed` state as its armed flag. Keeping that state on the element lets blur/deactivation/disable logic cancel it without a separate timer or an invisible pending callback. Native window deactivation clears the native switches' flags through one document-level listener.
+
+`ctx.post` leaves the behavior borrow before calling broader document APIs and notifying observers. This example treats input/change as notifications, not cancelable validation requests. The native click action and the JS click handler do not implement a shared click-veto protocol. Validate permission to change a setting at the application layer or extend both controllers with an explicit validation contract.
+
+All three implementations use native `checked` state as the current value, with `aria-checked` as output metadata. A separate `switch-initialized` state only records whether the initial `checked` attribute has been consumed; it does not duplicate the value. This distinguishes a live Off value from a control that has not been initialized. Reattachment or recreating a disposed JS controller preserves live state even when the original `checked` attribute says otherwise. The behavior holds no external resources that require a custom destructor; `detached()` clears its pressed state. Window-level listeners belong to the document. See [Lifecycle](/native/lifecycle/) before adding owned background work or relying on whole-page replacement to run detach hooks.
+
+## JavaScript: the same state machine with a DOM thumb
+
+<Code code={javascriptSource} lang="javascript" title="toggle/src/switch.js - JavaScript implementation and demo wiring" />
+
+The standalone `createSwitch(element)` controller is ordinary JavaScript. It does not subclass `Element` or use the component lifecycle. It initializes the same states, handles the same keys, checks `:disabled` (including fieldsets), and provides `getChecked`, `setChecked`, `setDisabled` and `dispose`.
+
+The extra `<span class="switch-thumb">` supplies the JS thumb. `pointer-events: none` keeps a click on it targeted at the button, avoiding a second interaction surface. Its color comes from the same `currentcolor` used by the native painter.
+
+`dispose()` cancels an armed press and removes the controller's own element/window subscriptions. The caller owns any additional application subscriptions, including the demo's change-status handler. Dispose controllers before removing/replacing their elements; detached DOM nodes do not provide an automatic controller destructor.
+
+The JS body uses the current rwg event and state APIs, not browser-only geometry, `element.style`, `focus()`, `MutationObserver` or Pointer Events. It works with the present script surface. `window.on("deactivate", ...)` handles loss of window activation separately from element blur.
+
+## JavaScript: a reusable Element component
+
+<Code code={componentSource} lang="jsx" title="toggle/src/switch-component.js - class Switch extends Element" />
+
+Use the component as an ordinary custom tag:
+
+```html
+<switch id="notifications" class="switch-host" checked></switch>
+<label for="notifications-control">Notifications</label>
+```
+
+rwg resolves `<switch>` to `Switch`. `attached()` initializes state and subscribes to window deactivation. `render()` declares the button and thumb in JSX, including their IDs, disabled attribute and accessibility metadata. `setChecked()` changes native state, then calls `componentUpdate()` to schedule reconciliation only when the value changes. Stable keys and tags preserve the existing button and thumb, keeping focus and an interrupted CSS transition across renders. There is no stored `_button` reference or manual DOM creation.
+
+Input uses declarative methods such as `["on keydown at button"](event, button)`: rwg wires these on the component and delegates to the matching inner button. The component stores the pending Space press as `key-pressed` on the host, alongside `checked`. CSS uses `.switch-host:key-pressed .switch` and `.switch-host:checked:key-pressed .switch` for the pressed appearance. `cancelPress()` simply clears the host state, without querying the button. The focus-loss handler uses `focusout`, which bubbles, rather than `blur`. No subscription array or manual `off()` is needed for these element handlers. `attributeChanged()` handles external `checked` and `disabled` changes; `detached()` releases the window subscription and clears the pressed state.
+
+The component reads `this.state("checked")` as its current value and `this.hasAttribute("disabled")` as its own disabled flag, without `_checked` or `_disabled` fields. The initial value comes from the presence of `checked`; on reattachment, the host preserves its live state. `setChecked()` updates the host's `:checked` state immediately; rendering updates the inner button's attributes in a microtask. CSS selectors such as `.switch-host:checked .switch` style the inner button from the host state, including hover, pressed and disabled variants. The button does not carry a second dynamic `checked` state. Initial state is set in `attached()` before the first render, so no extra initial `componentUpdate()` or post-render state synchronization is needed. `aria-checked` only mirrors native state and is never read to determine it. Changing `checked` later requests a notifying update; API updates do not rewrite that initialization attribute. Use `getChecked()` for the current value. The disabled attribute hook cancels a pending press and schedules rendering; `setDisabled()` also cancels immediately, including when the attribute already has the requested value.
+
+The inner button supplies the actual Tab stop, disabled-fieldset behavior and label target. rwg does not treat arbitrary custom tags as labelable controls, so `for="notifications-control"` points to the generated button, whose ID is the host ID plus `-control`. Keep the host ID stable and unique. The host uses `display: contents`, while the button receives the shared switch styles and `behavior: none`. `disabled` is forwarded to that button; the outer custom tag alone would not supply button semantics.
+
+After mounting:
+
+```js
+const control = document.querySelector("#notifications");
+control.setChecked(true);
+control.setChecked(false, false); // Silent update.
+control.setDisabled(true);
+console.log(control.getChecked());
+control.on("change", () => console.log(control.getChecked()));
+```
+
+Notifications originate on the component host, with the same `input` then `change` contract. The existing plain JS implementation remains useful for enhancing existing buttons; this version packages its DOM, state and cleanup into a reusable component.
+
+## Shared markup
+
+<Code code={markupSource} lang="html" title="toggle/src/page.html - side-by-side comparison" />
+
+Use unique IDs for label associations. `aria-label` records the intended accessible name; visible captions and state text remain useful independently. For the original controller/native versions, the initial `checked` attribute is not a live state property. After initialization, use their setter; writing `checked` or `aria-checked` by itself does not synchronize their state. The component additionally observes `checked` changes as described above.
+
+## The same application-facing API
+
+The native behavior declares `getChecked` and `setChecked` in `script_methods()`, so they are methods of the `#native` element. The demo wraps them in a small JS adapter so the application can address either implementation identically:
+
+```js
+SwitchDemo.native.setChecked(false);
+SwitchDemo.javascript.setChecked(false);
+SwitchDemo.component.setChecked(false);
+
+SwitchDemo.native.setChecked(true, false);     // Silent update.
+SwitchDemo.javascript.setChecked(true, false);
+
+SwitchDemo.native.setDisabled(true);
+SwitchDemo.javascript.setDisabled(true);
+
+console.log(SwitchDemo.native.getChecked());
+console.log(SwitchDemo.javascript.getChecked());
+```
+
+All setters validate booleans at the JS API boundary. `setChecked` returns whether the state changed. Setting the existing value does not generate another event. Silent updates change state/appearance but intentionally do not update subscribers such as the demo status text.
+
+On the Rust side, application code can call `rwg_docs_toggle::set_checked(document, node, on, notify)`. From JavaScript, `native.setChecked(on, notify)` and `native.invoke("setChecked", on, notify)` reach the same Rust handler; wrong arguments throw an `Error`.
+
+Listen to the shared notification contract:
+
+```js
+const element = document.querySelector("#native"); // Or #javascript.
+element.on("change", () => {
+  const on = element.state("checked");
+  console.log(on ? "Enabled" : "Disabled");
+});
+```
+
+State and `aria-checked` are changed before notifications. JS-authored event dispatch is deferred by rwg, and native calls can also queue notifications to leave a borrow safely. Treat these as eventual notifications of current state, not as a synchronous callback/return-value validation mechanism. If several changes happen before a drain, a listener reading the element sees its current value; this sample does not attach a historical value snapshot to each event.
+
+## Boundaries relative to a platform ToggleSwitch
+
+This is a working two-state control with native drawing/input logic and a matched JS implementation. It does not instantiate Microsoft WinUI or inherit that platform's automation, localization, touch or theme-resource system.
+
+Screen readers see each switch through `role="switch"` and its `aria-label`: a switch, on or off as its `:checked` state says, that they can press. See [Accessibility](/guides/accessibility/).
+
+This comparison implements pointer clicks and keyboard control. Thumb dragging, touch gestures, RTL layout, gamepad input and automatic Alt mnemonics are not implemented here. In particular, the public JS mouse event surface does not currently supply the coordinate/capture API needed for an equivalent drag implementation. These are explicit boundaries, not behavior implied by the WinUI reference.
+
+Raw external `disabled`/fieldset mutations are checked before any user commit. Prefer `setDisabled()` to cancel an already armed press immediately. Disabled prevents user changes, not programmatic changes, which is useful when an application restores settings while a field is unavailable.
+
+## Verification and native capture
+
+```sh
+cd site/examples
+cargo test -p rwg-docs-toggle
+cargo check -p rwg-docs-host
+cargo run -p rwg-docs-capture -- --toggle-switch
+```
+
+The controller/native checks compare initial state, event count/order, label activation, Space release/repeat, arrows, Enter exclusion, Escape/blur/deactivation cancellation, disabled interaction, programmatic/silent updates, Tab traversal, release outside, JS disposal and native reattachment. Initialization checks supply conflicting ARIA metadata to all three versions and verify that recreating a controller preserves its live Off state. Component checks exercise real mounting, pointer input, Space release/repeat, focus-loss cancellation, notifications, disabled forwarding, silent updates and attribute changes. They also verify no-op updates skip rendering, button/thumb identity, retained keyboard focus, initial On geometry and uninterrupted animation reversal across renders. A manual animation clock checks native/DOM thumb alignment at an intermediate frame, reversal continuity, endpoints and reduced motion.
+
+The native capture uses the actual Direct2D/DirectWrite renderer through the existing WIC offscreen capture tool. It verifies the displayed settled appearance; it does not exercise a real keyboard, mouse, screen reader or monitor transition. In the runnable window, also inspect hover/pressed/focus styles, rapid reversals, both themes, scaling and keyboard traversal.
+
+All five displayed sources are imported from the runnable example, so changing them updates the article and the tests' input. See [Native controls](/native/controls/), [JavaScript bridge](/concepts/rust-bridge/) and [Animation](/css/motion/) for the underlying APIs.

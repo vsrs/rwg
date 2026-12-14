@@ -1,0 +1,10 @@
+/* Depth is data; indentation remains an ordinary CSS declaration. */
+ul[type="tree"][tree-source] {
+    --tree-indent: 20px;
+}
+ul[type="tree"] li[tree-source-id] {
+    padding-inline-start: calc(var(--tree-indent) * var(--tree-depth));
+}
+tree-gap { display: block; min-height: 0; }
+tree-original { display: none; }
+template { display: none; }

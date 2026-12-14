@@ -1,0 +1,11 @@
+[package]
+name = "rwg-docs-native"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license-file.workspace = true
+
+[dependencies]
+# No `script` feature: this app has no JavaScript at all.
+rwg = { path = "../../../crates/rwg", default-features = false, features = ["win", "mac"] }
+rwg-engine = { path = "../../../crates/rwg-engine", default-features = false }

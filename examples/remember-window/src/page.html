@@ -1,0 +1,23 @@
+<title>rwg - remember the window</title>
+<style>
+  /* the window's size: saved last time, or fitting the page (ADR-0187,
+     ADR-0217); `saved()` is a CSS function the application registers */
+  html  { size: saved(); min-width: 380px; }
+  body  { margin: 0; padding: 24px 28px; font-size: 14px;
+          color: #1b1f23; background-color: #f6f8fa; }
+  h1    { font-size: 20px; margin: 0 0 8px 0; }
+  p     { margin: 6px 0; max-width: 420px; }
+  code  { font-size: 13px; }
+  #state { font-weight: bold; }
+  .file { color: #57606a; word-break: break-all; }
+  button { margin-top: 8px; padding: 5px 14px; }
+</style>
+<h1>Remember the window</h1>
+<p id=state></p>
+<p>Move it, resize it, maximize it, close it, and run it again: it opens
+where it was, as big as it was, maximized if it was. Delete the file to
+start over.</p>
+<p>The page asks for its size with <code>html { size: saved() }</code>;
+<code>saved()</code> reads the file, or says <code>fit-content</code> when there's none.</p>
+<p class=file>File: <span id=path></span></p>
+<p><button id=forget>Delete file and close</button></p>

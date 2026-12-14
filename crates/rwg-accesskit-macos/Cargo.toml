@@ -1,0 +1,70 @@
+# `accesskit_macos` 0.27.1, rwg's own copy: upstream's code, with the
+# adapter's `Drop` leaving a class it no longer owns. See README.md and
+# ADR-0252.
+
+[package]
+edition = "2024"
+rust-version = "1.87"
+name = "rwg-accesskit-macos"
+version = "0.27.1"
+authors = ["The AccessKit contributors"]
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "AccessKit's macOS adapter, safe with KVO on the view, for rwg"
+readme = "README.md"
+keywords = [
+    "gui",
+    "ui",
+    "accessibility",
+]
+categories = ["gui"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/AccessKit/accesskit"
+
+[package.metadata.docs.rs]
+default-target = "x86_64-apple-darwin"
+
+[lib]
+name = "rwg_accesskit_macos"
+path = "src/lib.rs"
+
+[dependencies.accesskit]
+version = "0.25.1"
+
+[dependencies.accesskit_consumer]
+version = "0.39.1"
+
+[dependencies.hashbrown]
+version = "0.17"
+features = ["default-hasher"]
+default-features = false
+
+[dependencies.objc2]
+version = "0.5.1"
+
+[dependencies.objc2-app-kit]
+version = "0.2.0"
+features = [
+    "NSAccessibility",
+    "NSAccessibilityConstants",
+    "NSAccessibilityElement",
+    "NSAccessibilityProtocols",
+    "NSColor",
+    "NSResponder",
+    "NSText",
+    "NSView",
+    "NSWindow",
+]
+
+[dependencies.objc2-foundation]
+version = "0.2.0"
+features = [
+    "NSArray",
+    "NSDictionary",
+    "NSValue",
+    "NSThread",
+]

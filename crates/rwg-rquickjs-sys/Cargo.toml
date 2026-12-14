@@ -1,0 +1,55 @@
+# `rquickjs-sys` 0.14.0 (QuickJS-NG) with a native JSX parser added to
+# `quickjs/quickjs.c`: `<tag/>` compiles to a call of the runtime driver
+# `__rwg_jsx(tag, props, kids)`. See README.md, ADR-0035 and ADR-0219.
+#
+# rwg's own copy, depended on by path from `rwg-rquickjs` (its copy of
+# `rquickjs-core`) - no `[patch.crates-io]` - under the dependency key
+# `rquickjs-sys`, so `rquickjs-core`'s code reads as upstream's.
+
+[package]
+edition = "2021"
+name = "rwg-rquickjs-sys"
+version = "0.14.0"
+authors = ["Mees Delzenne <mees.delzenne@gmail.com>"]
+description = "rquickjs-sys 0.14 with native QuickJS-NG JSX parsing, for rwg"
+readme = "README.md"
+keywords = [
+    "quickjs",
+    "ecmascript",
+    "javascript",
+    "es6",
+    "es2020",
+]
+categories = ["external-ffi-bindings"]
+license = "MIT"
+repository = "https://github.com/DelSkayn/rquickjs.git"
+
+[features]
+bindgen = ["bindgen-rs"]
+disable-assertions = []
+dump-atoms = []
+dump-bytecode = []
+dump-free = []
+dump-gc = []
+dump-gc-free = []
+dump-leaks = []
+dump-mem = []
+dump-module-resolve = []
+dump-objects = []
+dump-promise = []
+dump-read-object = []
+dump-shapes = []
+logging = ["pretty_env_logger"]
+update-bindings = ["bindgen"]
+
+[build-dependencies.bindgen-rs]
+version = "0.72"
+optional = true
+package = "bindgen"
+
+[build-dependencies.cc]
+version = "1"
+
+[build-dependencies.pretty_env_logger]
+version = "0.5"
+optional = true

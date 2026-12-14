@@ -1,0 +1,93 @@
+<h1>Toggle switch: Rust and JavaScript</h1>
+<p class="hint">
+  Same CSS and behavior. Tab to focus. Space toggles on release;
+  Left / Right choose Off / On.
+</p>
+<div class="comparison">
+  <section class="card">
+    <h2>Rust native behavior</h2>
+    <div class="switch-row">
+      <button id="native" class="switch native-switch" type="button" checked
+              aria-label="Native notifications"></button>
+      <label for="native">Notifications</label>
+      <span id="native-state" class="state-label">On</span>
+    </div>
+    <div class="switch-row">
+      <button id="native-off" class="switch native-switch" type="button"
+              aria-label="Native background sync"></button>
+      <label for="native-off">Background sync</label>
+      <span class="state-label">Off</span>
+    </div>
+    <div class="switch-row">
+      <button id="native-disabled" class="switch native-switch" type="button"
+              checked disabled aria-label="Native managed setting"></button>
+      <label for="native-disabled">Managed setting</label>
+      <span class="state-label">On</span>
+    </div>
+    <p class="hint">
+      The thumb is drawn by Behavior::paint. No thumb DOM element.
+    </p>
+  </section>
+  <section class="card">
+    <h2>JavaScript + DOM</h2>
+    <div class="switch-row">
+      <button id="javascript" class="switch js-switch" type="button" checked
+              aria-label="JavaScript notifications">
+        <span class="switch-thumb"></span>
+      </button>
+      <label for="javascript">Notifications</label>
+      <span id="javascript-state" class="state-label">On</span>
+    </div>
+    <div class="switch-row">
+      <button id="javascript-off" class="switch js-switch" type="button"
+              aria-label="JavaScript background sync">
+        <span class="switch-thumb"></span>
+      </button>
+      <label for="javascript-off">Background sync</label>
+      <span class="state-label">Off</span>
+    </div>
+    <div class="switch-row">
+      <button id="javascript-disabled" class="switch js-switch" type="button"
+              checked disabled aria-label="JavaScript managed setting">
+        <span class="switch-thumb"></span>
+      </button>
+      <label for="javascript-disabled">Managed setting</label>
+      <span class="state-label">On</span>
+    </div>
+    <p class="hint">
+      The thumb is a styled span. All state and input logic is JavaScript.
+    </p>
+  </section>
+  <section class="card">
+    <h2>JavaScript component</h2>
+    <div class="switch-row">
+      <switch id="component" class="switch-host" checked
+              aria-label="Component notifications"></switch>
+      <label for="component-control">Notifications</label>
+      <span class="state-label">On</span>
+    </div>
+    <div class="switch-row">
+      <switch id="component-off" class="switch-host"
+              aria-label="Component background sync"></switch>
+      <label for="component-off-control">Background sync</label>
+      <span class="state-label">Off</span>
+    </div>
+    <div class="switch-row">
+      <switch id="component-disabled" class="switch-host" checked disabled
+              aria-label="Component managed setting"></switch>
+      <label for="component-disabled-control">Managed setting</label>
+      <span class="state-label">On</span>
+    </div>
+    <p class="hint">
+      class Switch extends Element owns its button, state and lifecycle.
+    </p>
+  </section>
+</div>
+<div class="actions">
+  <button id="set-on">Set all On</button>
+  <button id="set-off">Set all Off</button>
+  <button id="disable">Disable / enable all</button>
+</div>
+<p id="status" class="event-log">
+  Interact with any switch to see its change event.
+</p>

@@ -1,0 +1,180 @@
+---
+title: Select controls and options
+description: Single-choice selects with labels, grouped options, popup lifecycle and nested panels.
+---
+import Shot from '../../../components/Shot.astro';
+
+`<select>` provides a single-choice dropdown. Its closed box is styled in the page. When it opens, the choices become a `<rwg-picker>` element of the same document, which the supplied Windows and macOS hosts show in a popup window of its own. The page's CSS styles it like any element.
+
+## Values and captions
+
+```html
+<label for="language">Language</label>
+<select id="language">
+  <option value="rust">Rust</option>
+  <option value="ts" selected>TypeScript</option>
+  <option value="py">Python</option>
+</select>
+<p id="selection"></p>
+
+<script>
+  const language = document.querySelector("#language");
+  const output = document.querySelector("#selection");
+  function showSelection() { output.textContent = language.value; }
+  language.on("change", showSelection);
+  showSelection();
+</script>
+```
+
+An option's nonempty `label` attribute supplies its visible caption; otherwise its trimmed text does. Its `value` attribute is the application value; if omitted, the trimmed source text supplies the value, independently of `label`. The example displays `ts`, not `TypeScript`.
+
+At attachment, an existing `value` on the select wins. Otherwise the last source option with a `selected` attribute wins, or the first option if none is selected. Direct options and options in direct `optgroup` children participate in the same document order. An empty select has no choice; `beforepopup` can populate it before opening. Duplicate option values are ambiguous: the current-value lookup chooses the first matching value, so use unique values.
+
+```html
+<select id="format">
+  <optgroup label="Text formats">
+    <option label="Plain text">txt</option>
+    <option label="Markdown" value="markdown">md</option>
+  </optgroup>
+  <optgroup label="Unavailable formats" disabled>
+    <option value="pdf">PDF</option>
+  </optgroup>
+</select>
+```
+
+Group labels are nonselectable headings. A disabled group disables its options,
+which navigation and selection skip. Headings do not change option indices.
+Removing the group's disabled attribute enables options unless they have their
+own disabled attribute. Accessibility exposes named groups containing options.
+
+## Read and update the selection
+
+```js
+const language = document.querySelector("#language");
+language.value = "rust";
+```
+
+`.value` is backed by the select's `value` attribute and updates the closed caption. Programmatic assignment does not stand in for a user selection event: update your application model explicitly. A user selection change emits `input` followed by `change`. Closing the dropdown without a choice leaves the value unchanged.
+
+The engine reads the current source options when needed. If you replace the choices, set a matching select value as well. An unmatched value has no selected option; it is not automatically repaired to the first option after every mutation. Do not rely on browser properties such as `options`, `selectedIndex`, or per-option `.selected`; those wrappers are not supplied.
+
+The open list is a snapshot. Changing original option text, attributes or
+structure (including groups), or changing the select's value, closes that snapshot. No-op
+attribute/value writes leave it open. Removing, disabling, hiding or making
+the owner inert also closes the list. Reopen to display changed options.
+Update the original options rather than their generated copies. Direct
+changes to generated rows invalidate selection immediately; the next input
+or pump discards that list after the DOM mutation has finished.
+
+## Popup lifecycle
+
+All three known events bubble and target the original `select`, which
+remains available after the generated list has been discarded.
+
+| Event | When | Cancelable |
+| --- | --- | --- |
+| `beforepopup` | Before copying options and measuring the list. Populate options or set the value here. | Yes |
+| `popupopened` | After the host creates the native window and prepares its size and layout. | No |
+| `popupclosed` | After the native popup instance has been destroyed. | No |
+
+```js
+document.on("beforepopup", "select#language", function(event) {
+  if (!canChooseLanguage()) event.preventDefault();
+});
+document.on("popupclosed", "select#language", function() {
+  console.log("Language list closed");
+});
+
+// Close the actual generated root without selecting a value.
+language.$("rwg-picker:popup")?.closePopup();
+```
+
+These events require window views, as used by the supplied native hosts.
+Legacy Rust hosts using `PendingSelectPopup` retain their data-only API.
+`popupopened` does not imply completed images or screen presentation.
+Logical close clears states and removes the generated list immediately;
+native destruction follows. Delayed closure of an older instance does not
+report a newly reopened select as closed. No value event is sent on close.
+
+## Keyboard and labels
+
+| Action | Result |
+| --- | --- |
+| Click the enabled closed control | Open the dropdown. |
+| Enter, Space, F4, or Alt+Down while focused | Open the dropdown. |
+| Up / Down while closed | Move the selection backward / forward, skipping disabled options and stopping at the ends. |
+| Up / Down, Home / End, Page Up / Page Down in the dropdown | Move the current row, past disabled rows. |
+| Enter or Space in the dropdown, or a click on a row | Choose that row. |
+| Escape, F4, Alt+Up / Alt+Down, a click outside, Tab, or the window going inactive | Close without choosing; Tab also moves the focus on. |
+
+The select keeps the keyboard focus while its dropdown is open.
+
+A select inside an open SplitButton panel opens a child list and keeps the
+panel visible. Choosing a row or pressing Escape closes only the list.
+Closing its parent panel also closes the list. Outside presses within an
+ancestor dismiss descendants; a press outside the whole chain dismisses all.
+
+Opening by pointer preserves the value and checked option, with no automatic
+current-row highlight. Moving over an enabled row makes it current.
+Keyboard opening makes the selected option current. Arrow keys work after
+either opening method; Enter/Space choose the current row. Repeated pointer
+notifications at unchanged coordinates do not override keyboard navigation.
+Accessibility Expand uses keyboard-style opening. The control reports its
+actual expanded state and exposes Collapse while its list is open.
+If no row is current yet, the first arrow/page key starts from the selected
+option; Down advances to the next enabled option without an initial highlight.
+
+`<label for="language">` associates the caption with the control. Label activation focuses and forwards a click, so it can open the dropdown. Disabling the select prevents its normal activation; `fieldset[disabled]` also applies, with the first-legend exception described in [Input controls](/html/forms/).
+
+## Styling and dropdown placement
+
+<Shot name="controls/select-states" alt="Three selects drawn by rwg: one focused with TypeScript chosen, one with a Hebrew caption that fits its box, and a greyed disabled one." />
+
+```css
+select {
+  width: 220px;
+  padding: 6px 10px;
+  border: 1px solid #888888;
+  border-radius: 6px;
+  background-color: white;
+  color: #202020;
+}
+select:focus-visible { outline: 2px solid #2563eb; }
+```
+
+Without a width, a select is as wide as its widest option's caption, measured in its font, plus room for the chevron. The closed caption and chevron are drawn by the control behavior. `option` children are data, not independently laid-out rich-content rows.
+
+The open list is a `<rwg-picker>` element, the select's last child, holding a copy of each option (its attributes but `id`). The rows inherit the select's font and colour, and page rules reach them. The current row, the one the keys or the pointer are on, has the `:kbd-hover` state; the chosen one is `:checked`.
+
+Grouped rows are beneath copied `optgroup` elements. Each group's
+`rwg-optgroup-label` heading displays its label and is hidden from the
+accessibility tree, where the group itself provides that name. Use descendant
+selectors such as `rwg-picker option`; rows need not be immediate children.
+Empty groups contribute no heading or option. Nested optgroups are unsupported.
+
+While open, the select matches `:owns-popup` and `rwg-picker` matches
+`:popup`. The generated root remains a DOM ancestor of its rows, so
+`row.closest(":popup")` finds it. It has no authored `popup` attribute.
+
+```css
+rwg-picker { border-radius: 6px; }
+select option { padding: 6px 12px; }
+rwg-picker option:kbd-hover { background-color: #dbeafe; }
+rwg-picker option:checked { font-weight: bold; }
+```
+
+A window's builder takes `.select_popup_placement(...)`: `rwg::SelectPopupPlacement::Adjacent` opens beside the anchor with fit adjustments; `Centered` aligns the selected row with the closed box. This is a host setting, not an HTML attribute. The dropdown is at least as wide as the select, and a list taller than the screen scrolls.
+
+## Current limits
+
+| Feature | Current status |
+| --- | --- |
+| `optgroup` | Direct groups contribute options, nonselectable label headings and accessible group names. `disabled` applies to their options. |
+| `option[disabled]` | Greyed and skipped by navigation, including Up / Down on the closed control. Cannot be chosen in the dropdown. |
+| `option[label]` | A nonempty label supplies the display caption without changing the text-derived value. |
+| `multiple`, list-box `size` | No multi-selection or list-box behavior. |
+| Type-ahead and browser selection APIs | Not provided by this control surface. |
+| Rich HTML option captions | A row shows the option's text, not its markup. |
+| Nested popup stacks | A list inside a SplitButton panel retains its ancestors. An unrelated opener replaces the chain; a list cannot own interactive child popups. |
+
+Explore the real control with `cargo run -p rwg-example-inputs` from the repository root. See [Forms](/html/forms/#select), [Input controls](/html/forms/), and [Events](/script/events/).

@@ -1,0 +1,32 @@
+<!-- shot
+width: 440
+-->
+<style>
+  #shot { display: block; width: 400px; }
+  .dashboard {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: 40px auto;
+    gap: 10px;
+  }
+  .dashboard div {
+    padding: 8px;
+    border-radius: 6px;
+    background-color: #e3f1e7;
+  }
+  .header { grid-column: 1 / 4; grid-row: 1; }
+  .wide { grid-column: span 2; }
+  @media (prefers-color-scheme: dark) {
+    .dashboard div { background-color: #1d3a29; }
+  }
+</style>
+<div id="shot">
+  <div class="dashboard">
+    <div class="header">header: 1 / 4</div>
+    <div class="wide">wide: span 2</div>
+    <div>auto</div>
+    <div>auto</div>
+    <div>auto</div>
+    <div>auto</div>
+  </div>
+</div>

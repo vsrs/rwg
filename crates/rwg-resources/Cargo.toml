@@ -1,0 +1,24 @@
+[package]
+name = "rwg-resources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "URL-scheme resource loading for rwg: file://, app://, http(s)://."
+
+[dependencies]
+url = { workspace = true }
+http = { workspace = true }
+ureq = { workspace = true, optional = true }
+rust-embed = { version = "8", optional = true, features = ["include-exclude"] }
+mime_guess = { version = "2", optional = true }
+
+[features]
+rust-embed = ["dep:rust-embed", "dep:mime_guess"]
+# `file://` via std::fs - no extra deps, on by default.
+default = ["scheme-file"]
+scheme-file = []
+# `http(s)://` via `UreqClient` (blocking, rustls, no async runtime). Off by
+# default so a headless / offline build doesn't need a TLS stack.
+scheme-http = ["dep:ureq"]

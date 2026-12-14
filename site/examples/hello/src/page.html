@@ -1,0 +1,33 @@
+<style>
+  body { background-color: #f4f5f7; color: #1b1f23; padding: 24px; }
+  h1   { font-size: 24px; margin: 0 0 8px 0; }
+  .btn {
+    margin-top: 16px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background-color: #1f883d;
+    color: #ffffff;
+  }
+  .btn:hover  { background-color: #1a7f37; }
+  .btn:active { background-color: #187733; }
+</style>
+
+<h1>Hello, rwg</h1>
+<p id="msg">This window is painted by rwg, not a browser.</p>
+<button class="btn" id="go">Click me</button>
+<p id="doc-msg"></p>
+
+<script>
+  const msg = document.querySelector("#msg");
+  let n = 0;
+
+  $("#go").on("click", () => {
+    n += 1;
+    msg.textContent = "Clicked " + n + (n === 1 ? " time" : " times") + ".";
+  });
+
+  document.on("click", "#go", () => {
+    $("#doc-msg").textContent = "[doc] " + msg.textContent;
+  });
+</script>

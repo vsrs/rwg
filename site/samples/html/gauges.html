@@ -1,0 +1,18 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: grid; grid-template-columns: auto 1fr;
+          gap: 10px 12px; align-items: center; }
+  .wide { width: 100%; }
+</style>
+<div id="shot">
+  <span>Download</span> <progress class="wide" value="0.62"></progress>
+  <span>Steps</span> <progress value="3" max="8">3 of 8</progress>
+  <span>Waiting</span> <progress></progress>
+  <span>Disk</span> <meter value="0.35">35%</meter>
+  <span>Memory</span>
+  <meter value="55" max="100" low="40" high="70" optimum="20"></meter>
+  <span>Battery</span>
+  <meter value="0.1" low="0.2" high="0.8" optimum="1"></meter>
+</div>

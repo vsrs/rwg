@@ -1,0 +1,94 @@
+
+<title>
+  <div class="titlebar" style="app-region: drag">
+    <!-- app-region isn't inherited (ADR-0058) -- a plain-text label sitting
+         on a drag background still needs its own `drag` mark, or clicking
+         directly on its glyphs hits a `none` element and won't move the
+         window. -->
+    <span class="brand" role="label" style="app-region: drag">rwg</span>
+    <div class="tabs">
+      <div class="tab active" title="First tab">One</div>
+      <div class="tab" title="Second tab">Two</div>
+      <div class="tab" title="Third tab">Three</div>
+    </div>
+    <div class="spacer" style="app-region: drag"></div>
+    <div class="btn" title="Minimize" style="app-region: minimize">&#x2212;</div>
+    <div class="btn" title="Maximize" style="app-region: maximize">&#x25A1;</div>
+    <div class="btn close" title="Close" style="app-region: close">&#x2715;</div>
+  </div>
+</title>
+
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    background-color: #f4f5f7;
+    color: #1b1f23;
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    background-color: #20242b;
+    color: #e6e6e6;
+    padding-left: 12px;
+    font-size: 13px;
+  }
+  /* `body:window-inactive` - a plain custom DOM state (like `:checked`),
+     toggled by `Document::set_window_active` on deactivation; no script
+     needed for the common "dim the bar when unfocused" case. */
+  body:window-inactive .titlebar { background-color: #2c2f36; color: #8a8f98; }
+
+  .brand { margin-right: 16px; opacity: 0.85; }
+
+  .tabs { display: flex; align-items: stretch; height: 100%; }
+  .tab {
+    display: flex; align-items: center;
+    padding: 0 10px;
+    color: #b8bcc4;
+    border-bottom: 2px solid transparent;
+  }
+  .tab:hover { background-color: rgba(255,255,255,0.06); }
+  .tab.active { color: #ffffff; border-bottom-color: #4c9eff; }
+
+  .spacer { flex: 1; height: 100%; }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 36px; height: 100%;
+    font-size: 13px;
+  }
+  /* `app-region: minimize/maximize/close` still resolves to an ordinary DOM
+     element - `:hover`/`:active` work exactly like anywhere else. */
+  .btn:hover { background-color: rgba(255,255,255,0.10); }
+  .btn:active { background-color: rgba(255,255,255,0.16); }
+  .btn.close:hover { background-color: #e81123; }
+  .btn.close:active { background-color: #f1707a; }
+
+  .content { padding: 24px; }
+  .content h1 { font-size: 20px; margin: 0 0 8px 0; }
+  .content p { color: #57606a; line-height: 1.5; max-width: 60ch; }
+  .content .tip { text-decoration: underline dotted #57606a; }
+</style>
+
+<div class="content">
+  <h1>Custom title bar (ADR-0058)</h1>
+  <p>
+    The bar above is ordinary markup living inside <code>&lt;title&gt;</code>:
+    a drag-marked strip, three plain <code>div</code> tabs, and three
+    <code>app-region</code>-marked buttons. Nothing here is native chrome -
+    every pixel is drawn by the same paint pipeline as this paragraph.
+  </p>
+  <p>
+    Hover the tabs or the buttons for a tooltip - plain <code>title</code>
+    attributes (ADR-0060); <span class="tip" title="Tooltips are plain text.
+A newline in the attribute starts a new line.">this phrase</span> has a
+    two-line one.
+  </p>
+  <p>
+    Try Alt-Tabbing away and back to see the bar dim via
+    <code>body:window-inactive</code>, or hover the middle button to check
+    that Windows 11's own Snap Layouts flyout still shows up on an
+    author-drawn maximize button.
+  </p>
+</div>

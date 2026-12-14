@@ -1,0 +1,54 @@
+[package]
+name = "rwg-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Text measurement & layout for the rwg engine. Windows backend: DirectWrite (shaping + metrics). Feature-swappable."
+
+[dependencies]
+rwg-geom = { path = "../rwg-geom" }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-css = { path = "../rwg-css" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-diagnostics = { workspace = true }
+
+unicode-segmentation = { workspace = true }
+
+# CoreText (ADR-0242)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-text = "0.3"
+# UAX #9 levels with `bidi`: CoreText exposes none (ADR-0261)
+unicode-bidi = { version = "0.3", optional = true, default-features = false, features = ["std", "hardcoded-data"] }
+
+[dev-dependencies]
+rwg-value = { path = "../rwg-value" }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_DirectWrite",
+    "Win32_System_Com",
+]
+
+# `#[implement(IDWriteTextRenderer)]` (the ADR-0040 glyph-capture sink) expands
+# to `windows_core::` paths - the crate has to be a direct dependency.
+[target.'cfg(windows)'.dependencies.windows-core]
+version = "0.62"
+
+[features]
+default = ["dwrite", "coretext"]
+# DirectWrite backend. A no-op off Windows (the size-only stub is used there);
+# turn off on Windows for the stub.
+dwrite = []
+# CoreText backend (ADR-0242). A no-op off macOS; turn off on macOS for the
+# stub.
+coretext = []
+# Bidi (ADR-0203): UAX #9 levels (DirectWrite's; on macOS the
+# `unicode-bidi` crate's, ADR-0261), shaping in a direction, right-to-left
+# glyph runs in visual order, caret geometry (ADR-0204).
+bidi = ["rwg-layout/bidi", "dep:unicode-bidi"]

@@ -1,0 +1,26 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: flex; flex-direction: column; gap: 10px; }
+  .required::after { content: " *"; color: #c0392b; }
+  .inbox::before {
+    content: attr(data-count);
+    display: inline-block;
+    min-width: 18px;
+    margin-right: 6px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background-color: #0a58ca;
+    color: #ffffff;
+    font-size: 12px;
+    text-align: center;
+  }
+  .quote::before { content: "\201C"; color: #3a8f5c; }
+  .quote::after { content: "\201D"; color: #3a8f5c; }
+</style>
+<div id="shot">
+  <label class="required">Email</label>
+  <div class="inbox" data-count="12">Inbox</div>
+  <div class="quote">Generated boxes, styled like any other.</div>
+</div>

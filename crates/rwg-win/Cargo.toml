@@ -1,0 +1,67 @@
+[package]
+name = "rwg-win"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Windows host for the rwg engine: Win32 window + Direct2D/DirectWrite renderer + input, driving a Document."
+
+[dependencies]
+# no features of its own: the app's `rwg` features choose what the engine
+# has (ADR-0197)
+rwg-engine = { path = "../rwg-engine", default-features = false }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-geom = { path = "../rwg-geom" }
+rwg-value = { workspace = true }
+rwg-dom = { path = "../rwg-dom" }
+rwg-css = { path = "../rwg-css" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-text = { path = "../rwg-text" }
+rwg-diagnostics = { workspace = true }
+rwg-clipboard = { workspace = true }
+
+# Windows-only: off Windows the crate is empty, so the workspace builds on
+# every host (ADR-0237)
+[target.'cfg(windows)'.dependencies]
+rwg-immersive = { path = "../rwg-immersive" }
+windows-numerics = "0.3"
+windows-core = { version = "0.62", optional = true }
+# UI Automation (ADR-0201): the adapter for the engine's accesskit tree
+rwg-accesskit-windows = { path = "../rwg-accesskit-windows", version = "0.35", optional = true }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Input_Ime",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Com",
+]
+
+[features]
+vsync = ["rwg-engine/vsync", "windows/Win32_Graphics_Dxgi", "windows/Win32_System_Power", "windows/Win32_System_SystemServices"]
+table = ["rwg-engine/table", "rwg-accesskit-windows?/table"]
+tree = ["rwg-engine/tree", "rwg-accesskit-windows?/tree"]
+vtree = ["tree", "rwg-engine/vtree", "rwg-accesskit-windows?/vtree"]
+system-drag-drop = ["rwg-engine/system-drag-drop", "dep:windows-core", "windows/Win32_System_Ole", "windows/Win32_System_SystemServices"]
+system-dialogs = ["rwg-engine/system-dialogs", "windows/Win32_UI_Shell", "windows/Win32_UI_Shell_Common", "windows/Win32_System_Threading", "windows/Win32_System_Ole"]
+# UI Automation for screen readers (ADR-0201): the engine's accessibility
+# tree, published through `rwg-accesskit-windows` (ADR-0226). The app's `rwg` turns it on.
+a11y = ["rwg-engine/a11y", "dep:rwg-accesskit-windows"]
+# Bidi (ADR-0203): the engine's, and DirectWrite's analysis and shaping.
+bidi = ["rwg-engine/bidi", "rwg-text/bidi"]
+
+[dev-dependencies]
+rwg-engine = { path = "../rwg-engine", features = ["script"] }

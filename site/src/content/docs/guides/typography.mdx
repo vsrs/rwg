@@ -1,0 +1,87 @@
+---
+title: Typography and long text
+description: Choose fonts, size and decorate text, preserve whitespace, and design around rwg's current text-layout limitations.
+---
+import Shot from '../../../components/Shot.astro';
+
+Text is shaped and rendered by the selected backend; the Windows host uses DirectWrite. Headless `CrudeText` measurements are useful for behavior checks but do not predict exact native glyph widths, fallback fonts or emoji appearance.
+
+## Specify the text roles
+
+The UA stylesheet sets `system-ui` on `html`. Body text and form controls inherit it, so no `body { font-family: system-ui; }` rule is needed. Override `font-family` when choosing a different face. The `font` shorthand still requires a family and resets omitted font properties.
+
+```css
+body { font-size: 16px; line-height: 1.5; }
+h1 { font: 700 24px/1.2 system-ui; }
+.caption { font-size: 13px; color: #596775; }
+.code { font-family: ui-monospace, Consolas, monospace; }
+```
+
+Use an ordered font-family list with a generic fallback. Fonts must be available to the backend; `@font-face` does not load webfonts. A font name in CSS is not a bundled asset. Missing glyphs and fallback appearance need native testing on the deployment machine.
+
+| Property | Supported use / limit |
+| --- | --- |
+| `font-size`, `font-weight`, `font-style` | Size, weight and italic/oblique styling through the backend's available fonts. |
+| `font` | Family with required size, optional line-height and supported style/weight tokens. `font-variant`/`font-stretch` tokens do not implement those features. |
+| `line-height` | Numeric factor or supported length; explicit values help establish predictable text rows. |
+| `letter-spacing`, `text-indent` | Tracking and first-line indentation. |
+| `text-align` | Start/left, end/right and center. `justify` currently behaves as start. |
+| `vertical-align` | Inline alignment keywords and supported lengths/percentages; not a replacement for flex alignment. |
+| `text-transform` | `none`, `uppercase`, `lowercase`, `capitalize`; display transformation, not DOM editing. |
+| `overflow-wrap`, `word-break` | Cut long words: `overflow-wrap: break-word` / `anywhere` only when a word fits no line, `word-break: break-all` wherever a line ends. |
+| `tab-size` | Tab stops for preserved tabs, in spaces (default 8) or a length. |
+
+`text-transform` does not rewrite `textContent` or a text input's edit buffer. Use it for presentation; normalize saved data separately when necessary. Do not assume locale-specific casing or full bidirectional layout.
+
+## Choose whitespace behavior
+
+```css
+.paragraph { white-space: normal; }
+.single-line { white-space: nowrap; }
+.log { white-space: pre; overflow: auto; }
+.preview { white-space: pre-wrap; }
+```
+
+<Shot name="guides/typography-whitespace" alt="The same kind of text in four boxes drawn by rwg: normal collapses spaces and wraps, nowrap stays on one clipped line, pre keeps spaces and line breaks, pre-wrap keeps them and wraps." />
+
+`normal` collapses source whitespace and wraps text. `nowrap` suppresses wrapping; it does not create an ellipsis. `pre` preserves spaces and line breaks without ordinary wrapping. `pre-wrap` preserves them while allowing wrapping. Put long text in a constrained box if overflow should scroll.
+
+For untrusted or user-authored text, assign `textContent`, not `innerHTML`. Entity syntax is parsed from HTML source, not from a later text assignment. For editable multiline text use `<textarea>` ([Multiline text editor](/guides/text-editor/)).
+
+Under `pre` and `pre-wrap`, a tab reaches the next tab stop. The stops are `tab-size` apart, measured from the line's start.
+
+## Decoration and display state
+
+```css
+.link {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: #2563eb;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.removed { text-decoration: line-through; }
+```
+
+Underline, overline and line-through support solid, double, dotted, dashed and wavy styles. Prefer a visible label as well as decoration or color for important state. The repository's `cargo run -p rwg-example-decorations` gallery demonstrates text decoration on the native renderer.
+
+## Long strings and current limits
+
+A long unbroken string (a path, a URL, a hash) overflows its line unless you let it be cut:
+
+```css
+/* cut only when needed; may shrink to one character */
+.path { overflow-wrap: anywhere; }
+/* fill every line to its end */
+.hash { word-break: break-all; }
+```
+
+<Shot name="guides/typography-long-strings" alt="Long strings in narrow boxes drawn by rwg: a path overflowing its box by default, the same path cut where needed with overflow-wrap anywhere, and a hash filling every line with word-break break-all." />
+
+`overflow-wrap: break-word` cuts the same way but keeps the word's full width as the element's minimum. Without one of these, a long string can force an intrinsic minimum wider than its parent. In flex/grid layouts, also put `min-width: 0` on the shrinking item.
+
+No automatic hyphenation, `text-overflow: ellipsis`, `text-shadow`, RTL layout, `writing-mode` or line breaking inside CJK text is implemented.
+
+Inline-blocks, images, inputs and buttons inside a line of text are laid out as single boxes and aligned by `vertical-align`. For icon-and-text controls, a flex row is still the more predictable layout. Text-editor caret movement is grapheme-aware, but JavaScript strings and IME offsets still use their documented representations; do not equate bytes, UTF-16 units and visible characters.
+
+Test long filenames, accented text, emoji, large font sizes and narrow windows on the real host. See [Input controls](/html/forms/), [Keyboard and IME](/concepts/keyboard-and-ime/) and [Accessibility](/guides/accessibility/).

@@ -1,0 +1,13 @@
+[package]
+name = "rwg-immersive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Windows dark/light app-theme detection for rwg-win's type=system (ADR-0058)."
+
+# Windows-only: off Windows the crate is empty (ADR-0237)
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_System_Registry"]

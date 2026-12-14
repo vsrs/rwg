@@ -1,0 +1,12 @@
+[package]
+name = "rwg-gfx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Backend-agnostic 2D drawing surface for the rwg engine: the Canvas trait + a recording canvas + display list."
+
+[dependencies]
+rwg-geom = { path = "../rwg-geom" }
+rwg-value = { workspace = true }

@@ -1,0 +1,13 @@
+/* Structural defaults only. Header stickiness belongs to author CSS. */
+table { display: table; behavior: table; justify-content: stretch; }
+thead { display: table-header-group; }
+tbody { display: table-row-group; }
+tfoot { display: table-footer-group; }
+tr { display: table-row; }
+td, th { display: table-cell; }
+colgroup { display: table-column-group; }
+col { display: table-column; }
+caption { display: table-caption; }
+template { display: none; }
+tr:state(table-filtered) { display: none; }
+.rwg-table-edit-original { display: none; }

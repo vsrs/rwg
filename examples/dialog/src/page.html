@@ -1,0 +1,197 @@
+<style>
+  html, body { height:100%; }
+  body   { margin:0; display:flex; flex-direction:column; font-size:14px;
+           color:#1b1f23; background-color:#f6f8fa; }
+  main   { flex:1; padding:16px 24px; }
+  h1     { font-size:20px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 16px 0; }
+  .row   { display:flex; gap:10px; margin-bottom:16px; }
+  .card  { background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px; padding:12px 16px; margin-bottom:12px; }
+  .card h2 { font-size:13px; text-transform:uppercase; opacity:0.6; margin:0 0 8px 0; }
+  button { padding:6px 14px; }
+  button.primary { background-color:#0969da; color:#ffffff; border-color:#0969da; }
+  button.danger  { background-color:#cf222e; color:#ffffff; border-color:#cf222e; }
+  label  { display:block; margin:6px 0 2px 0; }
+  #panel[inert] { opacity:0.45; }
+  #bar   { flex:none; padding:5px 24px; background-color:#24292f; color:#ffffff;
+           font-family:Consolas, monospace; font-size:12px; }
+
+  /* the dialogs: a wide shadow dims the page under a modal one (not one
+     in a window of its own: it would dim its window) */
+  dialog:modal:not(:window) { box-shadow:0 0 0 2000px rgba(27, 31, 35, 0.35), 0 8px 32px rgba(0, 0, 0, 0.3); }
+  dialog h3 { margin:0 0 8px 0; font-size:16px; }
+  dialog .buttons { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  #confirm { width:360px; }
+  #more    { width:300px; top:30%; }
+  /* in a window of its own, the window is the frame (ADR-0188) */
+  #export, #rename { width:340px; }
+  #advanced { width:300px; }
+  dialog.contact { width:300px; }
+  dialog.contact input:not([type]), dialog.contact select { width:100%; box-sizing:border-box; }
+  .pages { height:110px; overflow-y:auto; border:1px solid #d0d7de; border-radius:6px; padding:2px 8px;
+           background-color:#ffffff; scrollbar-gutter:stable; }
+  .pages label { margin:3px 0; }
+  dialog:window { background-color:#f6f8fa; }
+  .hint  { opacity:0.65; font-size:12px; margin:4px 0 0 0; }
+</style>
+
+<main>
+  <h1>Dialogs and inert</h1>
+  <p class=sub>Open a dialog: focus moves in, Tab stays inside, the page beneath can't be clicked,
+     Esc closes the top one, and focus comes back to the button that opened it.</p>
+
+  <div class=row>
+    <button id=delete class=danger>Delete file&hellip;</button>
+    <button id=settings>Settings&hellip;</button>
+    <button id=plain>A plain button</button>
+  </div>
+
+  <div class=card>
+    <h2>In a window of its own</h2>
+    <div class=row>
+      <button id=open-export>Export&hellip;</button>
+      <button id=open-rename>Rename&hellip;</button>
+      <button id=new-contact>New contact&hellip;</button>
+    </div>
+    <p class=hint><code>showModal({ window: true })</code>: the dialog opens in a modal window of its own,
+       titled by its <code>title</code> attribute (Export) or the <code>title</code> option (Rename).
+       Its close button and Esc cancel it; Export&rsquo;s Advanced&hellip; opens a window over the window.</p>
+    <p class=hint>A dialog is a form: Enter presses its <code>role=default</code> button, Esc its
+       <code>role=cancel</code> one, any button closes it with its named fields as JSON and
+       <code>$action</code> (Export). New contact&hellip; is <code>window.showModal(markup, options)</code>:
+       no <code>&lt;dialog&gt;</code> in the page.</p>
+  </div>
+
+  <div class=card>
+    <h2>An inert panel</h2>
+    <label><input type=checkbox id=lock> make the panel below <code>inert</code></label>
+  </div>
+  <div class=card id=panel>
+    <h2>Panel</h2>
+    <label>Name</label><input id=pname value="report.txt">
+    <p><button id=pbtn>Save</button></p>
+  </div>
+</main>
+
+<div id=bar></div>
+
+<dialog id=confirm>
+  <h3>Delete report.txt?</h3>
+  <p>It goes to the recycle bin. Esc cancels.</p>
+  <div class=buttons>
+    <button id=no autofocus>Cancel</button>
+    <button id=yes class=danger>Delete</button>
+  </div>
+</dialog>
+
+<dialog id=prefs>
+  <h3>Settings</h3>
+  <label>Font size</label><input id=font value="14">
+  <label>Theme</label><input id=theme value="light">
+  <p><button id=open-more type=button>More&hellip;</button></p>
+  <div class=buttons>
+    <button id=cancel-prefs>Cancel</button>
+    <button id=save-prefs class=primary>Save</button>
+  </div>
+</dialog>
+
+<dialog id=more>
+  <h3>A dialog on a dialog</h3>
+  <p>The settings beneath are inert now. Esc closes this one only.</p>
+  <div class=buttons><button id=close-more class=primary>Close</button></div>
+</dialog>
+
+<dialog id=export title="Export report">
+  <h3>Export report.txt</h3>
+  <label for=format>Format</label>
+  <select id=format name=format><option>PDF</option><option>HTML</option><option>Plain text</option></select>
+  <label><input type=checkbox id=with-notes name=notes checked> include the notes</label>
+  <p><button id=open-advanced type=button title="Page size and the pages to export">Advanced&hellip;</button></p>
+  <div class=buttons>
+    <button id=cancel-export role=cancel>Cancel</button>
+    <button id=do-export role=default autofocus>Export</button>
+  </div>
+</dialog>
+
+<dialog id=advanced title="Advanced">
+  <h3>Advanced</h3>
+  <p>A window over the export window: that one is blocked until this closes.</p>
+  <label>Page size</label><input id=paper value="A4">
+  <label>Pages</label>
+  <div class=pages>
+    <label><input type=checkbox checked> 1. Summary</label><label><input type=checkbox checked> 2. Revenue</label>
+    <label><input type=checkbox checked> 3. Costs</label><label><input type=checkbox> 4. Headcount</label>
+    <label><input type=checkbox> 5. Hiring plan</label><label><input type=checkbox checked> 6. Risks</label>
+    <label><input type=checkbox> 7. Appendix A</label><label><input type=checkbox> 8. Appendix B</label>
+    <label><input type=checkbox> 9. Appendix C</label><label><input type=checkbox> 10. Glossary</label>
+  </div>
+  <div class=buttons><button id=close-advanced class=primary>OK</button></div>
+</dialog>
+
+<dialog id=rename>
+  <h3>Rename</h3>
+  <label>New name</label><input id=new-name autofocus>
+  <div class=buttons>
+    <button id=cancel-rename>Cancel</button>
+    <button id=do-rename class=primary>Rename</button>
+  </div>
+</dialog>
+
+<script>
+  const $ = s => document.querySelector(s);
+  let last = "";
+  const show = () => {
+    const a = document.activeElement;
+    $("#bar").textContent = "activeElement: " + (a.id ? "#" + a.id : a.tagName) +
+      "    returnValue: " + (last || "-");
+  };
+  for (const d of document.querySelectorAll("dialog")) {
+    d.on("close", () => { last = "#" + d.id + " -> \"" + d.returnValue + "\""; show(); });
+  }
+  $("#delete").on("click", () => $("#confirm").showModal());
+  $("#no").on("click", () => $("#confirm").close("cancel"));
+  $("#yes").on("click", () => $("#confirm").close("delete"));
+  $("#settings").on("click", () => $("#prefs").showModal());
+  $("#cancel-prefs").on("click", () => $("#prefs").close("cancel"));
+  $("#save-prefs").on("click", () => $("#prefs").close("saved"));
+  $("#open-more").on("click", () => $("#more").showModal());
+  $("#close-more").on("click", () => $("#more").close("ok"));
+  // in windows of their own (ADR-0188)
+  $("#open-export").on("click", () => $("#export").showModal({ window: true }));
+  $("#open-advanced").on("click", () => $("#advanced").showModal({ window: true }));
+  $("#close-advanced").on("click", () => $("#advanced").close($("#paper").value));
+  $("#open-rename").on("click", () => {
+    $("#new-name").value = $("#pname").value;
+    $("#rename").showModal({ window: true, title: "Rename " + $("#pname").value });
+  });
+  $("#cancel-rename").on("click", () => $("#rename").close("cancel"));
+  $("#do-rename").on("click", () => {
+    $("#pname").value = $("#new-name").value;
+    $("#rename").close($("#new-name").value);
+  });
+  // a dialog with no `<dialog>` in the page (ADR-0189)
+  $("#new-contact").on("click", async () => {
+    const r = await window.showModal(`
+      <h3>New contact</h3>
+      <label>Name</label><input name=name>
+      <label>E-mail</label><input name=email>
+      <label>Group</label>
+      <select name=group><option>Friends</option><option>Work</option><option>Family</option></select>
+      <label><input type=checkbox name=favorite> a favorite</label>
+      <div class=buttons>
+        <button id=cancel-contact role=cancel>Cancel</button>
+        <input type=submit id=add-later value=Later>
+        <button id=add role=default>Add</button>
+      </div>`,
+      { window: true, title: "New contact", value: { group: "Work" }, class: "contact" });
+    last = "window.showModal -> " + (r ? JSON.stringify(r) : "null (cancelled)");
+    show();
+  });
+  $("#lock").on("change", () => {
+    if ($("#lock").checked) $("#panel").setAttribute("inert", "");
+    else $("#panel").removeAttribute("inert");
+  });
+  document.on("focusin", show);
+  document.on("focusout", () => setTimeout(show, 0));
+  show();
+</script>

@@ -1,0 +1,13 @@
+[package]
+name = "rwg-docs-capture"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+license-file.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rwg = { path = "../../../crates/rwg" }
+rwg-docs-toggle = { path = "../toggle" }
+rwg-text = { path = "../../../crates/rwg-text" }
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -1,0 +1,34 @@
+---
+// A sample's picture, drawn by rwg (examples/capture): by default the one
+// for the site's current theme; `theme` pins one, for a light / dark pair.
+import fs from 'node:fs';
+import path from 'node:path';
+
+interface Props {
+  name: string;
+  alt: string;
+  theme?: 'auto' | 'light' | 'dark';
+  class?: string;
+}
+const { name, alt, theme = 'auto', class: extra = '' } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const picture = (t: 'light' | 'dark') => {
+  const file = path.join(process.cwd(), 'public', 'shots', `${name}.${t}.png`);
+  if (!fs.existsSync(file)) throw new Error(`Missing picture ${file}: run npm run shots`);
+  const png = fs.readFileSync(file);
+  // drawn at 2x: shown at half its pixel size (IHDR width / height)
+  return { src: `${base}shots/${name}.${t}.png`, width: png.readUInt32BE(16) / 2, height: png.readUInt32BE(20) / 2 };
+};
+const themes: ('light' | 'dark')[] = theme === 'auto' ? ['light', 'dark'] : [theme];
+---
+{themes.map((t) => {
+  const p = picture(t);
+  return <img class={`rwg-pic ${theme === 'auto' ? t : ''} ${extra}`} src={p.src} width={p.width} height={p.height} alt={alt} loading="lazy" />;
+})}
+
+<style>
+  .rwg-pic { display: block; max-width: 100%; height: auto; }
+  .rwg-pic.dark { display: none; }
+  :global(:root[data-theme='dark']) .rwg-pic.light { display: none; }
+  :global(:root[data-theme='dark']) .rwg-pic.dark { display: block; }
+</style>

@@ -1,0 +1,72 @@
+
+<title type="system" material="mica-alt sidebar">
+  <div class="titlebar" style="app-region: drag">
+    <span class="brand" role="label" style="app-region: drag">rwg - material</span>
+  </div>
+</title>
+
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex;
+    font-size: 13px;
+    background-color: #f4f5f7;
+    color: #1b1f23;
+  }
+  /* taller than the system's title bar: the traffic lights are centred
+     in it (ADR-0272) */
+  title { display: flex; height: 52px; }
+  .titlebar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding-left: 12px;
+  }
+
+  /* the title strip's material, reaching up to it: one surface */
+  aside {
+    material: mica-alt sidebar;
+    width: 200px;
+    padding: 8px;
+    box-sizing: border-box;
+  }
+  aside div { padding: 6px 10px; border-radius: 6px; }
+  aside .on { background-color: rgba(0, 0, 0, 0.08); }
+
+  main { flex: 1; padding: 24px; position: relative; }
+  h1 { font-size: 20px; margin: 0 0 8px 0; }
+  p { color: #57606a; line-height: 1.5; max-width: 60ch; }
+
+  /* another material, round, tinted by its background */
+  .hud {
+    material: acrylic hud-window;
+    background-color: rgba(40, 40, 60, 0.25);
+    border-radius: 12px;
+    width: 220px;
+    margin-top: 24px;
+    padding: 16px;
+    color: #f0f0f0;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body { background-color: #1e1f22; color: #e6e6e6; }
+    p { color: #a0a6ad; }
+    aside .on { background-color: rgba(255, 255, 255, 0.1); }
+  }
+</style>
+
+<aside>
+  <div class="on">Inbox</div>
+  <div>Drafts</div>
+  <div>Sent</div>
+  <div>Archive</div>
+</aside>
+<main>
+  <h1>Materials on boxes (ADR-0271)</h1>
+  <p>
+    The sidebar shows the title bar's material and reaches up to it: they
+    are one surface. The panel below shows another material, rounded, its
+    background a tint over it.
+  </p>
+  <div class="hud">A panel in the HUD material</div>
+</main>

@@ -1,0 +1,105 @@
+<style>
+  body { padding: 24px; }
+  component-demo, counter, panel { display: block; }
+  counter, panel { margin: 12px 0; }
+  button { margin-right: 8px; padding: 6px 12px; }
+  section { padding: 12px; border: 1px solid #ccd4dc; }
+</style>
+
+<h1>Component lifetime and updates</h1>
+<p>Increment, rename the counter, or collapse the results before changing them.</p>
+<div>
+  <button id="rename">Rename to Taps</button>
+  <button id="results">Add a result</button>
+  <button id="reset">Reset counters</button>
+</div>
+<component-demo id="demo"></component-demo>
+
+<script>
+  // Diagnostic tracing makes the two update routes observable in tests.
+  const lifecycleTrace = [];
+  let nextCounterSerial = 0;
+
+  class Counter extends Element {
+    serial = ++nextCounterSerial;
+    count = 0;
+    label = "";
+
+    this(props, kids) {
+      this.label = props.label ?? "";
+      lifecycleTrace.push(["counter.inputs", this.serial]);
+    }
+
+    attached() {
+      lifecycleTrace.push(["counter.attached", this.serial]);
+      this.resetListener = () => this.componentUpdate({ count: 0 });
+      window.addEventListener("reset-counters", this.resetListener);
+    }
+
+    ["on click at button.increment"]() {
+      this.componentUpdate({ count: this.count + 1 });
+    }
+
+    render() {
+      lifecycleTrace.push(["counter.render", this.serial, arguments.length]);
+      return <button class="increment">{this.label}: {this.count}</button>;
+    }
+
+    componentDidUpdate() {
+      lifecycleTrace.push(["counter.updated", this.serial]);
+    }
+
+    detached() {
+      window.removeEventListener("reset-counters", this.resetListener);
+      lifecycleTrace.push(["counter.detached", this.serial]);
+    }
+  }
+
+  class Panel extends Element {
+    expanded = true;
+    title = "";
+    content = [];
+
+    this(props, kids) {
+      this.title = props.title ?? "";
+      this.content = kids;
+    }
+
+    ["on click at button.toggle"]() {
+      this.componentUpdate({ expanded: !this.expanded });
+    }
+
+    render() {
+      return <section>
+        <button class="toggle">{this.expanded ? "Collapse" : "Expand"}</button>
+        <h2>{this.title}</h2>
+        {this.expanded ? <div class="content">{this.content}</div> : null}
+      </section>;
+    }
+  }
+
+  class ComponentDemo extends Element {
+    caption = "Clicks";
+    found = 1;
+
+    render() {
+      return <div>
+        <Counter id="counter" label={this.caption}/>
+        <Panel id="panel" title="Results">
+          <p class="result">Found: {this.found}</p>
+        </Panel>
+      </div>;
+    }
+  }
+
+  document.querySelector("#rename").on("click", () => {
+    document.querySelector("#demo").componentUpdate({ caption: "Taps" });
+  });
+  document.querySelector("#results").on("click", () => {
+    const demo = document.querySelector("#demo");
+    demo.componentUpdate({ found: demo.found + 1 });
+  });
+  document.querySelector("#reset").on("click", () => {
+    document.body.dispatchEvent(new Event("reset-counters"));
+  });
+</script>

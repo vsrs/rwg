@@ -1,0 +1,19 @@
+[package]
+name = "rwg-example-borders"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+default-run = "borders"
+
+[[bin]]
+name = "borders"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }
+rwg-gfx.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+image.workspace = true
+rwg-text.workspace = true

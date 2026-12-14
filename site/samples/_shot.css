@@ -1,0 +1,16 @@
+/* Prepended to every sample (examples/capture): the page the picture is
+   taken on - the site's own background and text colours, light and dark. */
+html, body { margin: 0; }
+/* the controls follow the theme (ADR-0200) */
+:root { color-scheme: light dark; }
+body {
+  padding: 16px;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 15px;
+  background-color: #fbfcf8;
+  color: #192b23;
+}
+@media (prefers-color-scheme: dark) {
+  body { background-color: #112019; color: #f0f3ed; }
+}
+#shot { display: inline-block; }

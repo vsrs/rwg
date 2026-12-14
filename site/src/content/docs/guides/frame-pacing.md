@@ -1,0 +1,52 @@
+---
+title: "Frame pacing: VSync, Uncapped and Timer"
+description: Choose when a window prepares its next animation frame and compare Rust and JavaScript draw rates with the FPS example.
+---
+
+For smooth [UI animation](/guides/animation/), start with **VSync**. To find out how much work your application can fit into a frame, try **Uncapped**. **Timer** gives you a baseline for comparison with applications that use rwg's default build.
+
+## Choose a clock for a window
+
+Without the [`vsync` feature](/getting-started/installation/#choosing-features), rwg uses a 16 ms timer for continuous animation. Enable the feature in `Cargo.toml` to make VSync the default for native windows.
+
+```toml
+[dependencies]
+rwg = { version = "{{rwgVersion}}", features = ["vsync"] }
+```
+
+You can override that choice for one window. For example, to profile a page that already has an animation running, open it with `FramePacing::Uncapped`.
+
+```rust
+rwg::Window::builder()
+    .frame_pacing(rwg::FramePacing::Uncapped)
+    .html(PAGE)
+    .open();
+```
+
+| Mode | When rwg prepares the next frame |
+| --- | --- |
+| `FramePacing::Vsync` | The graphics system signals that it is time to prepare a frame. At 60 Hz a refresh takes about 16.7 ms. At 120 Hz it takes about 8.3 ms. |
+| `FramePacing::Uncapped` | As soon as the event loop and renderer can handle more work. This can use more CPU and GPU time than VSync. |
+| `FramePacing::Timer` | When the 16 ms timer fires. The OS can deliver a timer late, and its ticks can fall between display refreshes. |
+
+All three modes let an idle window sleep. Even in Uncapped mode, rwg stops requesting frames when the animation ends and the UI has no pending changes. If the display clock fails, rwg emits a diagnostic and switches to Timer.
+
+## Read the FPS results
+
+The `fps` example moves 100 particles along the same paths, first in Rust and then in JavaScript. Both update the same CSS transforms. On a 60 Hz Windows display, both kept up with VSync. Uncapped revealed how much faster each could draw.
+
+| Mode | Rust average FPS | JS average FPS | Rust best 1 s FPS | JS best 1 s FPS |
+| --- | ---: | ---: | ---: | ---: |
+| VSync | 59.99 | 60.00 | 60.13 | 60.16 |
+| Uncapped | 658.70 | 574.44 | 672.25 | 593.29 |
+| Timer | 43.73 | 43.95 | 44.82 | 44.99 |
+
+Each column shows the median of three release runs on one machine. Each version warmed up for one second and ran for four more. To repeat the test, run this command from the rwg repository root, then replace `uncapped` with `vsync` and `timer`.
+
+```sh
+cargo run --release -p rwg-example-fps --features vsync -- both uncapped 100 4
+```
+
+The window title shows the rate over the last 16 draw intervals. A reading of **337 FPS** means roughly 3 ms per successful draw. A 60 Hz display can still show only 60 refreshes per second. The compositor can skip intermediate draws.
+
+The console reports the average over the full run (`avg_fps`) and the best rate sustained for at least one second (`max_fps_1s`). To spot uneven motion, check `p95_ms`. In the Rust run, 95% of draw intervals were at most 17.7 ms with VSync, compared with 35.2 ms with Timer.

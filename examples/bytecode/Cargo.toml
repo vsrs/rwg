@@ -1,0 +1,27 @@
+[package]
+name = "rwg-example-bytecode"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "bytecode"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["script", "js-macros", "rust-embed", "win", "mac"] }
+rust-embed = { version = "8" }
+
+[build-dependencies]
+rwg-js-compiler = { path = "../../crates/rwg-js-compiler" }
+
+[dev-dependencies]
+rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+rwg-text = { path = "../../crates/rwg-text" }
+image = { workspace = true }
+
+[features]
+bytecode = []
+source = []
+debug-embed = ["rust-embed/debug-embed"]

@@ -1,0 +1,10 @@
+<title>rwg - document lifecycle</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/lifecycle.js"></script>
+<main>
+  <h1>Document lifecycle</h1>
+  <p>Try closing the window. Rust checks run first; JavaScript can also veto.</p>
+  <p><label><input id="rust-veto" type="checkbox" checked> Keep the window open in Rust</label></p>
+  <p><label><input id="js-veto" type="checkbox" checked> Keep the window open in JavaScript</label></p>
+  <p id="status">Waiting for initial resources...</p>
+</main>

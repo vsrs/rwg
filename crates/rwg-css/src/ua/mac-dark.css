@@ -1,0 +1,71 @@
+/* The macOS theme's dark controls (ADR-0200, ADR-0256): added after the
+   light sheets while the page is dark; each rule overrides its own light
+   counterpart. AppKit's darkAqua: controls as translucent white over the
+   window, the label colour white. */
+html { color: rgba(255, 255, 255, 0.85); scrollbar-color: #6b6b6b #2b2b2b; }
+body:window-inactive ::selection { background-color: #464646; }
+hr { background-color: rgba(255, 255, 255, 0.1); }
+fieldset { border-color: rgba(255, 255, 255, 0.12); }
+progress, meter { background-color: rgba(255, 255, 255, 0.15); }
+progress bar { background-color: #0a84ff; }
+meter bar { background-color: #30d158; }
+meter bar.suboptimum { background-color: #ffd60a; }
+meter bar.even-less-good { background-color: #ff453a; }
+
+button, input[type=submit], input[type=button], input[type=reset] {
+    border-color: rgba(255, 255, 255, 0.05);
+    border-bottom-color: rgba(0, 0, 0, 0.3);
+    &:active { background-color: rgba(255, 255, 255, 0.35); }
+    &:disabled { background-color: rgba(255, 255, 255, 0.1); }
+}
+button[type=split] {
+    background-color: #454545;
+    &:hover, &:active { background-color: #454545; }
+    &:primary-hover { background-color: #505050; }
+    &:primary-active { background-color: #606060; }
+    arrow { background-color: #454545; border-color: #606060; color: #eeeeee;
+        &.hover { background-color: #505050; }
+        &.active { background-color: #606060; }
+    }
+    &:disabled { color: #777777; }
+    &:disabled arrow { color: #777777; }
+}
+[popup] { background-color: #3a3a3c; border-color: #606060; color: #eeeeee; }
+[popup] li[disabled], [popup] [role=menuitem][disabled] { color: #777777; background-color: transparent; }
+
+button[role=default], input[role=default] {
+    border-color: transparent;
+    &:active { background-color: color-mix(in srgb, AccentColor 85%, white); }
+}
+input, textarea {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+    border-bottom-color: rgba(255, 255, 255, 0.25);
+}
+select {
+    border-color: rgba(255, 255, 255, 0.05);
+    border-bottom-color: rgba(0, 0, 0, 0.3);
+    &:disabled { background-color: rgba(255, 255, 255, 0.1); }
+}
+rwg-picker { background-color: #3a3a3c; border-color: rgba(255, 255, 255, 0.15); }
+rwg-tip { background-color: #323335; }
+rwg-tip > [role=tooltip] { color: #eaeaea; background-color: #323335; border-color: #404142; }
+
+input[type=checkbox], input[type=radio] {
+    background-color: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.1);
+    border-bottom-color: rgba(0, 0, 0, 0.3);
+    &:checked, &:indeterminate { background-color: AccentColor; border-color: transparent; }
+    &:disabled { background-color: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.05); }
+}
+button[type=checkbox], button[type=radio] {
+    indicator { background-color: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.1); }
+    &:checked indicator, &:indeterminate indicator {
+        background-color: AccentColor;
+        border-color: transparent;
+    }
+    &:disabled indicator { background-color: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.05); }
+}
+
+dialog { border-color: rgba(255, 255, 255, 0.15); color: rgba(255, 255, 255, 0.85); }
+splitter { background-color: rgba(255, 255, 255, 0.1); }

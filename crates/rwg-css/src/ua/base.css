@@ -1,0 +1,163 @@
+/* The UA sheet's structure, the same on every platform (ADR-0256):
+   what is a block, what is hidden, lists, headings, the behaviors that
+   make the controls, inert content, panes, tables. How the controls look
+   is the platform's theme (win.css, mac.css), after this. */
+html, body, div, p, h1, h2, h3, h4, h5, h6, ol, ul, li, dl, dt, dd,
+section, article, aside, header, footer, nav, main, figure, figcaption,
+blockquote, pre, table, thead, tbody, tfoot, tr, form, fieldset, legend,
+hr, address, details, summary, hgroup, menu, caption, center, search {
+    display: block;
+}
+
+head, style, script, meta, link, title, col, colgroup, noscript, dialog {
+    display: none;
+}
+/* a `<popup>` is shown elsewhere -- a rich tooltip's content (ADR-0169) --
+   never in the page itself */
+popup {
+    display: none;
+}
+/* a dropdown row's check mark (ADR-0256): a theme that wants one shows it */
+rwg-check { display: none; }
+/* real HTML: hidden unless the boolean `open` attribute is present */
+dialog[open] { display: block; }
+/* HTML's `hidden` attribute (ADR-0208); an author's `display` wins */
+[hidden], input[type=hidden] { display: none; }
+
+html, body { margin: 0; padding: 0; }
+
+h1 { font-size: 2em;    font-weight: 700; margin: 0.67em 0; }
+h2 { font-size: 1.5em;  font-weight: 700; margin: 0.75em 0; }
+h3 { font-size: 1.17em; font-weight: 700; margin: 0.83em 0; }
+h4 { font-size: 1em;    font-weight: 700; margin: 1.12em 0; }
+h5 { font-size: 0.83em; font-weight: 700; margin: 1.5em 0; }
+h6 { font-size: 0.75em; font-weight: 700; margin: 1.67em 0; }
+
+p, blockquote, pre, figure, dl { margin: 1em 0; }
+blockquote, figure { margin-left: 40px; margin-right: 40px; }
+dd { margin-inline-start: 40px; }
+ul, ol, menu {
+    margin: 1em 0;
+    padding-inline-start: 40px;
+    /* a nested list's bullet */
+    ul { list-style-type: circle; }
+}
+/* list items and their markers (ADR-0172) */
+li { display: list-item; }
+ol { list-style-type: decimal; }
+ul, ol {
+    /* a nested list sits tight, and one more level down is square */
+    ul, ol {
+        margin-top: 0;
+        margin-bottom: 0;
+        ul { list-style-type: square; }
+    }
+}
+
+pre { white-space: pre; }
+
+b, strong { font-weight: 700; }
+i, em, cite, dfn, var, address { font-style: italic; }
+small { font-size: 0.83em; }
+u, ins { text-decoration: underline; }
+s, strike, del { text-decoration: line-through; }
+abbr { text-decoration-line: underline; text-decoration-style: dotted; }
+sub { vertical-align: sub; font-size: smaller; }
+sup { vertical-align: super; font-size: smaller; }
+mark { background-color: #ffff00; color: #000000; }
+/* a quotation in its language's marks (ADR-0266) */
+q::before { content: open-quote; }
+q::after { content: close-quote; }
+nobr { white-space: nowrap; }
+center { text-align: center; }
+
+button, input, select, textarea {
+    font-family: inherit;
+    font-size: 1em;
+    color: inherit;
+}
+
+textarea { white-space: pre-wrap; overflow-wrap: break-word; }
+
+/* native controls - attached by name from rwg-engine's behavior registry
+   (ADR-0031) */
+input:not([type]),
+input[type=text], input[type=search], input[type=password],
+input[type=email], input[type=url], input[type=tel] { behavior: edit; }
+textarea {
+    behavior: textarea;
+    cursor: text;
+    overflow: hidden;
+    /* its line numbers: off until an author shows them (ADR-0141) */
+    gutter { display: none; }
+}
+input[type=checkbox] { behavior: checkbox; }
+input[type=radio]    { behavior: radio; }
+select               { behavior: select; }
+/* Group headings are display data, never keyboard selection stops (ADR-0293). */
+rwg-picker optgroup { display: block; }
+rwg-optgroup-label {
+    display: block;
+    padding-block: 4px;
+    padding-inline: 8px 10px;
+    font-weight: 600;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+a[href]              { behavior: hyperlink; }
+button               { behavior: button; }
+input[type=submit], input[type=button], input[type=reset] { behavior: button; }
+label                { behavior: label; }
+/* a form: its submit buttons submit it, Enter / Esc stay in it (ADR-0189) */
+form                 { behavior: form; }
+button[type=checkbox] { behavior: checkbox; }
+button[type=radio]    { behavior: radio; }
+button[type=split]    { behavior: split-button; padding-inline-end: 2.375em; }
+[popup] { display: none; }
+[popup]:popup, popup:popup { display: block; overflow: auto; interactivity: auto; }
+menu[popup] { margin: 0; padding: 4px; list-style: none; width: max-content; }
+menu[popup] > li { padding: 6px 12px; list-style: none; cursor: default; }
+
+/* inert content and modal dialogs (ADR-0185): `interactivity: inert`
+   takes focus, Tab and the pointer away; a modal dialog makes everything
+   inert but itself */
+[inert]              { interactivity: inert; }
+html:rwg-modal       { interactivity: inert; }
+
+/* panes with dividers (ADR-0184): `cols` / `rows` size the panes, a
+   `splitter` between two panes drags the boundary */
+frameset {
+    display: flex;
+    behavior: frameset;
+    overflow: hidden;
+    &[rows] { flex-direction: column; }
+    & > * { min-width: 0; min-height: 0; }
+    &[rows] > splitter { width: auto; height: 5px; cursor: row-resize; }
+}
+
+/* a disclosure (ADR-0264): its summary is a list item with a triangle;
+   the rest shows while it's `open`, which a click on the summary toggles */
+details { behavior: details; }
+details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside; }
+details[open] > summary:first-of-type { list-style-type: disclosure-open; }
+
+/* gauges (ADR-0265): the element is the track, its virtual part `bar`
+   the value; the theme colours both */
+progress, meter { display: inline-block; vertical-align: middle; }
+progress { behavior: progress; width: 10em; height: 0.375em; }
+progress[type=indeterminate] { behavior: progress-indeterminate; }
+meter { behavior: meter; width: 5em; height: 0.75em; }
+
+/* a group of fields (ADR-0263): its first legend sits in its top border,
+   pulled up by the engine; the border is the theme's */
+fieldset { margin-inline: 2px; padding: 0.35em 0.75em 0.625em; }
+legend { width: fit-content; padding-inline: 2px; }
+
+td, th { padding: 2px 4px; }
+th { font-weight: 700; text-align: start; }
+/* `display: table*` isn't real (no table layout engine, docs/roadmap.md section 4)
+   -- `table`/`thead`/`tbody`/`tfoot`/`tr` above just fall back to `block`,
+   `td`/`th` to inline. `caption` gets the one bit of its real default
+   (`display: table-caption`) that still reads sensibly as `block` given
+   that fallback: centered, on its own line above/around the (block) rows. */
+caption { text-align: center; }

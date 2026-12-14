@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><title>Native tables</title>
+<style>
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; font-family:Segoe UI; font-size:14px; }
+body { padding:20px; background:#f4f6fa; color:#1b273b; }
+h1 { margin:0 0 8px; font-size:24px; }
+p { margin:0 0 14px; color:#53627b; }
+.tools { display:flex; gap:8px; margin-bottom:12px; }
+input { width:240px; }
+button { padding:5px 12px; }
+table { width:100%; background:#fff; }
+th,td { padding:7px 12px; border-bottom:1px solid #dfe5ef; }
+th { text-align:left; background:#e5ecf7; font-weight:600; }
+th[sortable]:hover { background:#ceddf5; cursor:pointer; }
+th[field=group] { width:180px; min-width:100px; max-width:280px; }
+td { vertical-align:middle; }
+tr:state(selected) > td,td:state(selected) { background:#d6e7ff; }
+tr:state(odd) > td { color:#354564; }
+td input { width:100%; min-width:0; }
+input[aria-invalid=true] { border-color:#c92b35; }
+.viewport { height:260px; overflow:auto; border:1px solid #c7d2e3; }
+#records thead { position:sticky; top:0; z-index:2; }
+#ordinary { margin-bottom:18px; }
+.section { margin:12px 0 8px; font-size:16px; font-weight:600; }
+</style></head><body>
+<h1>Native tables, no script</h1>
+<p>Click a heading to sort. Drag header edges to resize. Select rows with Shift/Ctrl. F2 edits Value; Enter saves, Escape cancels.</p>
+<div class=section>Ordinary DOM table with merged headers and rows</div>
+<table id=ordinary selection=multiple>
+  <thead><tr><th rowspan=2 field=group sortable searchable filterable resizable>Group</th><th colspan=2>Details</th></tr><tr><th field=value sortable searchable filterable resizable>Value</th><th fixed style=width:150px>State</th></tr></thead>
+  <tbody><tr><td rowspan=2>Alpha</td><td>First</td><td>Ready</td></tr><tr><td>Second</td><td>Ready</td></tr><tr><td>Beta</td><td>Third</td><td>Waiting</td></tr></tbody>
+</table>
+<div class=section>100,000 records from an asynchronous Rust source</div>
+<div class=tools><input id=search placeholder="Search or filter Value" aria-label="Search or filter Value"><button id=find>Find</button><button id=filter>Filter</button><button id=clear>Clear filter</button></div>
+<div class=viewport id=viewport>
+<table id=records selection=multiple>
+  <template id=normal><td field=group header=Group sortable searchable filterable resizable></td><td field=value header=Value sortable searchable filterable editable resizable></td></template>
+  <template id=pair><tr><td field=group rowspan=2></td><td field=value></td></tr><tr><td field=value></td></tr></template>
+  <tbody virtual></tbody>
+</table>
+</div>
+<p style=margin-top:10px>Adjacent records in the same group use a two-row template. Other records use the base template. Empty edits are rejected through Diagnostics.</p>
+</body></html>

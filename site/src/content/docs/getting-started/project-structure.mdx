@@ -1,0 +1,110 @@
+---
+title: Anatomy of a project
+description: How an rwg application is organized - the host, the document, app-wide services, windows, and headless tests.
+---
+
+import { FileTree } from '@astrojs/starlight/components';
+
+The first-window example fits in two files. A real application has the same parts, just more of them. This section shows the shape of an rwg project and the decisions you will make early: where the UI lives, what the host configures, and how windows relate to documents.
+
+## The three parts
+
+Every rwg application has:
+
+- **`Cargo.toml`** - declares the `rwg` dependency and the [feature set](/getting-started/installation/#choosing-features) the app compiles in.
+- **A Rust host** (`main.rs`) - creates windows, registers app-wide services, runs the event loop. Keep it thin.
+- **One or more documents** (`.html` files) - the interface: markup, styles, scripts. Embedded with `include_str!` or loaded at runtime.
+
+A small application is one of each. Nothing forces more structure, but a useful convention as the app grows:
+
+<FileTree>
+- my-app/
+  - Cargo.toml
+  - src/
+    - main.rs
+    - lib.rs
+    - ui/
+      - main.html
+      - settings.html
+</FileTree>
+
+`main.rs` holds windows, app services, and the event loop. `lib.rs` holds application logic exposed to scripts. `ui/` holds the documents - one HTML file per window.
+
+## Embedding vs loading
+
+`include_str!` embeds a document into the binary - the right default for a desktop app: nothing to install, nothing to lose. A document can also be loaded from disk or the network at runtime; [relative asset URLs](/guides/external-assets/#set-the-document-base-url) inside it (`<link>`, `<script src>`, `url(...)` in CSS) resolve against the document's **base URL**, and `file://` loading is available with the `scheme-file` feature (off by default).
+
+For more than a few files - a whole `ui/` directory - [rust-embed](https://crates.io/crates/rust-embed) embeds the tree in release builds (or with `debug-embed`); ordinary debug builds read the files at runtime. With `#[folder = "ui/"]`, `UiAssets::get("main.html")` returns an `Option<EmbeddedFile>` whose `data` field contains the bytes. After handling a missing file, `String::from_utf8(file.data.into_owned())` converts them into a document. See the [rust-embed API](https://docs.rs/rust-embed/latest/rust_embed/trait.RustEmbed.html). The engine's own mechanism for [bundled application assets](/guides/external-assets/#register-app-assets) is the `app://` scheme with `AppAssets`: resources then load by URL (`<link>`, `<script src>`, `url(...)` in CSS) from the embedded bundle through the same pipeline as files.
+
+## App-wide services
+
+Some things belong to the whole application, not to one window. You register them once, before or while windows open, through free functions on the `rwg` crate:
+
+```rust
+// An extra stylesheet every document gets, before its own styles.
+rwg::add_css("html { font-size: 14px; }");
+
+// A Rust function scripts can call: app.save(...) in JS.
+rwg::expose("app.save", |call, args| {
+    // ... write the file ...
+    Ok(rwg::Value::Bool(true))
+})?;
+
+// A CSS function every stylesheet can call: padding: app-gap(2).
+rwg::register_css_function("app-gap", Gap)?;
+
+// Your own resource scheme, diagnostics sink, behaviors, ...
+```
+
+All of these live on the **host** - the per-UI-thread services every document shares. [Documents and the host](/concepts/documents-and-host/) covers what else lives there and when registrations take effect.
+
+## Windows
+
+`run_window` is the one-window shortcut. A multi-window application builds windows explicitly and then runs one shared loop:
+
+```rust
+let main = rwg::Window::builder()
+    .title("Notes")
+    .html(include_str!("ui/main.html"))
+    .size(800.0, 600.0)
+    .open();
+
+rwg::Window::builder()
+    .owner(main)          // a tool window tied to its owner
+    .title("Tools")
+    .html(include_str!("ui/tools.html"))
+    .open();
+
+rwg::run().unwrap();
+```
+
+The first window opened is the **main window**. By default, closing it closes the rest and ends the loop; `rwg::set_quit_when` changes that policy (`LastWindowClosed`, or `Explicit` for "run until `rwg::quit()`"). A window can ask before closing - `on_close_requested` - which is how "unsaved changes" prompts work.
+
+`Window::builder()` has more: `.on_ready` (run code once the document exists), `.modal()`, `.position(x, y)`, `.maximized(true)`, and per-window `.expose` / `.css_function` overrides. The builder is documented on `rwg::WindowBuilder` in the Rust API docs.
+
+## Where state lives
+
+Two places, two kinds of state:
+
+- **UI state** - the current input values, which tab is selected, a click count - lives in the document, usually in JavaScript variables and the DOM itself.
+- **Application state** - files, settings, business data - lives in Rust. Scripts reach it through functions you [`expose`](/concepts/rust-bridge/), and Rust reaches the document through window posts.
+
+Keeping this boundary clean early makes an rwg app easy to test: the document can be driven headlessly, and the Rust side is ordinary Rust.
+
+## Headless testing
+
+The engine does not need a window. A `Document` can be created, loaded, and pumped in a plain test:
+
+```rust
+use rwg::{Document, Size};
+
+let mut doc = Document::new();
+doc.set_viewport(Size::new(800.0, 600.0));
+doc.load_html("<style>#a{width:80px}</style><div id=a>x</div>");
+let mut measure = rwg::CrudeText;   // a deterministic stand-in for the OS text engine
+doc.pump(&mut measure);
+
+assert_eq!(doc.box_of(doc.query("#a").unwrap()).unwrap().w, 80.0);
+```
+
+`site/examples/headless` is this as a runnable program. The same mechanism drives script logic: load a page, dispatch events, assert on the DOM - no display required. The tutorial leans on this heavily.

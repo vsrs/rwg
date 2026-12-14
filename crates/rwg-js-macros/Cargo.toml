@@ -1,0 +1,17 @@
+[package]
+name = "rwg-js-macros"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Compile-time JavaScript inclusion for rwg."
+
+[lib]
+proc-macro = true
+
+[dependencies]
+rwg-js-compiler = { path = "../rwg-js-compiler" }
+syn = { version = "2", features = ["parsing"] }
+quote = "1"
+proc-macro2 = "1"

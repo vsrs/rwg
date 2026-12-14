@@ -1,0 +1,13 @@
+[package]
+name = "rwg-example-caret"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "caret"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

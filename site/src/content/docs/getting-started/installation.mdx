@@ -1,0 +1,89 @@
+---
+title: Installation
+description: Set up the Rust toolchain and native build tools rwg needs, and choose the engine's cargo features.
+done: yes
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+rwg builds from source with cargo. This page sets up everything a build needs and explains the one choice that matters: which **cargo features** your application compiles in.
+
+## Prerequisites
+
+You need Rust and a C compiler. The scripting runtime (QuickJS) is C code compiled as part of the build, even though you write no C yourself.
+
+<Tabs>
+  <TabItem label="Windows">
+
+  1. **Rust 1.98 or later**, installed with [rustup](https://rustup.rs/). Use the MSVC toolchain, `x86_64-pc-windows-msvc` (the rustup default): the `windows` crate and the Direct2D/DirectWrite bindings build against the MSVC ABI.
+  2. **Visual Studio Build Tools** with the "Desktop development with C++" workload. This provides the C compiler and the Windows SDK the bindings need.
+
+  </TabItem>
+  <TabItem label="macOS">
+
+  1. **Rust 1.98 or later**, installed with [rustup](https://rustup.rs/). The standard Apple toolchain is used. Requires macOS 13 or later, on Intel or Apple Silicon.
+  2. **Xcode Command Line Tools.** Run `xcode-select --install` to install clang and the macOS SDK.
+
+  </TabItem>
+</Tabs>
+
+## Adding rwg to a project
+
+```sh
+cargo add rwg
+```
+
+With default features you get the engine, JavaScript scripting, and the native window host.
+
+## Choosing features
+
+Optional rwg capabilities are controlled by cargo features, and **all common features are on by default**. An application that doesn't need a part turns it off to cut compile time and binary size; the core document, CSS, and block/flex layout remain available without default features.
+
+Default features:
+
+| Feature | What it brings |
+|---|---|
+| `win` / `mac` | The native window host for the platform being compiled. |
+| `script` | QuickJS: `<script>`, the DOM API, components, JSX. The largest single feature. |
+| `textarea` | `<textarea>` as a multi-line editor with highlighting and marks. |
+| `grid` | `display: grid` layout. |
+| `a11y` | The accessibility tree and screen-reader integration. |
+| `bidi` / `rtl` | Right-to-left text and the CSS logical properties that go with it. |
+| `system-dialogs` | Native open/save file and folder dialogs. |
+| `system-drag-drop` | Native drag and drop. |
+| `animated-gif` | Animated GIF playback; static GIF decoding does not require this feature. |
+
+Optional features, off by default:
+
+| Feature | What it brings |
+|---|---|
+| `table` | Native HTML table layout and virtual rows. Enables `grid`. |
+| `tree` / `vtree` | Tree controls and asynchronous child sources. `vtree` enables `tree`. |
+| `native-modules` | [Rust-backed ES modules](/script/modules/). Enables `script`. |
+| `js-macros` | Compile JavaScript and JSX at build time with [include_js!](/script/bytecode/). Enables `script`. |
+| `rust-embed` | Embed directories of application assets and compiled scripts. |
+| `scheme-file` | `file://` resource loading. |
+| `scheme-http` | `http(s)://` resource loading (ureq + rustls). |
+| `vsync` | [Frame pacing](/guides/frame-pacing/) for native windows. Follow the display by default, run uncapped for profiling, or use a 16 ms timer. Works without JavaScript. |
+| `animated-webp` | Animated WebP playback; static WebP decoding does not require this feature, but still needs a decoder that supports WebP. |
+| `portable-image` | Decode images with the `image` crate instead of the OS decoder. |
+| `ua-themes` | Every platform's built-in control theme, not only the host's. |
+
+A minimal native-only application - no JavaScript, no grid, no textarea - looks like this:
+
+```toml
+[dependencies]
+rwg = { version = "{{rwgVersion}}", default-features = false,
+        features = ["win", "scheme-file"] }
+```
+
+Leaving out `script` removes the whole JavaScript runtime; the UI is then driven from Rust. What that looks like in practice: [building without JavaScript](/concepts/scripting/#building-without-javascript) and the runnable `site/examples/native`.
+
+For orientation, one Windows release build of the hello example measured **2.74 MB** with scripting and **1.47 MB** without `script`, `textarea`, and `grid`; removing `script` alone saved about 1 MB. These are example application sizes: the target, feature set, and build profile affect the result. Measure your own application before optimizing - features interact.
+
+## Modified upstream crates
+
+Two groups of upstream crates ship as rwg's own copies, patched for needs upstream doesn't cover yet. They are ordinary dependencies of the `rwg` crate - nothing to add to your `Cargo.toml`, no `[patch]` section, no setup.
+
+- **`rwg-rquickjs` / `rwg-rquickjs-sys`** - rwg's copies of the `rquickjs` 0.14 crates (the QuickJS-ng bindings). The sys crate adds a **native JSX parser** to QuickJS-ng's C parser: JSX in `<script>` blocks is parsed by the engine itself, with no transform step and no build tooling. A registry patch was tried first and dropped: every consuming workspace had to repeat it, and forgetting it produced a runtime syntax error on the first component instead of a build error. Upstream's code is otherwise kept byte-identical, so an update is a copy plus the JSX block.
+- **`rwg-accesskit-windows` / `rwg-accesskit-macos`** - rwg's copies of the AccessKit platform adapters, so screen readers get what upstream doesn't publish yet. On Windows: the `AccessKey` and `AcceleratorKey` UI Automation properties - an element's access key (with `Alt+` in Windows' own format) and its `aria-keyshortcuts`. On macOS: a fix for a crash on window close (the adapter's subclass teardown) and a correct mixed-checkbox value for VoiceOver. Both copies go back to the crates.io crates once upstream ships the equivalents.

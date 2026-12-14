@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  windows:
+    name: windows (full)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --all-targets
+      - run: cargo test --workspace --features rwg/script
+      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
+
+  macos:
+    name: macos (full)
+    # the whole workspace builds on a Mac (ADR-0237, ADR-0238); the
+    # Windows-only crates are empty there and checked for their own target
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: x86_64-apple-darwin, x86_64-pc-windows-msvc, wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --all-targets
+      - run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
+      - run: cargo run -p xtask -- check-targets
+
+  linux-headless:
+    name: linux (headless crates)
+    runs-on: ubuntu-latest
+    # rwg-win is Windows-only; everything else is portable and must stay that way.
+    env:
+      HEADLESS: >-
+        -p rwg-value -p rwg-geom -p rwg-css -p rwg-dom -p rwg-layout
+        -p rwg-gfx -p rwg-paint -p rwg-engine -p rwg -p rwg-text -p rwg-script
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy $HEADLESS --all-targets -- -D warnings
+      - run: cargo test $HEADLESS --all-targets
+      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
+      # Check documentation and intra-doc links.
+      - run: cargo doc $HEADLESS --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  perf-budget:
+    name: perf budget
+    runs-on: ubuntu-latest
+    # Deterministic metrics (allocs / bytes) are machine-independent and gated
+    # tight (+10%); timing gets a 3x budget so only an algorithmic regression
+    # fails here, not runner jitter. Regenerate xtask/perf-budget.jsonl with
+    # `cargo run -p xtask -- bench --update-budget` when a change is intended.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run -p xtask -- bench --check

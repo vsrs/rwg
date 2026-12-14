@@ -1,0 +1,9 @@
+[package]
+name = "rwg-docs-headless"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license-file.workspace = true
+
+[dependencies]
+rwg = { path = "../../../crates/rwg" }

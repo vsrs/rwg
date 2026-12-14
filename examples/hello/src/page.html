@@ -1,0 +1,76 @@
+
+<style>
+  body { background-color: #f4f5f7; color: #1b1f23; padding: 24px; }
+  h1   { font-size: 28px; margin: 0 0 12px 0; }
+  /* `opacity` is a real D2D layer now */
+  p    { opacity: 0.6; }
+  .row { display: flex; gap: 12px; margin-top: 16px; }
+  .card {
+    flex: 1 1 auto;
+    background-color: #ffffff;
+    border: 1px solid #d0d7de;
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 2px 6px 0 rgba(0,0,0,0.10);
+  }
+  .card:hover { border-color: #0969da; background-color: #f6faff; opacity: 0.5; }
+  .btn {
+    display: inline-block;
+    border: none;
+    font: inherit;
+    margin-top: 16px;
+    padding: 8px 16px;
+    background-color: #1f883d;
+    color: #ffffff;
+    border-radius: 6px;
+  }
+  .btn:hover   { background-color: #1a7f37; }
+  .btn:active  { background-color: #187733; }
+
+  .list {
+    margin-top: 16px;
+    height: 140px;
+    overflow: auto;
+    background-color: #ffffff;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    padding: 4px;
+    /* scrollbar-* left at their system-like defaults (12px grey bar, 2px gap
+       from the border, ends clearing the 8px corner radius). Override with
+       e.g. `scrollbar-width: 8px` or `scrollbar-margin: 0 0 2`. */
+  }
+  .item { padding: 6px 10px; border-radius: 4px; }
+  .item:hover { background-color: #eef4ff; }
+</style>
+
+<h1>rwg - hello</h1>
+<p>An HTML/CSS engine in Rust. Hover the cards; click the button; scroll the list.</p>
+
+<div class="row">
+  <div class="card"><b>Layout</b><br>taffy flex + block</div>
+  <div class="card"><b>Style</b><br>hand-rolled CSS cascade</div>
+  <div class="card"><b>Paint</b><br>display list -> D2D / CoreGraphics</div>
+</div>
+
+<button class="btn" id="go">Clicked 0 times</button>
+
+<div class="list" id="list"></div>
+
+<script>
+  const list = document.querySelector("#list");
+  for (let i = 1; i <= 30; i++) {
+    const row = document.createElement("div");
+    row.className = "item";
+    row.textContent = "Item " + i;
+    list.appendChild(row);
+  }
+</script>
+<script>
+  let n = 0;
+  const btn = document.querySelector("#go");
+  btn.on("click", () => {
+    n++;
+    btn.textContent = "Clicked " + n + (n === 1 ? " time" : " times");
+    console.log("click", n);
+  });
+</script>

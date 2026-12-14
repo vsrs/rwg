@@ -1,0 +1,30 @@
+<script>
+const tree=document.querySelector('#files');
+const names=new Map();
+function path(id) {
+  id=BigInt(id);if(id>=1n&&id<=1000n)return [{id:String(id),index:String(id-1n)}];
+  const folder=id/1000000n,file=id%1000000n;
+  return folder>=1n&&folder<=1000n&&file>=1n&&file<=1000n?[{id:String(folder),index:String(folder-1n)},{id:String(id),index:String(file-1n)}]:null;
+}
+tree.dataSource={
+  editableFields:['name'],selectionSnapshots:true,
+  attach(sink){this.sink=sink;},
+  requestChildren(r) {
+    const items=[],end=Math.min(Number(r.range.end),1000);
+    for(let i=Number(r.range.start);i<end;++i){
+      const folder=r.parent==null,id=folder?String(i+1):String(BigInt(r.parent)*1000000n+BigInt(i+1));
+      const detail=!folder&&i%11===0;
+      items.push({id,template:folder?'folder':detail?'detail':'file',children:folder,
+        fields:{name:names.get(id)??`${folder?'Folder':'File'} ${String(i+1).padStart(4,'0')}${folder?'':'.rs'}`,detail:detail?'A longer file description on a second line':''},
+        selected:r.selection.some(s=>s.parent===r.parent&&i>=Number(s.start)&&i<Number(s.end))});
+    }
+    return Promise.resolve().then(()=>this.sink.children({request:r,items,total:'1000',reachedEnd:end===1000}));
+  },
+  locate(r){this.sink.located({id:r.id,path:path(r.item)});},
+  find(r){this.sink.located({id:r.id,path:/^\d+$/.test(r.text)?path(r.text):null});},
+  edit(r){
+    const name=String(r.value);if(name.trim())names.set(r.item,name);
+    this.sink.edited({id:r.id,item:r.item,generation:r.generation,outcome:name.trim()?{accepted:name}:{rejected:'File name cannot be empty'}});
+  }
+};
+</script>

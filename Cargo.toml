@@ -1,0 +1,120 @@
+# rwg — an HTML/CSS UI engine in Rust
+# Workspace root.
+[workspace]
+resolver = "3"
+members = [
+    "crates/rwg-diagnostics",
+    "crates/rwg-value",
+    "crates/rwg-geom",
+    "crates/rwg-css",
+    "crates/rwg-dom",
+    "crates/rwg-layout",
+    "crates/rwg-gfx",
+    "crates/rwg-paint",
+    "crates/rwg-engine",
+    "crates/rwg",
+    "crates/rwg-text",
+    "crates/rwg-script",
+    "crates/rwg-js-compiler",
+    "crates/rwg-js-macros",
+    "crates/rwg-script-macros",
+    "crates/rwg-embed-macros",
+    "crates/rwg-resources",
+    "crates/rwg-image",
+    "crates/rwg-immersive",
+    "crates/rwg-win",
+    "crates/rwg-mac",
+    "crates/rwg-logview",
+    "crates/rwg-clipboard",
+    "examples/hello",
+    "examples/project-launcher",
+    "examples/desktop-bench",
+    "examples/bench",
+    "examples/components",
+    "examples/external-assets",
+    "examples/bytecode",
+    "examples/system-dialogs",
+    "examples/drag-drop",
+    "examples/reactor",
+    "examples/inputs",
+    "examples/ime",
+    "examples/anim",
+    "examples/fps",
+    "examples/images",
+    "examples/decorations",
+    "examples/borders",
+    "examples/titlebar",
+    "examples/dwm-buttons",
+    "examples/logview",
+    "examples/editor",
+    "examples/caret",
+    "examples/smoke",
+    "examples/sticky",
+    "examples/lists",
+    "examples/table",
+    "examples/tree",
+    "examples/hover-text",
+    "examples/fixed",
+    "examples/pseudo",
+    "examples/frameset",
+    "examples/split-editor",
+    "examples/split-button",
+    "examples/dialog",
+    "examples/fit-window",
+    "examples/rtl",
+    "examples/windows",
+    "examples/remember-window",
+    "examples/theme",
+    "examples/captions",
+    "examples/calculator",
+    "xtask",
+]
+# rwg's copies of rquickjs (ADR-0219): built as `rwg-script`'s path
+# dependencies, upstream's code - not members, so the workspace's tests,
+# clippy and rustfmt leave them as they are.
+exclude = [
+    "crates/rwg-rquickjs",
+    "crates/rwg-rquickjs-sys",
+    "crates/rwg-accesskit-windows",
+    "crates/rwg-accesskit-macos",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license-file = "LICENSE.md"
+repository = "https://github.com/vsrs/rwg"
+authors = ["vsrs <vit@conrlab.com>", "rwg contributors"]
+
+[workspace.dependencies]
+rwg-diagnostics = { path = "crates/rwg-diagnostics" }
+rwg-value = { path = "crates/rwg-value" }
+rwg-text = { path = "crates/rwg-text" }
+rwg-gfx = { path = "crates/rwg-gfx" }
+rwg-clipboard = { path = "crates/rwg-clipboard" }
+
+slotmap = "1.0"
+rustc-hash = "2"
+smallvec = { version = "1", features = ["const_new"] }
+bitflags = "2"
+byteyarn = "0.5"
+unicode-segmentation = "1.12"
+url = "2.5"
+http = "1.5"
+ureq = "3.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+# the symbol table is a third of a Mac binary and nothing at runtime reads
+# it (a panic aborts, no backtrace); a profile run wants it back:
+# `--config profile.release.strip=false`. On Windows the symbols live in
+# the .pdb, so the .exe barely changes.
+strip = true
+
+[profile.dev]
+opt-level = 1

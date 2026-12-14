@@ -1,0 +1,296 @@
+use super::*;
+
+const VP: Size = Size::new(360.0, 220.0);
+
+fn pair(css: &str, content: &str) -> [Document; 2] {
+    std::array::from_fn(|_| {
+        let mut doc = Document::new();
+        doc.set_viewport(VP);
+        doc.load_html(&format!(
+            "<style>html{{scrollbar-gutter:overlay}}body{{margin:0}}{css}</style>{content}"
+        ));
+        doc.pump(&mut CrudeText);
+        doc
+    })
+}
+
+fn move_first(doc: &mut Document, parent: &str) {
+    let parent = doc.query(parent).unwrap();
+    let child = doc
+        .dom()
+        .children(parent)
+        .find(|&n| doc.dom().node(n).is_element())
+        .unwrap();
+    doc.inner.borrow_mut().el_append_child(parent, child);
+}
+
+fn compare(docs: &mut [Document; 2], reused: bool) {
+    docs[1].inner.borrow_mut().layout_cache.get_mut().clear();
+    for doc in docs.iter_mut() {
+        doc.pump(&mut CrudeText);
+    }
+    assert_eq!(docs[0].display_list(), docs[1].display_list());
+    assert_eq!(!docs[0].inner.borrow().layout.styles_fresh, reused);
+    for name in ["#a", "#b", "#c"] {
+        if let Some(node) = docs[0].query(name) {
+            assert_eq!(docs[0].box_of(node), docs[1].box_of(node));
+            if let Some(b) = docs[0].box_of(node) {
+                let center = Point::new(b.x + b.w / 2.0, b.y + b.h / 2.0);
+                assert_eq!(docs[0].hit_test(center), docs[1].hit_test(center));
+            }
+        }
+    }
+}
+
+fn warm(docs: &mut [Document; 2]) {
+    for doc in docs.iter_mut() {
+        doc.set_viewport(Size::new(VP.w + 20.0, VP.h));
+    }
+    compare(docs, false);
+    assert!(
+        docs[0]
+            .inner
+            .borrow_mut()
+            .layout_cache
+            .get_mut()
+            .is_resize(VP)
+    );
+}
+
+const ROWS: &str = "<button id=sort>sort</button><div id=rows>\n\
+    <div id=a class=row><b>Alpha</b><span>one two three words</span></div>\n\
+    <div id=b class=row><b>Beta</b><span>four five six</span></div>\n\
+    <div id=c class=row><b>Gamma</b><span>seven eight nine</span></div></div>";
+
+#[test]
+fn retained_reorder_preserves_paint_styles_geometry_and_hit_order() {
+    let mut docs = pair(
+        "#rows{display:flex;flex-direction:column;width:170px;height:80px;overflow:auto}\
+         .row{display:flex;min-height:35px}.row b{width:60px;flex:none}.row span{flex:1}\
+         .row:nth-child(odd){color:red}.row + .row span{background-color:yellow}\
+         #sort.sorted{color:blue}",
+        ROWS,
+    );
+    // The first move builds a retained tree; later moves keep the same boxes.
+    for turn in 0..6 {
+        for doc in docs.iter_mut() {
+            let button = doc.query("#sort").unwrap();
+            doc.set_attribute(button, "class", if turn % 2 == 0 { "sorted" } else { "" });
+            if turn % 2 == 0 {
+                move_first(doc, "#rows");
+            } else {
+                let parent = doc.query("#rows").unwrap();
+                let children: Vec<_> = doc
+                    .dom()
+                    .children(parent)
+                    .filter(|&n| doc.dom().node(n).is_element())
+                    .collect();
+                doc.inner.borrow_mut().el_insert_before(
+                    parent,
+                    *children.last().unwrap(),
+                    Some(children[0]),
+                );
+            }
+            let label = doc.query("#a span").unwrap();
+            doc.set_text(label, "one two three words"); // no-op text writes keep eligibility
+        }
+        compare(&mut docs, turn != 0);
+    }
+}
+
+#[test]
+#[cfg(feature = "grid")]
+fn retained_reorder_updates_grid_auto_placement() {
+    let mut docs = pair(
+        "#rows{display:grid;grid-template-columns:90px 130px;gap:7px}\
+         #b{grid-column:span 2}.row:nth-child(odd){color:red}",
+        ROWS,
+    );
+    warm(&mut docs);
+    for _ in 0..5 {
+        for doc in docs.iter_mut() {
+            move_first(doc, "#rows");
+        }
+        compare(&mut docs, true);
+    }
+}
+
+#[test]
+fn retained_reorder_rebuilds_for_layout_style_changes() {
+    let mut docs = pair(
+        "#rows{display:flex;flex-direction:column}.row:nth-child(2){font-size:25px;width:110px}",
+        ROWS,
+    );
+    warm(&mut docs);
+    for doc in docs.iter_mut() {
+        move_first(doc, "#rows");
+    }
+    compare(&mut docs, false);
+}
+
+#[test]
+fn retained_layout_rebuilds_for_animated_width_during_reorder_or_resize() {
+    for reorder in [true, false] {
+        let mut docs = std::array::from_fn(|_| {
+            let mut doc = transition_doc("#a{width:80px;transition:width 1s linear}", ROWS);
+            let a = doc.query("#a").unwrap();
+            doc.set_attribute(a, "style", "width:180px");
+            doc.pump(&mut CrudeText);
+            doc
+        });
+        warm(&mut docs);
+        for doc in docs.iter_mut() {
+            doc.set_animation_time(500.0);
+            if reorder {
+                move_first(doc, "#rows");
+            } else {
+                doc.set_viewport(Size::new(VP.w + 40.0, VP.h));
+            }
+        }
+        compare(&mut docs, false);
+        assert_eq!(
+            docs[0].box_of(docs[0].query("#a").unwrap()).unwrap().w,
+            130.0
+        );
+    }
+}
+
+#[test]
+fn retained_reorder_rebuilds_for_mixed_text_intrinsic_and_topology_changes() {
+    for change in 0..5 {
+        let mut docs = pair(
+            ".row{display:flex}",
+            &format!("{ROWS}<input id=field size=4>"),
+        );
+        warm(&mut docs);
+        for doc in docs.iter_mut() {
+            move_first(doc, "#rows");
+            match change {
+                0 => {
+                    let text = doc.query("#b span").unwrap();
+                    doc.set_text(text, "changed and much longer text to wrap");
+                }
+                1 => {
+                    let field = doc.query("#field").unwrap();
+                    doc.set_attribute(field, "size", "30");
+                }
+                2 => {
+                    let rows = doc.query("#rows").unwrap();
+                    let mut d = doc.inner.borrow_mut();
+                    let child = d.dom.create_element("div");
+                    d.el_append_child(rows, child);
+                }
+                3 => {
+                    let b = doc.query("#b").unwrap();
+                    doc.inner.borrow_mut().el_remove_node(b);
+                }
+                _ => {
+                    let b = doc.query("#b").unwrap();
+                    let body = doc.body();
+                    doc.inner.borrow_mut().el_append_child(body, b);
+                }
+            }
+        }
+        compare(&mut docs, false);
+    }
+}
+
+#[test]
+fn retained_reorder_refuses_inline_inside_marker_and_out_of_flow_subtrees() {
+    for (css, html) in [
+        (
+            "",
+            "<p id=rows><span id=a>one</span><span id=b>two</span></p>",
+        ),
+        (
+            "li{list-style-position:inside}",
+            "<ol id=rows><li id=a>one</li><li id=b>two</li></ol>",
+        ),
+        (
+            "#a b{position:absolute}",
+            "<div id=rows><div id=a><b>floating</b></div><div id=b>two</div></div>",
+        ),
+        (
+            "#a::before{content:'floating';position:absolute}",
+            "<div id=rows><div id=a>one</div><div id=b>two</div></div>",
+        ),
+    ] {
+        let mut docs = pair(css, html);
+        warm(&mut docs);
+        for doc in docs.iter_mut() {
+            move_first(doc, "#rows");
+        }
+        compare(&mut docs, false);
+    }
+}
+
+#[test]
+fn retained_reorder_rebuilds_when_a_paint_transform_changes_containment_elsewhere() {
+    let mut docs = pair(
+        "#floating{position:absolute;left:20px;top:15px}",
+        &format!("{ROWS}<div id=anchor><b id=floating>floating</b></div>"),
+    );
+    warm(&mut docs);
+    for doc in docs.iter_mut() {
+        move_first(doc, "#rows");
+        let anchor = doc.query("#anchor").unwrap();
+        doc.set_attribute(anchor, "style", "transform:translateX(40px)");
+    }
+    compare(&mut docs, false);
+}
+
+#[test]
+fn retained_reorder_recomputes_outside_list_numbers_in_document_order() {
+    let mut docs = pair(
+        "",
+        "<ol id=rows start=9><li id=a>one</li><li id=b>two</li><li id=c>three</li></ol>",
+    );
+    warm(&mut docs);
+    for _ in 0..5 {
+        for doc in docs.iter_mut() {
+            move_first(doc, "#rows");
+        }
+        compare(&mut docs, true);
+    }
+}
+
+#[test]
+fn retained_reorder_rebuilds_for_a_new_text_backend_generation() {
+    struct OtherText(rwg_layout::TextCacheKey);
+    impl rwg_layout::FontMetricsProvider for OtherText {
+        fn font_metrics(&mut self, s: &rwg_css::ComputedStyle) -> rwg_layout::FontMetrics {
+            rwg_layout::crude_font_metrics(s)
+        }
+    }
+    impl rwg_layout::TextShaper for OtherText {
+        fn shape(&mut self, text: &str, s: &rwg_css::ComputedStyle) -> rwg_layout::Shaped {
+            let mut s = s.clone();
+            s.font_size *= 1.5;
+            rwg_layout::TextShaper::shape(&mut CrudeText, text, &s)
+        }
+    }
+    impl rwg_layout::TextMeasure for OtherText {
+        fn layout_cache_key(&self) -> Option<u64> {
+            Some(self.0.get())
+        }
+        fn measure(&mut self, text: &str, s: &rwg_css::ComputedStyle, width: Option<f32>) -> Size {
+            let mut s = s.clone();
+            s.font_size *= 1.5;
+            rwg_layout::crude_text_measure(text, &s, width)
+        }
+    }
+    let mut docs = pair(".row{display:flex}", ROWS);
+    warm(&mut docs);
+    let mut backend = OtherText(Default::default());
+    for turn in 0..2 {
+        for doc in docs.iter_mut() {
+            move_first(doc, "#rows");
+        }
+        docs[1].inner.borrow_mut().layout_cache.get_mut().clear();
+        for doc in docs.iter_mut() {
+            doc.pump(&mut backend);
+        }
+        assert_eq!(docs[0].display_list(), docs[1].display_list());
+        assert_eq!(!docs[0].inner.borrow().layout.styles_fresh, turn != 0);
+    }
+}

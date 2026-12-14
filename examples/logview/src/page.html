@@ -1,0 +1,39 @@
+
+<title>rwg - log view</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column;
+    background-color: #1e1e1e; color: #d4d4d4;
+    font-size: 13px;
+  }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+         background-color: #2d2d2d; border-bottom: 1px solid #3c3c3c; }
+  .bar button { background-color: #3a3d41; color: #e0e0e0; border: 1px solid #4a4d51;
+                border-radius: 4px; padding: 3px 10px; }
+  .bar button:hover { background-color: #45494e; }
+  .bar button:on { background-color: #0e639c; border-color: #1177bb; }
+  #status { margin-left: 12px; color: #9da5b4; }
+
+  log-view { flex: 1; font-size: 13px; line-height: 18px;
+             background-color: #1e1e1e; color: #cccccc;
+             scrollbar-color: #5a5d61 #252526; }
+  log-view gutter { color: #6e7681; background-color: #1e1e1e;
+                    border-right: 1px solid #333333; }
+  log-view run.ts    { color: #6a9955; }
+  log-view run.debug { color: #808080; }
+  log-view run.info  { color: #4fc1ff; }
+  log-view run.warn  { color: #dcdcaa; background-color: #3b3a1f; }
+  log-view run.error { color: #f48771; background-color: #4b1818; font-weight: bold; }
+  log-view run.req   { color: #c586c0; text-decoration: underline dotted #c586c0; }
+  log-view run.url   { color: #3794ff; text-decoration: underline; cursor: pointer; }
+  log-view run.long  { color: #ce9178; font-style: italic; }
+</style>
+<div class=bar>
+  <button id=wrap>Wrap</button>
+  <button id=numbers class=on>Line numbers</button>
+  <button id=follow>Follow</button>
+  <button id=top>Top</button>
+  <span id=status>200 000 lines - click a URL</span>
+</div>
+<log-view id=log tabindex=0></log-view>

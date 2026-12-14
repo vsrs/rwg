@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head><style>
+* { box-sizing: border-box; }
+html { width: 680px; height: 1000px; }
+body { margin: 0; padding: 16px; background: white; color: #202020; font-family: Segoe UI; font-size: 14px; }
+.row { display: flex; gap: 24px; margin-bottom: 16px; }
+.label { height: 24px; }
+.box { width: 300px; height: 200px; padding: 24px; overflow: auto;
+    scrollbar-color: #c02040 #304050; scrollbar-reveal: always; }
+.child { background: #def; }
+#v .child { width: 100px; height: 160px; }
+#fit .child { width: 100px; height: 140px; }
+#h .child { width: 260px; height: 30px; }
+.both .child { width: 260px; height: 160px; }
+#overlay { scrollbar-gutter: overlay; }
+#asym { padding: 11.5px 31px 17.5px 23px; border-width: 3px 5px 7px 11px; border-style: solid; }
+#asym .child { width: 238px; height: 169px; }
+#stable { scrollbar-gutter: stable both-edges; scrollbar-thumb-margin: 3px 1px; }
+</style></head>
+<body>
+<div class=row>
+  <div><div class=label>Vertical: 8 DIP overflow</div><div id=v class=box><div class=child>160px content</div></div></div>
+  <div><div class=label>No overflow</div><div id=fit class=box><div class=child>140px content</div></div></div>
+</div>
+<div class=row>
+  <div><div class=label>Horizontal: 8 DIP overflow</div><div id=h class=box><div class=child>260px content</div></div></div>
+  <div><div class=label>Both reserved</div><div id=both class="box both"><div class=child>260 x 160 content</div></div></div>
+</div>
+<div class=row>
+  <div><div class=label>Both overlay</div><div id=overlay class="box both"><div class=child>260 x 160 content</div></div></div>
+  <div><div class=label>Asymmetric padding and border</div><div id=asym class=box><div class=child>238 x 169 content</div></div></div>
+</div>
+<div class=row>
+  <div><div class=label>RTL</div><div id=rtl class="box both" dir=rtl><div class=child>260 x 160 content</div></div></div>
+  <div><div class=label>Stable both edges, thumb margins</div><div id=stable class="box both"><div class=child>260 x 160 content</div></div></div>
+</div>
+</body></html>

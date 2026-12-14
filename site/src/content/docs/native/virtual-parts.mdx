@@ -1,0 +1,85 @@
+---
+title: Virtual parts
+description: Style painted regions of native controls through ordinary CSS without creating DOM children.
+---
+
+A virtual part is a CSS style target used by a native control. It behaves like a hypothetical child during selector matching and inheritance, but it is not a DOM node and does not create a layout box.
+
+## Why virtual parts exist
+
+A native control can paint several regions inside one real element: a checkbox indicator, a text editor gutter, highlighted text runs, or a value bar. Those regions need application-controlled appearance even when the control already owns their geometry and drawing.
+
+```css
+button[type=checkbox]:checked indicator {
+  background-color: #2563eb;
+  color: white;
+}
+
+textarea gutter { background-color: #17212b; color: #9aa8b5; }
+textarea run.error { color: #ffaaaa; font-weight: bold; }
+```
+
+These selectors do not insert `indicator`, `gutter`, or `run` elements. The behavior asks the style system what such a child would look like, then consumes the properties it understands while painting.
+
+This keeps theming in CSS without creating potentially thousands of nodes for painted data. Inheritance, custom properties, ancestor states, media queries, and eligible container queries use the ordinary cascade.
+
+## Built-in parts
+
+rwg currently uses virtual parts for several controls:
+
+| Part | Owner and purpose |
+|---|---|
+| `indicator` | The mark region of container checkbox and radio buttons. |
+| `bar` | The filled value region of a gauge. |
+| `arrow` | The arrow region of a select control. |
+| `line.<class>` | A highlighted textarea line. |
+| `run.<classes>` | Highlighted text in a textarea or `log-view`. |
+| `gutter` | Line numbers in a textarea or `log-view`. |
+| `inline.<class>` | An inline textarea widget supplied by a highlighter or host mark. |
+
+The owning control decides which part names and classes exist and which style properties have meaning. Writing a selector cannot add a new part to a control. The [selector reference](/css/selectors/#virtual-parts) lists the supported styling details for the text controls.
+
+## Use virtual parts in a behavior
+
+`BehaviorFrameCtx::virtual_style(tag, classes)` returns the computed style of a hypothetical child of the behavior's element. This example caches the background of a `swatch` part, requests repaint when it changes, and fills the host element's content box.
+
+```rust file="examples/native/src/virtual_parts.rs" lines="1-26"
+```
+
+The page supplies the two appearances through ordinary selectors:
+
+```html file="examples/native/examples/virtual_parts.html"
+```
+
+The virtual `swatch` has no box of its own. Width, margin, padding, or `display` on that part would not place anything automatically; this behavior deliberately consumes only `background-color` and paints into `ctx.content_box`.
+
+The example is runnable from `site/`:
+
+```sh
+cargo run --manifest-path examples/Cargo.toml -p rwg-docs-native --example virtual_parts
+```
+
+Behavior frame and paint context types currently come from `rwg-engine`, so the example depends on both the `rwg` facade and a matching `rwg-engine` version. The broader behavior lifecycle is covered in [Custom behaviors](/native/controls/).
+
+Outside a behavior, `Document::virtual_style(parent, tag, classes)` performs the same lookup for a chosen real parent.
+
+## Matching, inheritance, and caching
+
+A virtual target has a tag, a class list, and a real parent chain. It has no ID, arbitrary attributes, siblings, or independently maintained states. Select the host's state instead of inventing state for the part:
+
+```css
+#sample swatch { background-color: #2563eb; }
+#sample.warning swatch { background-color: #a54c00; }
+```
+
+The target inherits from its real parent. Descendant and child combinators, ancestor pseudo-classes, custom properties, media rules, and eligible container queries can therefore affect the result.
+
+Results are cached by parent, tag, and classes. Restyling the relevant subtree invalidates them. A behavior can request the same style every frame and compare either the returned `Rc` identity or only the fields it consumes. A part style can change while the host's own computed style remains equal, so a painting behavior still needs to notice that change and call `request_paint_subtree()` as the example does.
+
+## When to use real elements
+
+Virtual parts provide appearance, not behavior. They do not appear in `querySelector`, `children`, layout, ordinary hit testing, event propagation, or the accessibility tree. They do not automatically receive hover, clicks, focus, selection, or tooltips.
+
+Use real children when a region needs ordinary layout, DOM access, independent interaction, or accessibility semantics. Use a virtual part when a native control already owns geometry and painting and only needs a CSS-defined palette or typography. More complex canvas-like controls must implement their own regional hit testing and accessibility model.
+
+Virtual parts are not browser pseudo-elements or Shadow DOM `::part()`. They are rwg's lightweight style lookup for native-painted control regions.

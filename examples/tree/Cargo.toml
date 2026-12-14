@@ -1,0 +1,20 @@
+[package]
+name = "rwg-example-tree"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[features]
+script = ["rwg/script"]
+
+[[bin]]
+name = "tree"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "vtree", "a11y", "textarea"] }
+
+[dev-dependencies]
+rwg-text = { path = "../../crates/rwg-text" }
+image = { workspace = true }

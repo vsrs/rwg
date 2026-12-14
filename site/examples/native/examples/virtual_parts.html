@@ -1,0 +1,28 @@
+<style>
+  body {
+    padding: 24px;
+    font-family: system-ui;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 16px;
+  }
+
+  .swatch {
+    behavior: native-swatch;
+    width: 120px;
+    height: 64px;
+    border: 1px solid #718096;
+    border-radius: 8px;
+  }
+
+  .swatch swatch { background-color: #2563eb; }
+  .swatch.warning swatch { background-color: #a54c00; }
+</style>
+
+<h1>Painted swatches</h1>
+<div class="swatches">
+  <div id="sample" class="swatch"></div>
+  <div class="swatch warning"></div>
+</div>

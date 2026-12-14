@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 20px; }
+title { display: flex; height: 40px; padding-left: 14px; align-items: center; }
+h1 { font-size: 22px; }
+section { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+button { padding: 8px 12px; }
+pre { white-space: pre-wrap; overflow: auto; height: 100px; }

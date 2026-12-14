@@ -1,0 +1,118 @@
+<title>rwg - caret</title>
+<style>
+  html, body { margin: 0; }
+  body {
+    padding: 16px 20px;
+    background-color: #1e1e1e; color: #d4d4d4;
+    font-size: 13px;
+  }
+  h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: #e8e8e8; }
+  .lead { margin: 0 0 14px; color: #9da5b4; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card {
+    padding: 10px 12px; border: 1px solid #3c3c3c; border-radius: 6px;
+    background-color: #252526;
+  }
+  .card:focus-within { border-color: #0e639c; }
+  .card h2 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #e8e8e8; }
+  .card p { margin: 0 0 8px; color: #9da5b4; }
+  code { font-family: Consolas, monospace; color: #ce9178; }
+
+  input, textarea {
+    box-sizing: border-box; width: 100%;
+    padding: 4px 8px; border: 1px solid #3c3c3c; border-radius: 4px;
+    background-color: #1e1e1e; color: #d4d4d4;
+    font-family: Consolas, monospace; font-size: 15px; line-height: 22px;
+  }
+  textarea { height: 56px; }
+
+  /* #system keeps the defaults: caret-animation: auto, caret-blink-time: auto */
+
+  /* faster */
+  #fast { caret-blink-time: 150ms; }
+
+  /* on all the time */
+  #solid { caret-animation: manual; caret-color: #4fc1ff; }
+
+  /* @keyframes: the animations run while the field is focused, so each
+     starts over when it takes focus. `step-end` changes the colour only at
+     the keyframes: the engine wakes twice a second (ADR-0145). */
+  @keyframes blink { 50% { caret-color: transparent; } }
+  #blink { caret-color: #ffd84d; }
+  #blink:focus { caret-animation: manual; animation: blink 1s step-end infinite; }
+
+  /* colours in steps: four wakes a cycle */
+  @keyframes hue {
+    0%   { caret-color: #ff6b6b; }
+    25%  { caret-color: #ffd84d; }
+    50%  { caret-color: #5be37d; }
+    75%  { caret-color: #4fc1ff; }
+    100% { caret-color: #ff6b6b; }
+  }
+  #hue:focus { caret-animation: manual; animation: hue 2s step-end infinite; }
+
+  /* a smooth fade: this one needs a frame every frame */
+  @keyframes fade { 50% { caret-color: rgba(212, 212, 212, 0); } }
+  #fade { caret-color: #d4d4d4; }
+  #fade:focus { caret-animation: manual; animation: fade 1.2s ease-in-out infinite; }
+
+  /* a caret pulsing in steps: a bar, a block after Insert (caret-shape:
+     auto); the character under the block in caret-foreground */
+  @keyframes pulse {
+    0%, 100% { caret-color: rgba(197, 134, 192, 1); }
+    50%      { caret-color: rgba(197, 134, 192, 0.35); }
+  }
+  #pulse:focus { caret-animation: manual; animation: pulse 1.6s steps(4) infinite; }
+
+  /* Insert: an underscore that blinks fast, red */
+  #over:overwrite { caret-shape: underscore; caret-color: #f14c4c; caret-blink-time: 200ms; }
+</style>
+
+<h1>Caret</h1>
+<p class="lead">Click a field or press Tab. The caret's colour, shape and
+blinking all come from CSS; the first four use <code>@keyframes</code> on
+<code>caret-color</code> with <code>caret-animation: manual</code>.</p>
+
+<div class="grid">
+  <div class="card">
+    <h2>Step blink from @keyframes</h2>
+    <p><code>animation: blink 1s step-end infinite</code> - two wakes a second</p>
+    <input id="blink" value="The quick brown fox">
+  </div>
+  <div class="card">
+    <h2>Colours in steps</h2>
+    <p><code>animation: hue 2s step-end infinite</code> - four colours</p>
+    <input id="hue" value="jumps over the lazy dog">
+  </div>
+  <div class="card">
+    <h2>Smooth fade</h2>
+    <p><code>animation: fade 1.2s ease-in-out</code> - a frame every frame</p>
+    <input id="fade" value="Pack my box with five">
+  </div>
+  <div class="card">
+    <h2>Pulsing caret</h2>
+    <p><code>steps(4)</code> on <code>caret-color</code>; press <code>Insert</code> for a block</p>
+    <input id="pulse" value="dozen liquor jugs">
+  </div>
+  <div class="card">
+    <h2>System blinking</h2>
+    <p><code>caret-blink-time: auto</code> - Windows' setting</p>
+    <input id="system" value="Sphinx of black quartz">
+  </div>
+  <div class="card">
+    <h2>Fast</h2>
+    <p><code>caret-blink-time: 150ms</code></p>
+    <input id="fast" value="judge my vow">
+  </div>
+  <div class="card">
+    <h2>Solid</h2>
+    <p><code>caret-animation: manual</code> with no animation - always on</p>
+    <input id="solid" value="How vexingly quick">
+  </div>
+  <div class="card">
+    <h2>Overwrite</h2>
+    <p>Press <code>Insert</code>: <code>:overwrite</code> gives a red underscore that blinks fast</p>
+    <textarea id="over">daft zebras jump
+over the line</textarea>
+  </div>
+</div>

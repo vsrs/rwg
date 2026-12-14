@@ -1,0 +1,143 @@
+---
+title: Hover tooltips
+description: Add plain and rich (HTML) tooltips, style them from the page's CSS, build them on demand with tooltiprequest, control inherited tips, and understand native timing.
+---
+import Shot from '../../../components/Shot.astro';
+
+A tooltip comes from one of four sources:
+
+| Source | Content |
+| --- | --- |
+| `title="..."` | plain text |
+| `tooltip="..."` | HTML markup |
+| `tooltipid="id"` | an element of the page, usually a hidden `<popup>` |
+| a `tooltiprequest` listener | built when the tip shows: HTML or an element |
+
+## Plain text: `title`
+
+```html
+<button title="Save the current document">Save</button>
+<span title="First line&#10;Second line">Details</span>
+```
+
+This attribute is unrelated to the document's `<title>` element, which configures the [window caption](/html/window-chrome/). A newline starts another line; JavaScript assignments can use `"First line\nSecond line"` directly.
+
+## Rich tooltips: `tooltip` and `tooltipid`
+
+`tooltip` takes HTML. Escape the markup inside the attribute value:
+
+```html
+<button tooltip="&lt;b&gt;Counts&lt;/b&gt; your clicks
+                 &mdash; a &lt;i&gt;rich&lt;/i&gt; tooltip">
+  Click me
+</button>
+```
+
+For more than a line, keep the content in the page as a `<popup>` and point at it with `tooltipid`:
+
+```html
+<a href="https://example.com/" tooltipid="site-tip">example.com</a>
+
+<popup id="site-tip">
+  <b>example.com</b>
+  <ul>
+    <li>a <code>navigate</code> event fires</li>
+    <li>this page cancels it</li>
+  </ul>
+</popup>
+```
+
+A `<popup>` is never drawn in the page itself (`popup { display: none }` in the built-in style sheet). In the tooltip it is the root, with `role="tooltip"` set.
+
+## Style tooltips from the page
+
+<Shot name="controls/tooltip" alt="A rich tooltip drawn by rwg: example.com in bold over a two-item list, in Windows 11's tip style." />
+
+A tip is an element of the page's document while it shows: a `<rwg-tip>` at the end of `<body>`, holding the tip's root. The supplied Windows host shows it in a window of its own. The page's style sheets reach it, so the page styles every tip:
+
+```css
+popup[role="tooltip"] {
+  border-radius: 4px;
+  background-color: var(--panel);   /* :root custom properties work */
+}
+popup[role="tooltip"] ul { margin: 4px 0 0; padding-left: 16px; }
+```
+
+The built-in look (Windows 11 colours, padding, a 400px maximum width) is in the built-in style sheet, so any page rule for `[role="tooltip"]` wins over it. A plain `title` tip is a `<popup role="tooltip" class="rwg-text">` holding the text, so the same rules style it.
+
+A tip sits in `<body>`, not in its owner's tree: rules keyed to the owner, such as `.toolbar > popup`, don't reach it. Inherited properties the built-in look doesn't set, such as `letter-spacing`, come from `<body>`. While a tip shows, its copy matches `[role="tooltip"]` selectors in the page too.
+
+## Build a tip when it shows: `tooltiprequest`
+
+An element listening for `tooltiprequest` is asked for its tip at the moment it shows, not on every pointer move, and again every time it shows:
+
+```js
+counter.addEventListener("tooltiprequest", (e) => {
+  e.tooltip = clicks
+    ? `<b>${clicks}</b> clicks so far`
+    : "<i>no clicks yet</i>";
+});
+```
+
+- `e.tooltip = "<html>"` shows that markup in a `<popup role="tooltip">`.
+- `e.tooltip = element` shows that element, as `tooltipid` does.
+- `e.preventDefault()` shows no tip.
+- Setting nothing falls back to the element's own `title` / `tooltip` / `tooltipid`, then its ancestors'.
+
+The event doesn't bubble. In a component, the declarative form works too: `["on tooltiprequest"](e) { ... }`. A native listener sets `EventData::TooltipRequest`'s `html`.
+
+## Inheritance and suppression
+
+```html
+<div title="Shared explanation">
+  <span>Uses the ancestor's tooltip</span>
+  <button title="A more specific explanation">Override</button>
+  <button title="">Suppress the shared tooltip</button>
+</div>
+```
+
+The engine walks from the hovered element through its ancestors. At each element it checks, in order:
+
+1. native behaviors;
+2. a `tooltiprequest` listener;
+3. `title`;
+4. `tooltip`;
+5. `tooltipid`.
+
+The first result wins. An explicitly empty `title` or `tooltip` stops the walk rather than falling back to the ancestor.
+
+## Display behavior
+
+The engine resolves the content and hover region; the host decides when and where to display it. The supplied Windows host uses a separate nonactivating tooltip window rendered by rwg. It doesn't take keyboard focus or intercept pointer input, so nothing inside a tooltip is clickable.
+
+Timing:
+
+- The tip shows after the Windows double-click time.
+- It hides automatically after ten times that delay.
+- Clicking, keyboard input, wheel activity or caption interaction dismisses the tip until the hover identity changes.
+- Leaving or deactivating the window clears it.
+- Moving within the same resolved element or region doesn't restart the delay.
+
+Placement: the tip opens near the pointer and is adjusted to fit the monitor's work area. Its colours follow the page's scheme: dark when the page takes a dark scheme and the system is dark.
+
+A tip's images and fonts load as the page's do, `app://` addresses included. Its content is a copy: script listeners on the original `tooltipid` element don't run in it.
+
+## Native controls can supply regional tips
+
+`Behavior::tooltip_at(node, point)` can return different text for different painted regions inside one control. The engine combines the element identity and region identity into a `TooltipKey`. This is useful for a control that paints many regions that are not DOM children.
+
+Native region coordinates follow the behavior's documented document-coordinate contract. The engine converts them to viewport coordinates, including nested scrolling and the pinned title strip.
+
+A custom platform host has to do the presentation itself:
+
+1. call `Document::tooltip()` on pointer moves;
+2. when its show delay ends, call `Document::resolve_tooltip(&tip)`, which runs `tooltiprequest`;
+3. render the result.
+
+Neither call opens a window.
+
+## Keep essential information visible
+
+Tooltips are hover assistance, not a replacement for a visible label, validation message or keyboard help. Automatic keyboard-focus tooltip presentation and an accessibility description bridge are not provided. If an action needs explanation to be usable, show that explanation in the document.
+
+Test multiline and rich tips near monitor edges, inside scrolling regions and on custom title-bar controls. See [Native controls](/native/controls/), [Virtual parts](/native/virtual-parts/) and [Accessibility](/guides/accessibility/).

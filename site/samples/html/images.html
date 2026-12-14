@@ -1,0 +1,28 @@
+<!-- shot
+width: 460
+-->
+<style>
+  #shot { display: flex; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; }
+  figure img { display: block; border-radius: 8px; }
+  figcaption { font-size: 0.85em; opacity: 0.7; margin-top: 4px; }
+  .person { display: flex; align-items: center; gap: 10px; }
+  .person img { border-radius: 50%; }
+  .person p { margin: 0; }
+  .status { margin: 10px 0 0; }
+  .status img { vertical-align: cap-middle; }
+</style>
+<div id="shot">
+  <figure>
+    <img src="app:///meadow.png" width="200" alt="A meadow under a blue sky">
+    <figcaption>200 wide; the height keeps the ratio.</figcaption>
+  </figure>
+  <div>
+    <div class="person">
+      <img src="app:///avatar.png" width="48" height="48" alt="">
+      <p><strong>Ada</strong><br><small>Reviewer</small></p>
+    </div>
+    <p class="status"><img src="app:///ok.png" width="16" alt="">
+      Checks passed</p>
+  </div>
+</div>

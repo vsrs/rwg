@@ -1,0 +1,46 @@
+[package]
+name = "rwg-image"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Raster image decode: bytes -> rwg-gfx::DecodedImage. WIC on Windows, ImageIO on macOS, the `image` crate everywhere else or with `portable`."
+
+[dependencies]
+rwg-gfx = { path = "../rwg-gfx" }
+
+# The `image` crate is the decoder where the OS has none rwg uses, and on
+# Windows and macOS only when `portable` forces it instead of the OS's.
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+image = { workspace = true }
+gif = { version = "0.14", default-features = false, features = ["std"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+image = { workspace = true, optional = true }
+# Only portable uses this directly; native backends keep their OS codecs.
+gif = { version = "0.14", default-features = false, features = ["std"], optional = true }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Graphics_Imaging", "Win32_System_Com", "Win32_Foundation"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageSource", "objc2-core-graphics"] }
+
+[dev-dependencies]
+gif = { version = "0.14", default-features = false, features = ["std"] }
+# unconditionally available to tests (fixture PNGs), independent of whether
+# the *runtime* decoder is WIC or `image` on this build.
+image = { workspace = true }
+
+[features]
+animated-gif = ["windows/Win32_System_Com_StructuredStorage", "windows/Win32_System_Variant"]
+animated-webp = ["windows/Win32_System_Com_StructuredStorage", "windows/Win32_System_Variant", "objc2-core-foundation/CFDictionary", "objc2-core-foundation/CFNumber", "objc2-image-io/CGImageProperties"]
+# Force the portable `image`-crate decoder on Windows and macOS too,
+# instead of the OS's (WIC, ImageIO) - e.g. to avoid pulling in COM, or to
+# decode byte for byte the same on every platform. No effect elsewhere,
+# where `image` is always the decoder.
+portable = ["dep:image", "dep:gif"]

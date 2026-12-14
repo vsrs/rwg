@@ -1,0 +1,67 @@
+---
+title: rwg
+description: A fast, retained-mode, GPU-accelerated UI framework built in Rust. Small memory footprint, no browser inside, HTML/CSS/JS for the interface.
+template: splash
+hero: {}
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<section class="home-cards" aria-label="Why rwg">
+<CardGrid>
+  <Card title="Three languages you know" icon="pencil">
+    Describe the interface in HTML, style it with CSS, wire it up with
+    JavaScript. No new UI language to learn first.
+  </Card>
+  <Card title="Native weight" icon="rocket">
+    A compiled Rust engine with an optional QuickJS runtime, with no
+    browser inside. Cargo features let you leave out unused capabilities.
+  </Card>
+  <Card title="Rust underneath" icon="setting">
+    The engine, controls, and window host are Rust. Drop to Rust whenever you
+    need native power, stay in markup when you don't.
+  </Card>
+  <Card title="Learn, then look up" icon="document">
+    Guides take you from an empty file to a working application; the
+    reference documents HTML, CSS, scripting, and native integration.
+  </Card>
+</CardGrid>
+</section>
+
+<section class="home-example">
+  <div class="home-example-intro">
+    <p class="home-kicker">A COMPLETE APPLICATION</p>
+    <h2>Two files, one native window.</h2>
+    <p>A small Rust host opens an interface written in ordinary HTML and CSS.</p>
+  </div>
+
+  <div class="home-example-grid">
+
+```rust title="main.rs"
+fn main() {
+    const HTML: &str = include_str!("page.html");
+    rwg::run_window("Hello, rwg", HTML).unwrap();
+}
+```
+
+```html title="page.html"
+<style>
+  body { padding: 24px; font-family: system-ui; }
+  h1 { margin: 0 0 8px; }
+  .btn {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #1f883d;
+    color: white;
+  }
+  .btn:hover { background: #1a7f37; }
+</style>
+
+<h1>Hello, rwg</h1>
+<p>This window is painted by rwg, not a browser.</p>
+<button class="btn">Click me</button>
+```
+
+  </div>
+</section>

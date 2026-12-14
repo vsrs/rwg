@@ -1,0 +1,19 @@
+[package]
+name = "rwg-docs-bridge"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license-file.workspace = true
+
+[dependencies]
+rwg = { path = "../../../crates/rwg" }
+
+[[example]]
+name = "component-lifecycle"
+path = "examples/component_lifecycle.rs"
+test = true
+
+[[example]]
+name = "conditional-updates"
+path = "examples/conditional_updates.rs"
+test = true

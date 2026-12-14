@@ -1,0 +1,5 @@
+# The oldest macOS rwg runs on: 13 (Ventura), Apple Silicon and Intel
+# (ADR-0239). rustc and the C build of QuickJS both read it; other
+# targets ignore it.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "13.0"

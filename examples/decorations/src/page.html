@@ -1,0 +1,74 @@
+
+<style>
+  body { background-color: #f4f5f7; color: #1b1f23; padding: 24px; }
+  h1   { font-size: 24px; margin: 0 0 16px 0; }
+  h2   { font-size: 15px; margin: 20px 0 6px 0; color: #57606a; }
+  .row { font-size: 20px; margin: 4px 0; }
+  .u   { text-decoration: underline; }
+  .o   { text-decoration: overline; }
+  .s   { text-decoration: line-through; }
+  .us  { text-decoration: underline line-through; }
+  .uos { text-decoration: underline overline line-through; }
+  .red    { color: #cf222e; }
+  .blue   { color: #0969da; }
+  .green  { color: #1a7f37; }
+  .sz14 { font-size: 14px; }
+  .sz20 { font-size: 20px; }
+  .sz32 { font-size: 32px; }
+  .sz48 { font-size: 48px; }
+</style>
+
+<h1>text-decoration: lines, styles, colours (ADR-0047/-0048)</h1>
+
+<h2>underline / overline / strikethrough, alone and combined</h2>
+<div class="row"><span class="u">underlined text</span></div>
+<div class="row"><span class="o">overlined text</span></div>
+<div class="row"><span class="s">struck-through text</span></div>
+<div class="row"><span class="us">underlined and struck through</span></div>
+<div class="row"><span class="uos">all three lines at once</span></div>
+
+<h2>text-decoration-style: solid / double / dotted / dashed / wavy</h2>
+<div class="row"><span style="text-decoration:underline solid">solid (default)</span></div>
+<div class="row"><span style="text-decoration:underline double">double</span></div>
+<div class="row"><span style="text-decoration:underline dotted">dotted</span></div>
+<div class="row"><span style="text-decoration:underline dashed">dashed</span></div>
+<div class="row"><span style="text-decoration:underline wavy">wavy (real bezier path, not a zigzag of rects)</span></div>
+<div class="row"><span style="text-decoration:line-through wavy">wavy strikethrough too</span></div>
+
+<h2>text-decoration-color follows the run's own colour by default, or an explicit override</h2>
+<div class="row red"><span class="u">red text, red underline (currentColor)</span></div>
+<div class="row"><span style="text-decoration:underline; text-decoration-color:#cf222e">black text, red underline (explicit)</span></div>
+<div class="row blue"><span class="s">blue strikethrough</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-color:#1a7f37">green wavy underline</span></div>
+
+<h2>text-decoration-thickness / text-underline-offset</h2>
+<div class="row"><span style="text-decoration:underline">default thickness/offset</span></div>
+<div class="row"><span style="text-decoration:underline; text-decoration-thickness:1px">thickness: 1px</span></div>
+<div class="row"><span style="text-decoration:underline; text-decoration-thickness:6px">thickness: 6px</span></div>
+<div class="row"><span style="text-decoration:underline; text-underline-offset:12px">underline-offset: 12px</span></div>
+<div class="row"><span style="text-decoration:underline dashed; text-decoration-thickness:3px; text-underline-offset:8px">dashed, 3px thick, 8px offset</span></div>
+
+<h2>rwg extension (not CSS): text-underline-relative-offset adds to the base offset, and can be negative</h2>
+<div class="row"><span style="text-decoration:underline">no relative offset (baseline for comparison)</span></div>
+<div class="row"><span style="text-decoration:underline; text-underline-relative-offset:4px">relative-offset: +4px (nudged down)</span></div>
+<div class="row"><span style="text-decoration:underline; text-underline-relative-offset:-1.5px">relative-offset: -1.5px (nudged up, into the text)</span></div>
+<div class="row"><span style="text-decoration:underline; text-underline-offset:10px; text-underline-relative-offset:-3px">explicit offset 10px, relative -3px -&gt; net 7px</span></div>
+
+<h2>rwg extension (not CSS): text-decoration-wavy-amplitude / -wavelength</h2>
+<div class="row"><span style="text-decoration:underline wavy">wavy, auto amplitude/wavelength</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-amplitude:1px">wavy, tiny amplitude: 1px</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-amplitude:8px">wavy, tall amplitude: 8px</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-wavelength:12px">wavy, short wavelength: 12px (tight ripple)</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-wavelength:80px">wavy, long wavelength: 80px (lazy swell)</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-amplitude:6px; text-decoration-wavy-wavelength:20px">wavy, amplitude 6px + wavelength 20px combined</span></div>
+
+<h2>colour emoji inside a decorated run must stay in colour</h2>
+<div class="row"><span class="u">underlined with emoji 🔥🎉😀</span></div>
+<div class="row"><span class="s">struck through with emoji 🚀🌈✅</span></div>
+<div class="row"><span style="text-decoration:underline wavy; text-decoration-wavy-amplitude:6px">wavy underline with emoji 🍎🐍💥</span></div>
+
+<h2>line thickness / offset should scale with font-size (auto default)</h2>
+<div class="row sz14"><span class="u">14px underline</span></div>
+<div class="row sz20"><span class="u">20px underline</span></div>
+<div class="row sz32"><span class="u">32px underline</span></div>
+<div class="row sz48"><span class="u">48px underline 🔥</span></div>

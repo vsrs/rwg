@@ -1,0 +1,23 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: block; width: 380px; }
+  .settings {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+    gap: 12px 16px;
+    align-items: center;
+  }
+  .settings input { min-width: 0; }
+  .actions { grid-column: 1 / -1; }
+</style>
+<div id="shot">
+  <div class="settings">
+    <label for="name">Name</label>
+    <input id="name" type="text" value="Ada Lovelace">
+    <label for="email">Email</label>
+    <input id="email" type="email" value="ada@example.com">
+    <div class="actions"><button role="default">Save</button></div>
+  </div>
+</div>

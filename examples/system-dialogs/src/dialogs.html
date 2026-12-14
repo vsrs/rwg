@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+  <title type="system"><span role="label" style="app-region: drag">System file dialogs</span></title>
+  <link rel="stylesheet" href="dialogs.css">
+  <script src="dialogs.js"></script>
+</head>
+<body>
+  <h1>Native file and folder selection</h1>
+  <p>Choose a path with Windows dialogs. This sample does not read or write files.</p>
+  <section>
+    <button data-mode="js-sync-open">JS open</button>
+    <button data-mode="js-async-open">JS open async</button>
+    <button data-mode="js-async-multiple">JS multiple</button>
+    <button data-mode="js-sync-save">JS save</button>
+    <button data-mode="js-async-save">JS save async</button>
+  </section>
+  <section>
+    <button data-mode="rust-sync-open">Rust open</button>
+    <button data-mode="rust-async-open">Rust open async</button>
+    <button data-mode="rust-sync-save">Rust save</button>
+    <button data-mode="rust-async-save">Rust save async</button>
+  </section>
+  <pre id="result">No selection yet.</pre>
+  <section>
+    <button data-mode="js-sync-folder">JS folder</button>
+    <button data-mode="js-async-folder">JS folder async</button>
+    <button data-mode="js-async-folder-multiple">JS folders</button>
+  </section>
+  <section>
+    <button data-mode="rust-sync-folder">Rust folder</button>
+    <button data-mode="rust-async-folder">Rust folder async</button>
+    <button data-mode="rust-async-folder-multiple">Rust folders</button>
+  </section>
+</body>
+</html>

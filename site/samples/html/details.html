@@ -1,0 +1,19 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: flex; flex-direction: column; gap: 8px; }
+  details { border: 1px solid #8884; border-radius: 6px; padding: 6px 10px; }
+  summary { font-weight: 600; }
+  details p { margin: 6px 0 2px; }
+</style>
+<div id="shot">
+  <details>
+    <summary>Advanced settings</summary>
+    <p>Hidden until the summary is clicked.</p>
+  </details>
+  <details open>
+    <summary>Keyboard shortcuts</summary>
+    <p>Enter or Space on the focused summary toggles it.</p>
+  </details>
+</div>

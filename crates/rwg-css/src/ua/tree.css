@@ -1,0 +1,36 @@
+/* Native authored trees. Appearance stays in the ordinary cascade. */
+ul[type="tree"] {
+    behavior: tree;
+    margin: 0;
+    padding: 2px;
+    cursor: default;
+}
+ul[type="tree"]:focus, ul[type="tree"]:focus-visible { outline: none; }
+ul[type="tree"] li[tree-item] {
+    display: list-item;
+    list-style-type: none;
+}
+ul[type="tree"] ul[tree-group] {
+    margin: 0;
+    padding-inline-start: var(--tree-indent, 20px);
+    list-style-type: none;
+}
+ul[type="tree"] selection {
+    background-color: ButtonFace;
+}
+ul[type="tree"] selection.focused {
+    background-color: color-mix(in srgb, Highlight 20%, Canvas);
+}
+ul[type="tree"] current { border: 1px dotted currentColor; }
+
+/* Native caption geometry: disclosure slot followed by stretched content. */
+ul[type="tree"] row { display:flex; align-items:stretch; }
+ul[type="tree"] content { display:block; flex-grow:1; flex-shrink:1; min-height:22px; min-width:0; }
+ul[type="tree"] expander { display:block; flex-shrink:0; width:18px; min-height:22px; content:"\25B8"; }
+ul[type="tree"] expander.expanded { content:"\25BE"; }
+ul[type="tree"] expander.collapsed.rtl { content:"\25C2"; }
+ul[type="tree"] expander.leaf { visibility:hidden; }
+ul[type="tree"] [role=expander] { display:inline-block; flex-shrink:0; width:18px; min-height:22px; text-align:center; }
+ul[type="tree"] li[aria-expanded=false] [role=expander] { cursor:default; }
+ul[type="tree"] li:not([aria-expanded]) > [role=expander] { visibility:hidden; }
+ul[type="tree"] line { border:1px solid ButtonShadow; }

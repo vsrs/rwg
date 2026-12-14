@@ -1,0 +1,28 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: flex; gap: 16px; }
+  .box { width: 180px; height: 110px; overflow: auto; padding: 6px; }
+  .box p { margin: 0 0 6px; }
+  .reserved {
+    border: 1px solid #c8ccd0;
+    scrollbar-width: 8px;
+    scrollbar-color: #8a9490 transparent;
+  }
+  .overlay {
+    border: 1px solid #c8ccd0;
+    scrollbar-gutter: overlay;
+    scrollbar-reveal: always;
+  }
+</style>
+<div id="shot">
+  <div class="box reserved">
+    <p>A bar with its own room.</p><p>Line 2</p><p>Line 3</p>
+    <p>Line 4</p><p>Line 5</p><p>Line 6</p>
+  </div>
+  <div class="box overlay">
+    <p>A bar over the content.</p><p>Line 2</p><p>Line 3</p>
+    <p>Line 4</p><p>Line 5</p><p>Line 6</p>
+  </div>
+</div>

@@ -1,0 +1,14 @@
+<textarea id=text placeholder="Write a note - its first line names it."></textarea>
+<div class=bar>
+  <button id=save>Save</button>
+  <span id=status class=hint>Unsaved.</span>
+</div>
+<script>
+  const text = document.getElementById('text');
+  const status = document.getElementById('status');
+  text.on('input', () => { app.edited(); status.textContent = 'Unsaved.'; });
+  document.getElementById('save').on('click', () => {
+    app.save(text.value);
+    status.textContent = 'Saved.';
+  });
+</script>

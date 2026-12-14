@@ -1,0 +1,15 @@
+<title>rwg - shared assets: second page</title>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/card.js"></script>
+<main>
+  <h1>A different document</h1>
+  <p>The component has its own state in each page, using the same files.</p>
+  <shared-card name="Second document"></shared-card>
+  <p id="status">Loading external resources...</p>
+</main>
+<script>
+  document.on("DOMContentLoaded", () => {
+    document.querySelector("#status").textContent = "External JS and CSS ready";
+    console.log("ASSETS second ready");
+  });
+</script>

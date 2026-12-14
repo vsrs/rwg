@@ -1,0 +1,30 @@
+[package]
+name = "rwg-clipboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Clipboard access for the rwg engine: a small trait, an in-memory clipboard, and the Windows and macOS system clipboards."
+
+[dependencies]
+
+[features]
+default = []
+# Native offered data, usable independently of a receiving window.
+data-object = ["windows/Win32_System_Com", "windows/Win32_System_Com_StructuredStorage", "windows/Win32_Graphics_Gdi", "windows/Win32_UI_Shell"]
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+]
+
+# the general pasteboard (ADR-0244)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"

@@ -1,0 +1,21 @@
+<!-- shot
+width: 420
+focus: #code
+-->
+<style>
+  #code { width: 380px; height: 96px; font-family: Consolas, monospace; }
+  textarea gutter {
+    display: block;
+    color: #6e7681;
+    padding: 0 10px 0 4px;
+    border-inline-end: 1px solid #c8ccd0;
+    margin-inline-end: 3px;
+  }
+  :root:dark textarea gutter { border-inline-end-color: #3d4a44; }
+</style>
+<div id="shot">
+  <textarea id="code">fn main() {
+    let name = "rwg";
+    println!("hello, {name}");
+}</textarea>
+</div>

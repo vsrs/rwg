@@ -1,0 +1,77 @@
+/* The Windows theme's dark controls (ADR-0200, ADR-0256): added after the
+   light sheets while the page is dark; each rule overrides its own light
+   counterpart. */
+html { color: #e6e6e6; scrollbar-color: #6b6b6b #2b2b2b; }
+body { background-color: #1e1e1e; }
+::selection { background-color: #4493f866; }
+body:window-inactive ::selection { background-color: #ffffff2e; }
+a { color: #6cb6ff; &:hover { color: #96d0ff; } }
+:focus-visible { outline-color: #4493f8; }
+hr { background-color: #444444; }
+fieldset { border-color: #4a4a4a; }
+progress, meter { background-color: #3a3a3a; }
+progress bar { background-color: #4493f8; }
+meter bar { background-color: #6ccb5f; }
+meter bar.suboptimum { background-color: #fce100; }
+meter bar.even-less-good { background-color: #ff99a4; }
+
+button, input[type=submit], input[type=button], input[type=reset] {
+    background-color: #3a3a3a;
+    border-color: #6b6b6b;
+    &:hover { background-color: #454545; }
+    &:active { background-color: #505050; }
+    &:disabled { color: #7a7a7a; background-color: #2a2a2a; }
+}
+button[type=split] {
+    background-color: #3a3a3a;
+    &:hover, &:active { background-color: #3a3a3a; }
+    &:primary-hover { background-color: #454545; }
+    &:primary-active { background-color: #505050; }
+    arrow { background-color: #3a3a3a; border-color: #6b6b6b; color: #e6e6e6;
+        &.hover { background-color: #454545; }
+        &.active { background-color: #505050; }
+    }
+    &:disabled { background-color: #2a2a2a; color: #7a7a7a; }
+    &:disabled arrow { background-color: #2a2a2a; color: #7a7a7a; }
+}
+[popup] { background-color: #2b2b2b; border-color: #6b6b6b; color: #e6e6e6; }
+menu[popup] > li:kbd-hover,
+[popup] [role=menuitem]:kbd-hover { background-color: #3a3d41; }
+[popup] li[disabled], [popup] [role=menuitem][disabled] { color: #7a7a7a; background-color: transparent; }
+
+button[role=default], input[role=default] {
+    background-color: #1f6feb;
+    border-color: #1f6feb;
+    &:hover { background-color: #388bfd; }
+    &:active { background-color: #1158c7; }
+}
+input, textarea, select { background-color: #2b2b2b; border-color: #6b6b6b; }
+input:focus, button:focus { border-color: #4493f8; }
+select:disabled { color: #7a7a7a; background-color: #262626; }
+rwg-picker { background-color: #2b2b2b; border-color: #6b6b6b; }
+rwg-picker option:kbd-hover { background-color: #3a3d41; border-inline-start-color: #4493f8; }
+rwg-picker option:disabled { color: #7a7a7a; }
+rwg-tip { background-color: #2b2b2b; }
+rwg-tip > [role=tooltip] { color: #ffffff; background-color: #2b2b2b; border-color: #454545; }
+
+input[type=checkbox], input[type=radio] {
+    background-color: #2b2b2b;
+    border-color: #8a8a8a;
+    &:checked, &:indeterminate { background-color: #4493f8; border-color: #4493f8; }
+    &:disabled { background-color: #333333; border-color: #4a4a4a; color: #7a7a7a; }
+}
+button[type=checkbox], button[type=radio] {
+    indicator { background-color: #2b2b2b; border-color: #8a8a8a; }
+    &:hover indicator { border-color: #4493f8; }
+    &:checked indicator, &:indeterminate indicator {
+        background-color: #4493f8;
+        border-color: #4493f8;
+    }
+    &:disabled indicator { background-color: #333333; border-color: #4a4a4a; color: #7a7a7a; }
+}
+
+dialog { background-color: #262626; border-color: #4a4a4a; color: #e6e6e6; }
+splitter {
+    background-color: #3d3d3d;
+    &:hover, &:active { background-color: #4493f8; }
+}

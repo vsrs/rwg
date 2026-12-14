@@ -1,0 +1,8 @@
+[dir=rtl] { direction: rtl; unicode-bidi: isolate; }
+[dir=ltr] { direction: ltr; unicode-bidi: isolate; }
+/* `dir=auto`, and a `<bdi>` without `dir`: the direction of the first
+   strong letter of the content */
+[dir=auto], bdi:not([dir]) { unicode-bidi: plaintext; }
+bdi[dir] { unicode-bidi: isolate; }
+bdo { unicode-bidi: bidi-override; }
+bdo[dir] { unicode-bidi: isolate-override; }

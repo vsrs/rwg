@@ -1,0 +1,19 @@
+<style>
+  body { background-color: #f4f5f7; color: #1b1f23; padding: app-spacing(6); }
+  h1   { font-size: 24px; margin: 0 0 app-spacing(2) 0; }
+  .btn {
+    margin-top: app-spacing(4);
+    padding: app-spacing(2) app-spacing(4);
+    border: none;
+    border-radius: 6px;
+    background-color: #1f883d;
+    color: #ffffff;
+    font: inherit;
+  }
+  .btn:hover  { background-color: #1a7f37; }
+  .btn:active { background-color: #187733; }
+</style>
+
+<h1>No JavaScript in this app</h1>
+<p id="msg">The button's click is handled by a Rust listener; the spacing comes from a Rust CSS function.</p>
+<button class="btn" id="go">Click me</button>

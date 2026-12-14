@@ -1,0 +1,11 @@
+@import "palette.css";
+html, body { margin: 0; height: 100%; }
+body { background-color: var(--page); color: var(--ink); }
+main { padding: 24px; }
+h1 { font-size: 23px; margin: 0 0 12px; }
+h2 { font-size: 18px; margin: 0 0 10px; }
+p { margin: 0 0 16px; }
+shared-card { display: block; }
+shared-card .card { border: 1px solid var(--accent); border-radius: 8px; padding: 18px; margin: 18px 0; }
+shared-card button { padding: 6px 18px; color: white; background-color: var(--accent); border: 0; border-radius: 4px; }
+#status { color: var(--accent); }

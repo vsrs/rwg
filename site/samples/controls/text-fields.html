@@ -1,0 +1,32 @@
+<!-- shot
+width: 360
+focus: #name
+-->
+<style>
+  #shot { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .row label { width: 84px; }
+  .row input { width: 200px; }
+</style>
+<div id="shot">
+  <div class="row">
+    <label for="name">Name</label>
+    <input id="name" value="Ada Lovelace">
+  </div>
+  <div class="row">
+    <label for="mail">E-mail</label>
+    <input id="mail" type="email" placeholder="you@example.com">
+  </div>
+  <div class="row">
+    <label for="pin">Password</label>
+    <input id="pin" type="password" value="secret">
+  </div>
+  <div class="row">
+    <label for="ro">Read-only</label>
+    <input id="ro" value="Fixed value" readonly>
+  </div>
+  <div class="row">
+    <label for="off">Disabled</label>
+    <input id="off" value="Not now" disabled>
+  </div>
+</div>

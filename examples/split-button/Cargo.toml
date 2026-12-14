@@ -1,0 +1,13 @@
+[package]
+name = "rwg-example-split-button"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "split-button"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

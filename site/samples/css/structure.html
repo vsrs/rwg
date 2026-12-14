@@ -1,0 +1,24 @@
+<!-- shot
+width: 320
+-->
+<style>
+  #shot { display: block; width: 260px; }
+  .rows div { padding: 4px 8px; border-bottom: 1px solid #c9d2cc; }
+  .rows div:nth-child(odd) { background-color: #eef3ee; }
+  .rows div:first-child { font-weight: 700; }
+  .rows div:last-child { border-bottom: none; }
+  .rows div:empty { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .rows div { border-bottom-color: #2d4237; }
+    .rows div:nth-child(odd) { background-color: #1a2d22; }
+  }
+</style>
+<div id="shot">
+  <div class="rows">
+    <div>Name</div>
+    <div>Ada</div>
+    <div>Grace</div>
+    <div></div>
+    <div>Katherine</div>
+  </div>
+</div>

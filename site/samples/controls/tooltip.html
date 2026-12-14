@@ -1,0 +1,17 @@
+<!-- shot
+width: 320
+-->
+<style>
+  /* how a tip looks, drawn in the page here: the host shows it in a
+     window of its own under the pointer */
+  #shot { display: block; }
+  popup[role="tooltip"] ul { margin: 4px 0 0; padding-left: 16px; }
+</style>
+<div id="shot">
+  <rwg-tip>
+    <popup role="tooltip">
+      <b>example.com</b>
+      <ul><li>opens in the browser</li><li>Ctrl+click: copy</li></ul>
+    </popup>
+  </rwg-tip>
+</div>

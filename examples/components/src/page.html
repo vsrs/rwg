@@ -1,0 +1,26 @@
+
+<style>
+  user-card  { display:block; border:1px solid #ccd; padding:6px; margin:4px 0; }
+  user-card .name { font-weight:700; }
+</style>
+
+<script>
+  // Declaration alone is enough - no define(), no `behavior:` CSS.
+  class UserCard extends Element {
+    render() {
+      const name = this.getAttribute("name") || "Anonymous";
+      const role = this.getAttribute("role") || "member";
+      return <div class="row"><span class="name">{name}</span><span class="role"> - {role}</span></div>;
+    }
+  }
+
+  // A namespaced component, reached with `ns="..."` (kebab tag -> PascalCase).
+  const widgets = { Badge: class extends Element {
+    attached() { this.textContent = "[" + (this.getAttribute("kind") || "info") + "]"; }
+  }};
+</script>
+
+<user-card name="Ada Lovelace" role="engineer"></user-card>
+<user-card name="Grace Hopper" role="admiral"></user-card>
+<badge ns="widgets" kind="new"></badge>
+<mystery-tag></mystery-tag>

@@ -1,0 +1,13 @@
+[package]
+name = "rwg-example-editor"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "editor"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

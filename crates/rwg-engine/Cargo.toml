@@ -1,0 +1,79 @@
+[package]
+name = "rwg-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "The rwg engine core: Document (DOM + style + layout + paint), the frame pump, and optional QuickJS scripting."
+
+[dependencies]
+rwg-diagnostics = { workspace = true }
+rwg-value = { workspace = true }
+rwg-geom = { path = "../rwg-geom" }
+rwg-css = { path = "../rwg-css" }
+rwg-dom = { path = "../rwg-dom" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-paint = { path = "../rwg-paint", default-features = false }
+rwg-resources = { path = "../rwg-resources", default-features = false }
+rwg-image = { path = "../rwg-image" }
+rwg-clipboard = { workspace = true }
+slotmap = { workspace = true }
+smallvec = { workspace = true }
+byteyarn = { workspace = true }
+unicode-segmentation = { workspace = true }
+rwg-script = { path = "../rwg-script", optional = true }
+# the accessibility tree's types (ADR-0201); the platform adapter is the
+# host's
+accesskit = { version = "0.25.2", optional = true }
+
+[dev-dependencies]
+rwg-js-compiler = { path = "../rwg-js-compiler" }
+gif = { version = "0.14", default-features = false, features = ["std"] }
+# encode a throwaway test PNG for the background-image tests - decoding is
+# rwg-image's job; this crate never encodes at runtime.
+image = { workspace = true }
+# the tests pin the UA theme they assert against (ADR-0256)
+rwg-css = { path = "../rwg-css", features = ["ua-themes"] }
+
+[features]
+vsync = []
+native-modules = ["script", "rwg-script/native-modules"]
+system-drag-drop = ["rwg-clipboard/data-object", "rwg-script?/system-drag-drop"]
+system-dialogs = ["rwg-script?/system-dialogs"]
+animated-gif = ["rwg-image/animated-gif"]
+# Animated WebP playback, independent of GIF and off by default.
+animated-webp = ["rwg-image/animated-webp"]
+default = ["grid", "scheme-file", "textarea"]
+# CSS Grid layout - forwards to `rwg-layout/grid` (see its note). On by default;
+# `--no-default-features` compiles it out (smaller `taffy::Style`).
+grid = ["rwg-layout/grid"]
+# Native tables and Rust data sources, independent of JavaScript.
+table = ["grid", "rwg-layout/table", "rwg-css/table", "rwg-dom/table", "rwg-paint/table", "rwg-script?/table"]
+# Authored native ul/li trees. No grid, script or source dependency.
+tree = ["rwg-dom/tree", "rwg-css/tree", "rwg-paint/tree", "rwg-layout/tree"]
+# Async source-backed trees include the authored control.
+vtree = ["tree", "rwg-paint/vtree", "rwg-dom/vtree", "rwg-css/vtree", "rwg-script?/vtree"]
+script = ["dep:rwg-script"]
+# Every UA theme built in, `Document::set_ua_theme` (ADR-0256).
+ua-themes = ["rwg-css/ua-themes"]
+# The accessibility tree (ADR-0201): `Document::accessibility_tree` and
+# `accessibility_action`, as `accesskit` types for a platform adapter.
+a11y = ["dep:accesskit"]
+# Right-to-left text (ADR-0202): `direction`, `unicode-bidi` and `dir`.
+rtl = ["rwg-css/rtl", "bidi"]
+# Bidi (ADR-0203): right-to-left text in visual order inside a line, and
+# editing it (ADR-0204). `rtl` turns it on.
+bidi = ["rwg-layout/bidi"]
+# `<textarea>` as a multi-line editor (ADR-0141), with highlighting and
+# marks - on by default. Off, a `<textarea>` is an ordinary element: its
+# text shows, nothing edits it (ADR-0197).
+textarea = ["rwg-script?/textarea"]
+# Images decoded by the `image` crate on Windows and macOS too, instead of
+# the OS's WIC / ImageIO (ADR-0042, ADR-0258).
+portable-image = ["rwg-image/portable"]
+# file:// resource loading (ADR-0041) - on by default, no extra deps.
+scheme-file = ["rwg-resources/scheme-file"]
+# http(s):// resource loading (ureq + rustls) - off by default.
+scheme-http = ["rwg-resources/scheme-http"]

@@ -1,0 +1,125 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:20px; margin:0; }
+  h1     { font-size:22px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 14px 0; }
+  .grid  { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
+  .panel { flex:1 1 280px; min-width:0; background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px;
+           padding:12px 14px; }
+  .panel > b { display:block; margin-bottom:6px; }
+  .hint  { opacity:0.6; font-size:12px; margin:6px 0 0 0; }
+  code   { font-family:Consolas, monospace; font-size:12px; color:#8250df; }
+  ul, ol { margin:4px 0 8px 0; }
+  li > ul, li > ol { margin:0; }
+  .side  { display:flex; gap:10px; }
+  .side > * { flex:1; min-width:0; }
+
+  /* inside vs outside: a tinted item shows where its box is */
+  .tint li { background-color:#ddf4ff; margin-bottom:3px; padding:2px 6px; }
+  .in  { list-style-position:inside; padding-left:0; }
+
+  /* markers take their item's colour and size */
+  .red li     { color:#cf222e; }
+  .red li span { color:#1b1f23; }
+  .big li     { font-size:20px; }
+  .hov li:hover { color:#0969da; background-color:#f6f8fa; }
+  .center     { list-style-position:inside; text-align:center; padding-left:0; }
+  .nav        { list-style:none; display:flex; gap:6px; padding:0; }
+  .nav li     { padding:4px 10px; border-radius:5px; background-color:#eaeef2; }
+
+  /* only the marker lights up: there's no ::marker, so the item's colour
+     (which the marker takes) changes, and the text, in a span of its own,
+     keeps its colour and weight */
+  .mark li       { cursor:pointer; }
+  .mark li:hover { color:#cf222e; }
+  .mark ol li:hover { color:#0969da; font-weight:bold; }
+  .mark li > span { color:#1b1f23; font-weight:normal; }
+  /* except here: the text has a hover colour of its own */
+  .mark #mk3:hover > span { color:#e36209; }
+</style>
+
+<h1>Lists</h1>
+<p class=sub>Bullets are shapes, numbers are text; both sit outside the item unless
+   <code>list-style-position: inside</code> puts them in its first line.</p>
+
+<div class=grid>
+  <div class=panel>
+    <b>Bullets</b>
+    <ul>
+      <li>disc - the default</li>
+      <li>a nested list
+        <ul>
+          <li>circle, one level down
+            <ul><li>square, two down</li><li>and below</li></ul>
+          </li>
+        </ul>
+      </li>
+    </ul>
+    <div class=side>
+      <ul style="list-style-type:circle"><li>circle</li><li>circle</li></ul>
+      <ul style="list-style-type:square"><li>square</li><li>square</li></ul>
+    </div>
+  </div>
+
+  <div class=panel>
+    <b>Numbers and letters</b>
+    <div class=side>
+      <ol><li>decimal</li><li>two</li><li>three</li></ol>
+      <ol style="list-style-type:decimal-leading-zero"><li>leading</li><li>zero</li><li>dec.</li></ol>
+    </div>
+    <div class=side>
+      <ol style="list-style-type:lower-alpha"><li>lower</li><li>alpha</li></ol>
+      <ol style="list-style-type:upper-alpha"><li>upper</li><li>alpha</li></ol>
+    </div>
+    <div class=side>
+      <ol style="list-style-type:lower-roman" start=7><li>lower</li><li>roman</li><li>from 7</li></ol>
+      <ol id=roman style="list-style-type:upper-roman" start=1998><li>upper</li><li>roman</li><li>1998...</li></ol>
+    </div>
+  </div>
+
+  <div class=panel>
+    <b>Counting</b>
+    <ol start=5><li>start=5</li><li>six</li><li>seven</li></ol>
+    <ol reversed><li>reversed</li><li>counts</li><li>down</li></ol>
+    <ol><li>one</li><li>two</li><li value=10>value=10</li><li>eleven</li></ol>
+    <ol reversed start=3 style="list-style-type:upper-alpha"><li>C</li><li>B</li><li>A</li></ol>
+  </div>
+
+  <div class=panel>
+    <b>Outside and inside</b>
+    <ul class=tint>
+      <li>outside: the bullet hangs in the list's indent, every line lines up</li>
+    </ul>
+    <ul class="tint in">
+      <li id=inside>inside: the bullet is the first thing on the first line; later lines start flush</li>
+    </ul>
+    <ol class="tint in">
+      <li>numbers too</li><li>a longer item that wraps onto a second line</li>
+    </ol>
+    <p class=hint>The tint is the item's box.</p>
+  </div>
+
+  <div class=panel>
+    <b>The <code>list-style</code> shorthand</b>
+    <ul style="list-style:inside square; padding-left:0"><li>inside square</li><li>both at once</li></ul>
+    <ol style="list-style:upper-roman inside; padding-left:0"><li>upper-roman inside</li><li>the order is free</li></ol>
+    <ul style="list-style:none; padding-left:0"><li>none - no marker at all</li></ul>
+    <ul style="list-style:inside"><li>just <code>inside</code>: the type is reset to disc</li></ul>
+  </div>
+
+  <div class="panel mark">
+    <b>Only the marker lights up</b>
+    <ul><li id=mk1><span>hover: the bullet turns red</span></li><li><span>the text stays as it is</span></li></ul>
+    <ol><li id=mk2><span>hover: the number turns blue and bold</span></li><li id=mk3><span>a second item: its text turns orange</span></li><li><span>and a third</span></li></ol>
+    <p class=hint>The item's colour and weight change; its text is a span that keeps its own.</p>
+  </div>
+
+  <div class=panel>
+    <b>Colour, size, state</b>
+    <ul class=red><li><span>a marker takes the item's colour...</span></li><li><span>...the text can differ</span></li></ul>
+    <ol class=big><li>its size too</li><li>20px</li></ol>
+    <ul class=hov><li>hover me: the marker follows</li><li>and me</li></ul>
+    <ul class=center><li>centred, inside</li><li>a marker in the line</li></ul>
+    <ul class=nav><li>Home</li><li>Docs</li><li>About</li></ul>
+    <p class=hint>A flex menu with list-style: none.</p>
+  </div>
+</div>

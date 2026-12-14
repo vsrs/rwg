@@ -1,0 +1,98 @@
+[package]
+name = "rwg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "rwg - an HTML/CSS UI engine in Rust. The application-facing crate: the engine API plus, with `win` / `mac`, the Windows / macOS host."
+
+[dependencies]
+rwg-diagnostics = { workspace = true }
+rwg-value = { workspace = true }
+rwg-geom = { path = "../rwg-geom" }
+rwg-css = { path = "../rwg-css" }
+rwg-dom = { path = "../rwg-dom" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-paint = { path = "../rwg-paint", default-features = false }
+rwg-engine = { path = "../rwg-engine", default-features = false }
+rwg-clipboard = { workspace = true }
+rwg-resources = { path = "../rwg-resources", default-features = false }
+rwg-js-macros = { path = "../rwg-js-macros", optional = true }
+rwg-script-macros = { path = "../rwg-script-macros", optional = true }
+rwg-embed-macros = { path = "../rwg-embed-macros", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+rwg-win = { path = "../rwg-win", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rwg-mac = { path = "../rwg-mac", optional = true }
+
+[features]
+vsync = ["rwg-engine/vsync", "rwg-win?/vsync", "rwg-mac?/vsync"]
+# Rust-backed ES modules registered by #[rwg::es_module] (ADR-0322).
+native-modules = ["script", "rwg-engine/native-modules", "dep:rwg-script-macros"]
+js-macros = ["script", "dep:rwg-js-macros"]
+rust-embed = ["rwg-resources/rust-embed", "dep:rwg-embed-macros"]
+# Native receiving and typed payload hooks, on by default (ADR-0302).
+# Independent of script; forwards only to hosts already enabled.
+system-drag-drop = ["rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop"]
+system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs"]
+default = ["a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
+# Accessibility (ADR-0201): the document's accessibility tree, and with
+# `win` UI Automation, so screen readers read and drive the window. On by
+# default; off, nothing of it is built in.
+a11y = ["rwg-engine/a11y", "rwg-win?/a11y", "rwg-mac?/a11y"]
+# Right-to-left text (ADR-0202): `direction`, `unicode-bidi`, the `dir`
+# attribute, `<bdi>` / `<bdo>`. On by default; off, every page lays out
+# left to right (the logical properties resolve as LTR).
+rtl = ["rwg-engine/rtl", "bidi"]
+# Bidi (ADR-0203, ADR-0204): Hebrew, Arabic and other right-to-left text
+# in the right order inside a line, mixed with left-to-right text, and
+# editing it. On by default, and with `rtl`; off, a line is laid out in
+# logical order.
+bidi = ["rwg-engine/bidi", "rwg-win?/bidi", "rwg-mac?/bidi"]
+# CSS Grid layout (`display: grid`). On by default; build with
+# `default-features = false` to compile it (and taffy's larger grid `Style`)
+# fully out.
+grid = ["rwg-engine/grid"]
+# Native HTML tables; includes grid but does not enable script.
+table = ["grid", "rwg-engine/table", "rwg-win?/table"]
+tree = ["rwg-engine/tree", "rwg-win?/tree"]
+vtree = ["tree", "rwg-engine/vtree", "rwg-win?/vtree"]
+# Every UA theme built in, not only the platform's (ADR-0256): an app picks
+# one with `Document::set_ua_theme` - the Windows look on a Mac, say. Off
+# by default.
+ua-themes = ["rwg-engine/ua-themes"]
+# QuickJS scripting (Element/document/window + event listeners). On by
+# default; it is about a third of a windowed app's binary (QuickJS's C code,
+# `rquickjs`, the bindings): a fixed, native-behaviour-only UI builds with
+# `default-features = false` and leaves it out (ADR-0197).
+script = ["rwg-engine/script"]
+# `<textarea>` as a multi-line editor with highlighting and marks
+# (ADR-0141). On by default; off, a `<textarea>` is an ordinary element
+# whose text shows and nothing edits (ADR-0197).
+textarea = ["rwg-engine/textarea"]
+# Images decoded by the `image` crate (PNG, JPEG, GIF, WebP, BMP) on
+# Windows and macOS too, instead of the OS's own decoder (WIC, ImageIO;
+# ADR-0042, ADR-0258): the same pixels on every platform, at the price of
+# the codecs in the binary (~190 KiB of code on a Mac). Off by default;
+# other platforms always use it.
+portable-image = ["rwg-engine/portable-image"]
+# GIF frame playback, on by default; static GIF decode remains available.
+animated-gif = ["rwg-engine/animated-gif"]
+# Animated WebP playback, independent of GIF and off by default.
+animated-webp = ["rwg-engine/animated-webp"]
+# file:// resource loading (ADR-0041) - off by default, no extra deps.
+scheme-file = ["rwg-engine/scheme-file", "rwg-resources/scheme-file"]
+# http(s):// resource loading (ureq + rustls) - off by default.
+scheme-http = ["rwg-engine/scheme-http", "rwg-resources/scheme-http"]
+# The Windows host: windows on the screen (`rwg::run`, `rwg::run_window`,
+# `rwg::win`). On by default; a crate that opens no window (a benchmark,
+# tests, a tool that only parses) builds with `default-features = false`
+# and skips compiling it. Independent of `script`. No-op on other targets.
+win = ["dep:rwg-win"]
+# The macOS host (ADR-0238, ADR-0241): `rwg::run`, `rwg::run_window`. On
+# by default, like `win` (`docs/macos.md`). No-op on other targets.
+mac = ["dep:rwg-mac"]

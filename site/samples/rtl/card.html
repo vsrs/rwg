@@ -1,0 +1,38 @@
+<!-- shot
+width: 440
+-->
+<style>
+  #shot {
+    width: 360px;
+    padding: 14px 16px;
+    border: 1px solid #d9dfd3;
+    border-radius: 10px;
+    h3 { margin: 0 0 8px; font-size: 18px; }
+    p { margin: 0 0 10px; }
+    .tags { display: flex; gap: 6px; margin-bottom: 10px; }
+    .tags span {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background-color: #e3ece0;
+    }
+    ul { margin: 0 0 10px; }
+  }
+  :root:dark #shot {
+    border-color: #2c4136;
+    .tags span { background-color: #1f3328; }
+  }
+</style>
+<div id="shot" dir="rtl">
+  <h3>הגדרות פרויקט</h3>
+  <p>הקובץ config.json נשמר לפני 5 דקות.</p>
+  <div class="tags">
+    <span>טיוטה</span>
+    <span>גרסה 2</span>
+    <span>שיתוף</span>
+  </div>
+  <ul>
+    <li>שם: אורביט</li>
+    <li>תבנית: יישום שולחני</li>
+  </ul>
+  <button type="checkbox" checked>לפתוח בסיום</button>
+</div>

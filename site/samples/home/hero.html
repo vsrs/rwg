@@ -1,0 +1,37 @@
+<!-- shot
+width: 460
+-->
+<style>
+  #shot {
+    display: flex; flex-direction: column; gap: 12px; width: 380px;
+    padding: 18px; border-radius: 10px;
+    background-color: #ffffff; border: 1px solid #d9dfd3;
+    h2 { margin: 0; font-size: 18px; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .row > span { width: 90px; }
+    input:not([type]) { flex: 1; }
+    .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  }
+  :root:dark #shot { background-color: #1a2b22; border-color: #2c4136; }
+</style>
+<div id="shot">
+  <h2>New project</h2>
+  <label class="row">
+    <span>Name</span>
+    <input value="Orbit">
+  </label>
+  <label class="row">
+    <span>Template</span>
+    <select>
+      <option>Desktop app</option>
+      <option>Tool window</option>
+    </select>
+  </label>
+  <label>
+    <input type="checkbox" checked> Open when ready
+  </label>
+  <div class="actions">
+    <button>Cancel</button>
+    <button role="default">Create</button>
+  </div>
+</div>

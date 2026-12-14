@@ -1,0 +1,37 @@
+<!-- shot
+width: 520
+-->
+<style>
+  #shot { display: flex; gap: 16px; align-items: flex-start; }
+  .slot { container-type: inline-size; }
+  .narrow { width: 170px; }
+  .wide { width: 300px; }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid #c9d2cc;
+    border-radius: 6px;
+  }
+  .pic {
+    height: 40px;
+    border-radius: 4px;
+    background-image: linear-gradient(to right, #3a8f5c, #9fd3ae);
+  }
+  @container (min-width: 240px) {
+    .card { flex-direction: row; align-items: center; }
+    .pic { width: 60px; flex-shrink: 0; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .card { border-color: #2d4237; }
+  }
+</style>
+<div id="shot">
+  <div class="slot narrow">
+    <div class="card"><div class="pic"></div>Narrow: stacked</div>
+  </div>
+  <div class="slot wide">
+    <div class="card"><div class="pic"></div>Wide: side by side</div>
+  </div>
+</div>

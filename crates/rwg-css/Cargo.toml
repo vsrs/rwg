@@ -1,0 +1,31 @@
+[package]
+name = "rwg-css"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "CSS tokenizer, selector engine, value parser and cascade for the rwg engine."
+
+[dependencies]
+rwg-value = { workspace = true }
+rwg-geom = { path = "../rwg-geom" }
+rwg-diagnostics = { workspace = true }
+byteyarn = { workspace = true }
+smallvec = { workspace = true }
+rustc-hash = { workspace = true }
+
+[features]
+default = []
+# Typed native table display values and UA structure.
+table = ["grid"]
+grid = []
+tree = []
+vtree = ["tree"]
+# `direction` and `unicode-bidi` (ADR-0202). Off, they aren't parsed and
+# every style is left-to-right; the logical properties still resolve, as
+# LTR.
+rtl = []
+# Every UA theme built in (ADR-0256), not only the platform's: an app (or a
+# test) picks one with `ua::shared_sheet_for` / `Document::set_ua_theme`.
+ua-themes = []

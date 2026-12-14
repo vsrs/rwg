@@ -1,0 +1,109 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:14px 20px; margin:0; font-size:14px; }
+  h1     { font-size:22px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 8px 0; }
+  .steps { margin:0 0 8px 0; padding-left:22px; line-height:1.4; }
+  .steps b { color:#8250df; }
+  .bar   { display:flex; align-items:center; gap:16px; margin-bottom:8px; }
+  .key   { display:inline-block; padding:1px 7px; border:1px solid #afb8c1; border-radius:4px;
+           background-color:#ffffff; font-family:Consolas, monospace; }
+
+  .cases { background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px; padding:10px 14px; }
+  .row   { display:flex; align-items:center; gap:12px; padding:2px 0; border-bottom:1px solid #f0f2f4; }
+  .row > i { width:250px; flex:none; font-style:normal; font-size:13px; opacity:0.8; }
+  .t     { width:280px; flex:none; padding:3px 10px; border:1px dashed #d0d7de; border-radius:6px; }
+  .sw    { width:18px; height:18px; flex:none; border-radius:4px; border:1px solid #d0d7de;
+           background-color:#1b1f23; }
+  .none  { border-style:dashed; background-color:#ffffff; }
+  .tag   { font-size:12px; padding:1px 6px; border-radius:8px; }
+  .ctl   { background-color:#dafbe1; color:#1a7f37; }
+  .bug   { background-color:#fff8c5; color:#9a6700; }
+
+  /* an empty box whose width the R key / the timer toggles: a layout
+     change, which relays the whole page out. Out of the flow, so nothing
+     else moves (in the flow, its 1px pushed everything below it down) */
+  #kick    { position:absolute; left:0; top:0; width:0; height:0; }
+  #kick.on { width:1px; }
+
+  /* the cases: everything turns #0969da (blue) */
+  #c1:hover { color:#0969da; }
+  #c2:hover { color:#0969da; font-weight:bold; }
+  #c3:hover { color:#0969da; }
+  #c4 a { color:#1b1f23; }
+  #c4 a:hover { color:#0969da; }
+  #c5 .w:hover { color:#0969da; }
+  #c6 li:hover { color:#0969da; }
+  #c6 ul { margin:0; }
+  #c7:hover { text-align:right; }
+  #c8:hover { text-decoration:underline; }
+  #c9:hover { background-color:#ddf4ff; }
+  #c10.on { color:#0969da; }
+  #c11 { transition:color 600ms linear; }
+  #c11:hover { color:#0969da; }
+</style>
+
+<h1>Text colour without a relayout</h1>
+<p class=sub>The swatch on each row is the element's <b>computed</b> colour, read by script; the
+   text must always match it, whether or not the page lays out again (ADR-0176).</p>
+<ol class=steps>
+  <li>Hover <b>row 1</b>: the swatch and the text turn blue together.</li>
+  <li>Keep the pointer there and press <span class=key>R</span> (a relayout): nothing changes.</li>
+  <li>Move away: both go back - the text doesn't stay stuck on the hover colour.</li>
+  <li>Tick <b>relayout every second</b>: still nothing changes. Before ADR-0176 the text only took
+      its new colour at the next layout, and kept it after the hover had gone.</li>
+</ol>
+<div class=bar>
+  <label><input type=checkbox id=auto> relayout every second</label>
+  <span><span class=key>R</span> relayout now</span>
+</div>
+<div id=kick></div>
+
+<div class=cases>
+  <div class=row><i>1. <code>:hover { color }</code></i>
+    <div class=t id=c1>Hover me</div><div class=sw data-of="#c1"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>2. <code>color</code> + <code>font-weight</code> (relays out)</i>
+    <div class=t id=c2>Hover me</div><div class=sw data-of="#c2"></div><span class="tag ctl">control</span></div>
+  <div class=row><i>3. inherited by a child <code>&lt;span&gt;</code></i>
+    <div class=t id=c3>parent, <span id=c3s>child span</span></div><div class=sw data-of="#c3s"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>4. a link, <code>a:hover</code></i>
+    <div class=t id=c4>a sentence with <a href="#" id=c4a>a link</a></div><div class=sw data-of="#c4a"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>5. an inline <code>&lt;span&gt;</code> in a line</i>
+    <div class=t id=c5>one <span class=w id=c5w>word</span> in a line</div><div class=sw data-of="#c5w"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>6. a list item (its marker repaints)</i>
+    <div class=t id=c6><ul><li id=c6li>list item</li></ul></div><div class=sw data-of="#c6li"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>7. <code>:hover { text-align: right }</code></i>
+    <div class=t id=c7>Hover me</div><div class="sw none"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>8. <code>:hover { text-decoration }</code></i>
+    <div class=t id=c8>Hover me</div><div class="sw none"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>9. <code>:hover { background-color }</code></i>
+    <div class=t id=c9>Hover me</div><div class="sw none"></div><span class="tag ctl">control</span></div>
+  <div class=row><i>10. a class, toggled by a click</i>
+    <div class=t id=c10>Click me</div><div class=sw data-of="#c10"></div><span class="tag bug">was stale</span></div>
+  <div class=row><i>11. <code>transition: color 600ms</code></i>
+    <div class=t id=c11>Hover me</div><div class=sw data-of="#c11"></div><span class="tag bug">was stale</span></div>
+</div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const kick = $("#kick");
+  const relayout = () => { kick.className = kick.className ? "" : "on"; };
+  document.on("keydown", e => { if (e.key === "r" || e.key === "R") relayout(); });
+  setInterval(() => { if ($("#auto").checked) relayout(); }, 1000);
+
+  // toggles `on` only: the box keeps its own `t` (its border and size)
+  $("#c10").on("click", () => $("#c10").classList.toggle("on"));
+
+  // each swatch shows its element's computed colour; a background change
+  // repaints without a relayout, so the swatch itself never goes stale
+  const swatches = Array.from(document.querySelectorAll(".sw")).filter(s => s.getAttribute("data-of"));
+  const shown = new Map();
+  setInterval(() => {
+    for (const sw of swatches) {
+      const c = getComputedStyle($(sw.getAttribute("data-of"))).color;
+      if (shown.get(sw) !== c) {
+        shown.set(sw, c);
+        sw.setAttribute("style", "background-color:" + c);
+      }
+    }
+  }, 100);
+</script>

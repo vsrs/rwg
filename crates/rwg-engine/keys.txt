@@ -1,0 +1,430 @@
+# Keyboard key values (ADR-0190): the W3C UI Events `KeyboardEvent.key`
+# values that name a key, and its `code` values. The one source of
+#   - rwg-engine/src/keys_gen.rs   `NamedKey`, `Code`
+#   - rwg-win/src/keyboard_gen.rs  Windows virtual keys / scan codes → those
+#   - rwg-mac/src/keyboard_gen.rs  macOS virtual key codes (kVK_*) → those
+#   - rwg-script/src/kbd.js        `kbd.Key`, `kbd.Code`, `kbd.KeyCode`,
+#                                  `kbd.Location`
+# Regenerate with `cargo run -p xtask -- gen-keys`; a test fails while
+# they're out of date.
+#
+#   key  <Name> [<virtual key>...]      a named `key` value; the Windows
+#                                       virtual keys that give it
+#   code <Name> <location> <usb> [<scan>...]
+#                                       a `code` value: its location
+#                                       (standard / left / right / numpad),
+#                                       its `keyCode` - the key's USB HID
+#                                       usage, page << 16 | usage, 0 for
+#                                       `Unidentified` (ADR-0232) - and the
+#                                       Windows scan codes that give it
+#                                       (0x1xx: E0-prefixed)
+#
+# Either may end with `mac=0x..` words: the macOS virtual key codes
+# (`NSEvent.keyCode`, Carbon's kVK_*) that give the value, after the W3C
+# UI Events `code` table's macOS column (ADR-0243).
+#
+# Keys for TVs, phones and game controllers aren't listed.
+
+# --- key: special ---------------------------------------------------------
+key Unidentified
+key Dead
+
+# --- key: modifiers -------------------------------------------------------
+key Alt              0x12 0xA4 0xA5 mac=0x3A mac=0x3D
+key AltGraph
+key CapsLock         0x14 mac=0x39
+key Control          0x11 0xA2 0xA3 mac=0x3B mac=0x3E
+key Fn mac=0x3F
+key FnLock
+key Meta             0x5B 0x5C mac=0x36 mac=0x37
+key NumLock          0x90
+key ScrollLock       0x91
+key Shift            0x10 0xA0 0xA1 mac=0x38 mac=0x3C
+key Symbol
+key SymbolLock
+key Hyper
+key Super
+
+# --- key: whitespace ------------------------------------------------------
+key Enter            0x0D mac=0x24 mac=0x4C
+key Tab              0x09 mac=0x30
+
+# --- key: navigation ------------------------------------------------------
+key ArrowDown        0x28 mac=0x7D
+key ArrowLeft        0x25 mac=0x7B
+key ArrowRight       0x27 mac=0x7C
+key ArrowUp          0x26 mac=0x7E
+key End              0x23 mac=0x77
+key Home             0x24 mac=0x73
+key PageDown         0x22 mac=0x79
+key PageUp           0x21 mac=0x74
+
+# --- key: editing ---------------------------------------------------------
+key Backspace        0x08 mac=0x33
+key Clear            0x0C mac=0x47
+key Copy
+key CrSel            0xF7
+key Cut
+key Delete           0x2E mac=0x75
+key EraseEof         0xF9
+key ExSel            0xF8
+key Insert           0x2D mac=0x72
+key Paste
+key Redo
+key Undo
+
+# --- key: UI --------------------------------------------------------------
+key Accept           0x1E
+key Again
+key Attn             0xF6
+key Cancel           0x03
+key ContextMenu      0x5D mac=0x6E
+key Escape           0x1B mac=0x35
+key Execute          0x2B
+key Find
+key Help             0x2F
+key Pause            0x13
+key Play             0xFA
+key Props
+key Select           0x29
+key ZoomIn
+key ZoomOut          0xFB
+
+# --- key: device ----------------------------------------------------------
+key BrightnessDown
+key BrightnessUp
+key Eject
+key LogOff
+key Power
+key PowerOff
+key PrintScreen      0x2C
+key Hibernate
+key Standby          0x5F
+key WakeUp
+
+# --- key: IME and composition ---------------------------------------------
+key AllCandidates
+key Alphanumeric
+key CodeInput
+key Compose
+key Convert          0x1C
+key FinalMode        0x18
+key GroupFirst
+key GroupLast
+key GroupNext
+key GroupPrevious
+key ModeChange       0x1F
+key NextCandidate
+key NonConvert       0x1D
+key PreviousCandidate
+key Process          0xE5
+key SingleCandidate
+key HangulMode
+key HanjaMode
+key JunjaMode        0x17
+key Eisu mac=0x66
+key Hankaku
+key Hiragana
+key HiraganaKatakana
+key KanaMode         0x15 mac=0x68
+key KanjiMode        0x19
+key Katakana
+key Romaji
+key Zenkaku
+key ZenkakuHankaku
+
+# --- key: function --------------------------------------------------------
+key F1               0x70 mac=0x7A
+key F2               0x71 mac=0x78
+key F3               0x72 mac=0x63
+key F4               0x73 mac=0x76
+key F5               0x74 mac=0x60
+key F6               0x75 mac=0x61
+key F7               0x76 mac=0x62
+key F8               0x77 mac=0x64
+key F9               0x78 mac=0x65
+key F10              0x79 mac=0x6D
+key F11              0x7A mac=0x67
+key F12              0x7B mac=0x6F
+key F13              0x7C mac=0x69
+key F14              0x7D mac=0x6B
+key F15              0x7E mac=0x71
+key F16              0x7F mac=0x6A
+key F17              0x80 mac=0x40
+key F18              0x81 mac=0x4F
+key F19              0x82 mac=0x50
+key F20              0x83 mac=0x5A
+key F21              0x84
+key F22              0x85
+key F23              0x86
+key F24              0x87
+key Soft1
+key Soft2
+key Soft3
+key Soft4
+
+# --- key: multimedia ------------------------------------------------------
+key Close
+key MailForward
+key MailReply
+key MailSend
+key MediaClose
+key MediaFastForward
+key MediaPause
+key MediaPlay
+key MediaPlayPause   0xB3
+key MediaRecord
+key MediaRewind
+key MediaStop        0xB2
+key MediaTrackNext   0xB0
+key MediaTrackPrevious 0xB1
+key New
+key Open
+key Print            0x2A
+key Save
+key SpellCheck
+
+# --- key: audio -----------------------------------------------------------
+key AudioBalanceLeft
+key AudioBalanceRight
+key AudioBassBoostDown
+key AudioBassBoostToggle
+key AudioBassBoostUp
+key AudioFaderFront
+key AudioFaderRear
+key AudioSurroundModeNext
+key AudioTrebleDown
+key AudioTrebleUp
+key AudioVolumeDown  0xAE mac=0x49
+key AudioVolumeUp    0xAF mac=0x48
+key AudioVolumeMute  0xAD mac=0x4A
+key MicrophoneToggle
+key MicrophoneVolumeDown
+key MicrophoneVolumeUp
+key MicrophoneVolumeMute
+
+# --- key: speech ----------------------------------------------------------
+key SpeechCorrectionList
+key SpeechInputToggle
+
+# --- key: applications ----------------------------------------------------
+key LaunchApplication1 0xB6
+key LaunchApplication2 0xB7
+key LaunchCalendar
+key LaunchContacts
+key LaunchMail       0xB4
+key LaunchMediaPlayer 0xB5
+key LaunchMusicPlayer
+key LaunchPhone
+key LaunchScreenSaver
+key LaunchSpreadsheet
+key LaunchWebBrowser
+key LaunchWebCam
+key LaunchWordProcessor
+
+# --- key: browser ---------------------------------------------------------
+key BrowserBack      0xA6
+key BrowserFavorites 0xAB
+key BrowserForward   0xA7
+key BrowserHome      0xAC
+key BrowserRefresh   0xA8
+key BrowserSearch    0xAA
+key BrowserStop      0xA9
+
+# --- code: alphanumeric section -------------------------------------------
+code Backquote       standard 0x070035 0x29 mac=0x32
+code Backslash       standard 0x070031 0x2B mac=0x2A
+code BracketLeft     standard 0x07002F 0x1A mac=0x21
+code BracketRight    standard 0x070030 0x1B mac=0x1E
+code Comma           standard 0x070036 0x33 mac=0x2B
+code Digit0          standard 0x070027 0x0B mac=0x1D
+code Digit1          standard 0x07001E 0x02 mac=0x12
+code Digit2          standard 0x07001F 0x03 mac=0x13
+code Digit3          standard 0x070020 0x04 mac=0x14
+code Digit4          standard 0x070021 0x05 mac=0x15
+code Digit5          standard 0x070022 0x06 mac=0x17
+code Digit6          standard 0x070023 0x07 mac=0x16
+code Digit7          standard 0x070024 0x08 mac=0x1A
+code Digit8          standard 0x070025 0x09 mac=0x1C
+code Digit9          standard 0x070026 0x0A mac=0x19
+code Equal           standard 0x07002E 0x0D mac=0x18
+code IntlBackslash   standard 0x070064 0x56 mac=0x0A
+code IntlRo          standard 0x070087 0x73 mac=0x5E
+code IntlYen         standard 0x070089 0x7D mac=0x5D
+code KeyA            standard 0x070004 0x1E mac=0x00
+code KeyB            standard 0x070005 0x30 mac=0x0B
+code KeyC            standard 0x070006 0x2E mac=0x08
+code KeyD            standard 0x070007 0x20 mac=0x02
+code KeyE            standard 0x070008 0x12 mac=0x0E
+code KeyF            standard 0x070009 0x21 mac=0x03
+code KeyG            standard 0x07000A 0x22 mac=0x05
+code KeyH            standard 0x07000B 0x23 mac=0x04
+code KeyI            standard 0x07000C 0x17 mac=0x22
+code KeyJ            standard 0x07000D 0x24 mac=0x26
+code KeyK            standard 0x07000E 0x25 mac=0x28
+code KeyL            standard 0x07000F 0x26 mac=0x25
+code KeyM            standard 0x070010 0x32 mac=0x2E
+code KeyN            standard 0x070011 0x31 mac=0x2D
+code KeyO            standard 0x070012 0x18 mac=0x1F
+code KeyP            standard 0x070013 0x19 mac=0x23
+code KeyQ            standard 0x070014 0x10 mac=0x0C
+code KeyR            standard 0x070015 0x13 mac=0x0F
+code KeyS            standard 0x070016 0x1F mac=0x01
+code KeyT            standard 0x070017 0x14 mac=0x11
+code KeyU            standard 0x070018 0x16 mac=0x20
+code KeyV            standard 0x070019 0x2F mac=0x09
+code KeyW            standard 0x07001A 0x11 mac=0x0D
+code KeyX            standard 0x07001B 0x2D mac=0x07
+code KeyY            standard 0x07001C 0x15 mac=0x10
+code KeyZ            standard 0x07001D 0x2C mac=0x06
+code Minus           standard 0x07002D 0x0C mac=0x1B
+code Period          standard 0x070037 0x34 mac=0x2F
+code Quote           standard 0x070034 0x28 mac=0x27
+code Semicolon       standard 0x070033 0x27 mac=0x29
+code Slash           standard 0x070038 0x35 mac=0x2C
+
+# --- code: functional keys ------------------------------------------------
+code AltLeft         left     0x0700E2 0x38 mac=0x3A
+code AltRight        right    0x0700E6 0x138 mac=0x3D
+code Backspace       standard 0x07002A 0x0E mac=0x33
+code CapsLock        standard 0x070039 0x3A mac=0x39
+code ContextMenu     standard 0x070065 0x15D mac=0x6E
+code ControlLeft     left     0x0700E0 0x1D mac=0x3B
+code ControlRight    right    0x0700E4 0x11D mac=0x3E
+code Enter           standard 0x070028 0x1C mac=0x24
+code MetaLeft        left     0x0700E3 0x15B mac=0x37
+code MetaRight       right    0x0700E7 0x15C mac=0x36
+code ShiftLeft       left     0x0700E1 0x2A mac=0x38
+code ShiftRight      right    0x0700E5 0x36 mac=0x3C
+code Space           standard 0x07002C 0x39 mac=0x31
+code Tab             standard 0x07002B 0x0F mac=0x30
+code Convert         standard 0x07008A 0x79
+code KanaMode        standard 0x070088 0x70
+code Lang1           standard 0x070090 0x72 mac=0x68
+code Lang2           standard 0x070091 0x71 mac=0x66
+code Lang3           standard 0x070092
+code Lang4           standard 0x070093
+code Lang5           standard 0x070094
+code NonConvert      standard 0x07008B 0x7B
+
+# --- code: control pad and arrows ----------------------------------------
+code Delete          standard 0x07004C 0x153 mac=0x75
+code End             standard 0x07004D 0x14F mac=0x77
+code Help            standard 0x070075 0x13B
+code Home            standard 0x07004A 0x147 mac=0x73
+code Insert          standard 0x070049 0x152 mac=0x72
+code PageDown        standard 0x07004E 0x151 mac=0x79
+code PageUp          standard 0x07004B 0x149 mac=0x74
+code ArrowDown       standard 0x070051 0x150 mac=0x7D
+code ArrowLeft       standard 0x070050 0x14B mac=0x7B
+code ArrowRight      standard 0x07004F 0x14D mac=0x7C
+code ArrowUp         standard 0x070052 0x148 mac=0x7E
+
+# --- code: numpad ---------------------------------------------------------
+code NumLock         standard 0x070053 0x145 mac=0x47
+code Numpad0         numpad   0x070062 0x52 mac=0x52
+code Numpad1         numpad   0x070059 0x4F mac=0x53
+code Numpad2         numpad   0x07005A 0x50 mac=0x54
+code Numpad3         numpad   0x07005B 0x51 mac=0x55
+code Numpad4         numpad   0x07005C 0x4B mac=0x56
+code Numpad5         numpad   0x07005D 0x4C mac=0x57
+code Numpad6         numpad   0x07005E 0x4D mac=0x58
+code Numpad7         numpad   0x07005F 0x47 mac=0x59
+code Numpad8         numpad   0x070060 0x48 mac=0x5B
+code Numpad9         numpad   0x070061 0x49 mac=0x5C
+code NumpadAdd       numpad   0x070057 0x4E mac=0x45
+code NumpadBackspace numpad   0x0700BB
+code NumpadClear     numpad   0x0700D8
+code NumpadClearEntry numpad   0x0700D9
+code NumpadComma     numpad   0x070085 0x7E mac=0x5F
+code NumpadDecimal   numpad   0x070063 0x53 mac=0x41
+code NumpadDivide    numpad   0x070054 0x135 mac=0x4B
+code NumpadEnter     numpad   0x070058 0x11C mac=0x4C
+code NumpadEqual     numpad   0x070067 0x59 mac=0x51
+code NumpadHash      numpad   0x0700CC
+code NumpadMemoryAdd numpad   0x0700D3
+code NumpadMemoryClear numpad   0x0700D2
+code NumpadMemoryRecall numpad   0x0700D1
+code NumpadMemoryStore numpad   0x0700D0
+code NumpadMemorySubtract numpad   0x0700D4
+code NumpadMultiply  numpad   0x070055 0x37 mac=0x43
+code NumpadParenLeft numpad   0x0700B6
+code NumpadParenRight numpad   0x0700B7
+code NumpadStar      numpad   0x000020
+code NumpadSubtract  numpad   0x070056 0x4A mac=0x4E
+
+# --- code: function section -----------------------------------------------
+code Escape          standard 0x070029 0x01 mac=0x35
+code F1              standard 0x07003A 0x3B mac=0x7A
+code F2              standard 0x07003B 0x3C mac=0x78
+code F3              standard 0x07003C 0x3D mac=0x63
+code F4              standard 0x07003D 0x3E mac=0x76
+code F5              standard 0x07003E 0x3F mac=0x60
+code F6              standard 0x07003F 0x40 mac=0x61
+code F7              standard 0x070040 0x41 mac=0x62
+code F8              standard 0x070041 0x42 mac=0x64
+code F9              standard 0x070042 0x43 mac=0x65
+code F10             standard 0x070043 0x44 mac=0x6D
+code F11             standard 0x070044 0x57 mac=0x67
+code F12             standard 0x070045 0x58 mac=0x6F
+code F13             standard 0x070068 0x64 mac=0x69
+code F14             standard 0x070069 0x65 mac=0x6B
+code F15             standard 0x07006A 0x66 mac=0x71
+code F16             standard 0x07006B 0x67 mac=0x6A
+code F17             standard 0x07006C 0x68 mac=0x40
+code F18             standard 0x07006D 0x69 mac=0x4F
+code F19             standard 0x07006E 0x6A mac=0x50
+code F20             standard 0x07006F 0x6B mac=0x5A
+code F21             standard 0x070070 0x6C
+code F22             standard 0x070071 0x6D
+code F23             standard 0x070072 0x6E
+code F24             standard 0x070073 0x76
+code Fn              standard 0x010097 mac=0x3F
+code FnLock          standard 0x000013
+code PrintScreen     standard 0x070046 0x54 0x137
+code ScrollLock      standard 0x070047 0x46
+code Pause           standard 0x070048 0x45 0x146
+
+# --- code: media keys -----------------------------------------------------
+code BrowserBack     standard 0x0C0224 0x16A
+code BrowserFavorites standard 0x0C022A 0x166
+code BrowserForward  standard 0x0C0225 0x169
+code BrowserHome     standard 0x0C0223 0x132
+code BrowserRefresh  standard 0x0C0227 0x167
+code BrowserSearch   standard 0x0C0221 0x165
+code BrowserStop     standard 0x0C0226 0x168
+code Eject           standard 0x0C00B8
+code LaunchApp1      standard 0x0C0194 0x16B
+code LaunchApp2      standard 0x0C0192 0x121
+code LaunchMail      standard 0x0C018A 0x16C
+code MediaPlayPause  standard 0x0C00CD 0x122
+code MediaSelect     standard 0x0C0183 0x16D
+code MediaStop       standard 0x0C00B7 0x124
+code MediaTrackNext  standard 0x0C00B5 0x119
+code MediaTrackPrevious standard 0x0C00B6 0x110
+code Power           standard 0x070066 0x15E
+code Sleep           standard 0x010082 0x15F
+code AudioVolumeDown standard 0x070081 0x12E mac=0x49
+code AudioVolumeMute standard 0x07007F 0x120 mac=0x4A
+code AudioVolumeUp   standard 0x070080 0x130 mac=0x48
+code WakeUp          standard 0x010083 0x163
+
+# --- code: legacy, and the rest -------------------------------------------
+code Hyper           standard 0x000010
+code Super           standard 0x000011
+code Turbo           standard 0x000016
+code Abort           standard 0x07009B
+code Resume          standard 0x000015
+code Suspend         standard 0x000014
+code Again           standard 0x070079
+code Copy            standard 0x07007C
+code Cut             standard 0x07007B
+code Find            standard 0x07007E
+code Open            standard 0x070074
+code Paste           standard 0x07007D
+code Props           standard 0x0700A3
+code Select          standard 0x070077
+code Undo            standard 0x07007A
+code Hiragana        standard 0x000021
+code Katakana        standard 0x000022
+code Unidentified    standard 0x000000

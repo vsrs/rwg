@@ -1,0 +1,30 @@
+[package]
+name = "rwg-bench"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "bench"
+path = "src/main.rs"
+
+[dependencies]
+# scripting on, as every host runs it (the script scenarios need it)
+rwg = { path = "../../crates/rwg", default-features = false, features = ["bidi", "grid", "scheme-file", "script", "textarea"] }
+rwg-logview = { path = "../../crates/rwg-logview" }
+
+[build-dependencies]
+rwg-js-compiler = { path = "../../crates/rwg-js-compiler" }
+
+[features]
+system-dialogs = ["rwg/system-dialogs"]
+table = ["rwg/table"]
+vtree = ["rwg/vtree"]
+# The optional parts an app may leave out, on as in a default build;
+# `--no-default-features` measures the engine without them.
+default = ["a11y", "rtl"]
+a11y = ["rwg/a11y"]
+rtl = ["rwg/rtl"]
+animated-gif = ["rwg/animated-gif"]
+animated-webp = ["rwg/animated-webp"]

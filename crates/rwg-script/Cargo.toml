@@ -1,0 +1,35 @@
+[package]
+name = "rwg-script"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.98"
+license-file.workspace = true
+repository.workspace = true
+description = "QuickJS scripting for the rwg engine (rquickjs). Host-agnostic: DOM access via the BindingHost trait."
+
+[dependencies]
+rwg-diagnostics = { workspace = true }
+rwg-value = { path = "../rwg-value" }
+rwg-geom = { path = "../rwg-geom", optional = true }
+linkme = { version = "0.3", optional = true }
+
+# rwg's copy of rquickjs-core, over QuickJS-NG with native JSX (ADR-0219)
+[dependencies.rwg-rquickjs]
+path = "../rwg-rquickjs"
+version = "0.14"
+features = ["loader"]
+
+[features]
+vtree = []
+native-modules = ["dep:linkme", "dep:rwg-geom"]
+system-drag-drop = []
+system-dialogs = []
+table = []
+textarea = []
+default = []
+
+[build-dependencies]
+rwg-js-compiler = { path = "../rwg-js-compiler" }
+
+[dev-dependencies]
+rwg-js-macros = { path = "../rwg-js-macros" }

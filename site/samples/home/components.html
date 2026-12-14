@@ -1,0 +1,23 @@
+<!-- shot
+width: 360
+-->
+<style>
+  todo-list { display: block; width: 280px; }
+  todo-list li { padding: 4px 0; }
+  todo-list li.done { color: #7a8a80; text-decoration: line-through; }
+</style>
+<div id="shot"><todo-list></todo-list></div>
+<script>
+class TodoList extends Element {
+  items = [
+    { text: "Sketch the window", done: true },
+    { text: "Wire the buttons", done: false },
+    { text: "Ship it", done: false },
+  ];
+  render() {
+    return <ul>{this.items.map(i =>
+      <li class={i.done ? "done" : ""}>{i.text}</li>
+    )}</ul>;
+  }
+}
+</script>

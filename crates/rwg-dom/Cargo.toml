@@ -1,0 +1,24 @@
+[package]
+name = "rwg-dom"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Arena-backed DOM tree, permissive HTML parser, and CSS selector-matching adapter for the rwg engine."
+
+[dependencies]
+rwg-value = { workspace = true }
+rwg-geom = { path = "../rwg-geom" }
+rwg-css = { path = "../rwg-css" }
+slotmap = { workspace = true }
+rustc-hash = { workspace = true }
+smallvec = { workspace = true }
+bitflags = { workspace = true }
+byteyarn = { workspace = true }
+
+[features]
+default = []
+table = ["rwg-css/table"]
+tree = ["rwg-css/tree"]
+vtree = ["tree"]

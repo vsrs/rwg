@@ -1,0 +1,81 @@
+<style>
+  body { margin:24px; font:16px sans-serif; color:#243448; background:#f4f7fb; }
+  update-demo, counter, panel { display:block; }
+  counter, panel { margin:12px 0; padding:14px; background:white;
+    border:1px solid #c9d4e2; border-radius:8px; }
+  button { margin:4px; padding:7px 12px; }
+  h1 { font-size:23px; margin:0 0 8px; }
+  h2 { font-size:18px; margin:0 0 8px; }
+</style>
+<script>
+  class Counter extends Element {
+    count = 0;
+    label = "";
+
+    this(props, kids) {
+      this.label = props.label ?? "";
+    }
+
+    increment() {
+      this.componentUpdate({ count: this.count + 1 });
+    }
+
+    ["on click at button"]() { this.increment(); }
+
+    render() {
+      return <button>{this.label}: {this.count}</button>;
+    }
+  }
+
+  class Panel extends Element {
+    expanded = true;
+    title = "";
+    content = [];
+
+    this(props, kids) {
+      this.title = props.title ?? "";
+      this.content = kids;
+    }
+
+    toggle() {
+      this.componentUpdate({ expanded: !this.expanded });
+    }
+
+    ["on click at button.toggle"]() { this.toggle(); }
+
+    render() {
+      return <section>
+        <h2>{this.title}</h2>
+        <button class="toggle">{this.expanded ? "Hide" : "Show"}</button>
+        {this.expanded ? <div class="content">{this.content}</div> : null}
+      </section>;
+    }
+  }
+
+  class UpdateDemo extends Element {
+    caption = "Clicks";
+    resultCount = 1;
+
+    rename() { this.componentUpdate({ caption: "Taps" }); }
+    addResult() {
+      this.componentUpdate({ resultCount: this.resultCount + 1 });
+    }
+
+    ["on click at button.rename"]() { this.rename(); }
+    ["on click at button.add-result"]() { this.addResult(); }
+
+    render() {
+      return <main>
+        <h1>Component inputs and local state</h1>
+        <p>Rename keeps the count. New results keep the panel state.</p>
+        <button class="rename">Rename counter</button>
+        <button class="add-result">Add result</button>
+        <Counter id="counter" label={this.caption}/>
+        <Panel id="panel" title="Results">
+          <p>Found: {this.resultCount}</p>
+        </Panel>
+      </main>;
+    }
+  }
+</script>
+<update-demo></update-demo>

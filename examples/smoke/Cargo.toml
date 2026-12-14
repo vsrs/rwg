@@ -1,0 +1,14 @@
+[package]
+name = "rwg-example-smoke"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+description = "Fixed-geometry page driven by `cargo xtask gui-smoke` (live-window checks)."
+
+[[bin]]
+name = "smoke"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

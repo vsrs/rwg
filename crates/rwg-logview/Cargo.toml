@@ -1,0 +1,21 @@
+[package]
+name = "rwg-logview"
+description = "A virtualized, monospace log viewer component for rwg, fed by an external asynchronous text document"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+rwg-engine = { path = "../rwg-engine", default-features = false }
+rwg-dom = { path = "../rwg-dom" }
+rwg-css = { path = "../rwg-css" }
+rwg-geom = { path = "../rwg-geom" }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-paint = { path = "../rwg-paint" }
+rwg-value = { workspace = true }
+rwg-clipboard = { workspace = true }
+rwg-diagnostics = { workspace = true }
+smallvec = { workspace = true }

@@ -1,0 +1,50 @@
+<!doctype html>
+<title>rwg native file drop</title>
+<style>
+:root { color-scheme: light dark; font: 15px system-ui; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: #f5f7fa; color: #172535; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+p { margin: 8px 0 16px; }
+#zone { border: 2px dashed #0067c0; border-radius: 10px; padding: 24px;
+    height: 150px; background: #e7eff8; }
+#zone.active { background: #c9e7ff; border-color: #004780; }
+#preview { color: #39556f; }
+#result { white-space: pre-wrap; overflow: auto; height: 180px; margin-top: 18px; }
+</style>
+<h1>Native file drop</h1>
+<p>Drag files or folders here. Names, paths and types are received.</p>
+<div id="zone"><strong>Drop files here</strong><p id="preview">Waiting for files</p></div>
+<div id="result">No file contents are read or opened.</div>
+<script>
+const zone = document.getElementById('zone');
+const preview = document.getElementById('preview');
+const result = document.getElementById('result');
+let transfer = null;
+zone.on('dragenter', e => {
+    transfer = e.dataTransfer;
+    zone.classList.add('active');
+    preview.textContent = transfer.preview.map(f => f.name).join(', ');
+    console.log('DROP preview ' + JSON.stringify(transfer.preview));
+});
+zone.on('dragover', e => {
+    if (e.dataTransfer.preview.length) e.preventDefault();
+    if (e.dataTransfer !== transfer || e.dataTransfer.data !== undefined)
+        throw new Error('Invalid hover transfer');
+});
+zone.on('dragleave', e => {
+    if (e.relatedTarget && zone.contains(e.relatedTarget)) return;
+    zone.classList.remove('active');
+    preview.textContent = 'Waiting for files';
+    console.log('DROP leave');
+});
+zone.on('drop', e => {
+    e.preventDefault();
+    if (e.dataTransfer !== transfer) throw new Error('Transfer changed');
+    const files = e.dataTransfer.data;
+    result.textContent = files.map(f => f.name + '\n' + f.path).join('\n\n');
+    zone.classList.remove('active');
+    preview.textContent = files.length + ' entries received';
+    console.log('DROP accepted ' + JSON.stringify(files));
+});
+</script>

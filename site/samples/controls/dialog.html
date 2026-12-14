@@ -1,0 +1,17 @@
+<!-- shot
+width: 380
+-->
+<style>
+  #shot { display: block; width: 340px; }
+  dialog { position: static; display: block; margin: 0; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+<div id="shot">
+  <dialog open>
+    <p>Delete report.txt? It can't be undone.</p>
+    <div class="buttons">
+      <button role="cancel">Cancel</button>
+      <button role="default">Delete</button>
+    </div>
+  </dialog>
+</div>

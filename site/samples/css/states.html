@@ -1,0 +1,30 @@
+<!-- shot
+width: 420
+focus: #go
+-->
+<style>
+  #shot { display: grid; grid-template-columns: auto auto; gap: 8px 24px; }
+  label { display: flex; align-items: baseline; gap: 6px; }
+  input:checked + span { font-weight: 700; }
+  input:disabled + span { color: #8a958e; }
+  input:indeterminate + span { font-style: italic; }
+  input[type=text]:read-only { background-color: #eef1ec; }
+  #go:focus-visible { outline: 3px solid #e0a106; outline-offset: 2px; }
+  .save:saving { opacity: 0.6; }
+  .save:saving::after { content: " ..."; }
+  @media (prefers-color-scheme: dark) {
+    input[type=text]:read-only { background-color: #22342a; }
+  }
+</style>
+<div id="shot">
+  <label><input type="checkbox" checked><span>:checked</span></label>
+  <label><input type="checkbox" disabled><span>:disabled</span></label>
+  <label><input type="checkbox" id="mixed" indeterminate
+    ><span>:indeterminate</span></label>
+  <input type="text" value=":read-only" readonly>
+  <button id="go">:focus-visible</button>
+  <button class="save" id="save">Save</button>
+</div>
+<script>
+  document.querySelector("#save").state("saving", true);
+</script>

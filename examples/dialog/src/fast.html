@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<style>
+body { margin: 24px; }
+button { margin: 4px; padding: 8px 12px; }
+dialog { width: 320px; padding: 20px; }
+</style>
+</head>
+<body>
+<h1>Fast native dialogs</h1>
+<button id="remote">Open fast dialog</button>
+<button id="inline">Open inline dialog</button>
+<button id="nested">Open nested dialog</button>
+<button id="destroy">Close with queued dialog</button>
+<p id="status">No completed jobs</p>
+<dialog id="confirm" title="Fast confirmation">
+  <p>Start a job that can finish before its native progress view opens.</p>
+  <button id="continue" role="default">Continue fast</button>
+  <button id="cancel" role="cancel">Cancel</button>
+</dialog>
+<dialog id="progress" title="Fast progress"><p>Working...</p></dialog>
+<dialog id="child" title="Fast nested"><p>Nested work...</p></dialog>
+<script>
+let fastMode = "remote", fastCount = 0;
+function beginFast(mode) {
+  fastMode = mode;
+  $("#confirm").showModal({window:true});
+}
+function finishFast() {
+  if ($("#child").open) $("#child").close("done");
+  if ($("#progress").open) $("#progress").close("done");
+}
+$("#remote").on("click", () => beginFast("remote"));
+$("#inline").on("click", () => beginFast("inline"));
+$("#nested").on("click", () => beginFast("nested"));
+$("#cancel").on("click", () => $("#confirm").close("cancel"));
+$("#continue").on("click", () => {
+  $("#confirm").close("start");
+  $("#progress").showModal({window:true});
+  if (fastMode === "nested") $("#child").showModal({window:true});
+  if (fastMode === "inline") finishFast();
+  else fast.complete();
+});
+$("#progress").on("close", () => {
+  $("#status").textContent = "Completed " + (++fastCount);
+  fast.completed(fastCount);
+});
+$("#destroy").on("click", () => {
+  $("#progress").showModal({window:true});
+  fast.close();
+});
+</script>
+</body>
+</html>

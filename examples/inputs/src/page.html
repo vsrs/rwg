@@ -1,0 +1,351 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:24px; }
+  h1     { font-size:24px; margin:0 0 4px 0; }
+  .sub   { opacity:0.6; margin:0 0 20px 0; }
+
+  .panel {
+    background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px;
+    padding:16px; margin-bottom:14px;
+    box-shadow:0 2px 6px 0 rgba(0,0,0,0.10);
+  }
+  .panel > b { display:block; margin-bottom:10px; }
+
+  .field { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  /* a checkbox / radio sits on the caption's baseline, like the
+     container form's indicator (ADR-0193) */
+  .field.check { align-items:baseline; }
+  .field > label { width:96px; opacity:0.65; }
+  .field > label.inline { width:auto; }
+  /* one size for every checkbox / radio, both forms (ADR-0073) */
+  :root { --rwg-check-size: 16px; --rwg-check-gap: 10px; }
+  .opt  { display:block; margin-bottom:4px; }
+  .opt:hover { background-color:#f1f3f6; }
+  .aside { opacity:0.6; }
+  .note { opacity:0.6; margin:0 0 10px 0; }
+
+  input[type=text], input[type=search], input[type=password], input[type=email] {
+    padding:5px 8px; border:1px solid #cfd7e0; border-radius:6px;
+    background-color:#ffffff; min-width:200px;
+  }
+  input:focus { border-color:#0969da; }
+
+  .btn {
+    display:inline-block; padding:6px 14px; border-radius:6px;
+    background-color:#1f883d; color:#ffffff; border:0;
+  }
+  .btn:hover  { background-color:#1a7f37; }
+  .btn:active { background-color:#166b30; }
+
+  /* show `value` verbatim - a plain (white-space:normal) element would
+     collapse leading / interior / trailing space runs when rendering it */
+  .val { font-weight:700; white-space:pre-wrap; }
+  a       { color:#0969da; }
+  a:hover { color:#0a58ca; }
+
+  #log {
+    height:150px; overflow:auto;
+    background-color:#0d1117; color:#c9d1d9; border-radius:8px;
+    padding:8px 10px; font-family:ui-monospace, Consolas, monospace; font-size:12px;
+  }
+  .logline { padding:1px 0; white-space:pre; }
+
+  #far { margin-top:420px; padding:12px; border-radius:8px;
+         background-color:#fff8c5; border:1px solid #eac54f; }
+
+  .field > label.wide { width:150px; }
+  .hint { opacity:0.55; font-size:12px; margin:-2px 0 12px 0; }
+  .field > .val.mono { font-family:ui-monospace, Consolas, monospace; font-weight:400; }
+  /* rich tooltips (ADR-0169): the page styles every one */
+  popup[role=tooltip] { border-radius: 4px; }
+  popup[role=tooltip] ul { margin: 4px 0 0; padding-left: 16px; }
+</style>
+
+<h1>rwg &mdash; inputs</h1>
+<p class="sub">A growing gallery of form controls. Type, click, tab &mdash; every event lands in the log.
+Tab through them to see the keyboard focus ring (a real <code>outline</code>, ADR-0056) &mdash;
+it only shows for keyboard focus, not a mouse click.</p>
+
+<div class="panel">
+  <b>text &lt;input&gt; &mdash; live <code>value</code>, <code>input</code> per keystroke, <code>change</code> on Enter / blur</b>
+  <div class="field">
+    <label for="t1">text</label>
+    <input type="text" id="t1" value="kitten  café ыв 👨‍👩‍👧‍👦 !">
+    <span>value = "<span class="val" id="t1v">kitten</span>"</span>
+  </div>
+  <div class="field">
+    <label for="t2">size=8</label>
+    <input type="text" id="t2" size="8">
+  </div>
+  <div class="field">
+    <label for="t3">password</label>
+    <input type="password" id="t3" value="hunter2">
+  </div>
+  <div class="field">
+    <label for="t4">maxlength=6</label>
+    <input type="text" id="t4" maxlength="6" placeholder="six chars">
+  </div>
+  <div class="field">
+    <label for="t5">readonly</label>
+    <input type="text" id="t5" value="select me, can't edit café ыв 👨‍👩‍👧‍👦 !" readonly>
+  </div>
+  <div class="field">
+    <label for="t6">digits only</label>
+    <input type="text" id="t6" placeholder="beforeinput filter">
+  </div>
+  <p class="hint">
+    Ctrl+C / X / V use the system clipboard, Ctrl+Z / Y undo and redo, and
+    text comes from <code>WM_CHAR</code> and the IME (composition is drawn
+    inline). The last field refuses anything but digits in a
+    <code>beforeinput</code> listener.
+  </p>
+</div>
+
+<div class="panel">
+  <b>grapheme caret &mdash; combining marks, ZWJ emoji, flags, Indic clusters</b>
+  <p class="hint">
+    Arrow-left / Backspace step one <em>visible</em> character (grapheme
+    cluster), so the caret never lands mid-glyph and a delete never peels a
+    combining mark or a ZWJ member off. Text is drawn from the one shaping pass
+    as glyph runs (ADR-0040), so emoji show in colour, &#x1F1FA;&#x1F1E6; is a
+    flag, and the space-less Thai row shapes with its vowels and tones in place.
+    <code>value</code> always keeps every byte.
+  </p>
+  <div class="field">
+    <label class="wide" for="g1">NFD "caf&#xE9;"</label>
+    <input type="text" id="g1" value="cafe&#x301;">
+    <span class="val mono" id="g1v"></span>
+  </div>
+  <div class="field">
+    <label class="wide" for="g2">NFD Vietnamese</label>
+    <input type="text" id="g2" value="ti&#x65;&#x302;&#x301;ng Vi&#x65;&#x302;&#x323;t">
+    <span class="val mono" id="g2v"></span>
+  </div>
+  <div class="field">
+    <label class="wide" for="g3">ZWJ family</label>
+    <input type="text" id="g3" value="a &#x1F468;&#x200D;&#x1F469;&#x200D;&#x1F467;&#x200D;&#x1F466; b">
+    <span class="val mono" id="g3v"></span>
+  </div>
+  <div class="field">
+    <label class="wide" for="g4">skin tone + flag</label>
+    <input type="text" id="g4" value="&#x1F44D;&#x1F3FD; &#x1F1FA;&#x1F1E6; &#x1F3F4;&#x200D;&#x2620;&#xFE0F;">
+    <span class="val mono" id="g4v"></span>
+  </div>
+  <div class="field">
+    <label class="wide" for="g5">Devanagari</label>
+    <input type="text" id="g5" value="&#x928;&#x92E;&#x938;&#x94D;&#x924;&#x947; &#x915;&#x94D;&#x937;&#x93F;">
+    <span class="val mono" id="g5v"></span>
+  </div>
+  <div class="field">
+    <label class="wide" for="g6">Thai (no spaces)</label>
+    <input type="text" id="g6" value="&#xE2A;&#xE27;&#xE31;&#xE2A;&#xE14;&#xE35;&#xE04;&#xE23;&#xE31;&#xE1A; &#xE44;&#xE17;&#xE22;">
+    <span class="val mono" id="g6v"></span>
+  </div>
+</div>
+
+<div class="panel">
+  <b>checkbox / radio</b>
+  <div class="field check">
+    <input type="checkbox" id="c1">
+    <label class="inline" for="c1">ship it</label>
+    <span>checked = <span class="val" id="c1v">false</span></span>
+  </div>
+  <div class="field check">
+    <input type="radio" name="g" id="r1"><label class="inline" for="r1">one</label>
+    <input type="radio" name="g" id="r2"><label class="inline" for="r2">two</label>
+    <input type="radio" name="g" id="r3"><label class="inline" for="r3">three</label>
+    <span>picked = <span class="val" id="rv">&mdash;</span></span>
+  </div>
+  <div class="field check">
+    <input type="checkbox" id="c2" indeterminate>
+    <label class="inline" for="c2">tri-state &mdash; starts indeterminate; a click always resolves it</label>
+  </div>
+</div>
+
+<div class="panel">
+  <b>container checkbox / radio &mdash; <code>&lt;button type=checkbox&gt;</code> (ADR-0072)</b>
+  <p class="note">The caption is the control's own content &mdash; any markup. The whole element
+  clicks, hovers and takes the focus ring; the indicator is the CSS part <code>indicator</code>.</p>
+  <button type="checkbox" id="cc1" class="opt">Send me <b>weekly</b> updates
+    <span class="aside">&mdash; at most one e-mail</span></button>
+  <button type="radio" name="plan" id="cp1" class="opt">Free</button>
+  <button type="radio" name="plan" id="cp2" class="opt">Pro &mdash; <i>everything in Free</i>, plus sync</button>
+  <span>plan = <span class="val" id="cpv">&mdash;</span></span>
+</div>
+
+<div class="panel">
+  <b>&lt;select&gt; &mdash; its dropdown in a window of its own (ADR-0222)</b>
+  <div class="field">
+    <label for="lang">language</label>
+    <select id="lang" style="width:140px">
+      <option value="rust">Rust</option>
+      <option value="ts" selected>TypeScript</option>
+      <option value="py">Python</option>
+      <option value="cpp">C++</option>
+    </select>
+    <span>value = "<span class="val" id="langv">TypeScript</span>"</span>
+  </div>
+  <div class="field">
+    <label for="time">time</label>
+    <select id="time" style="width:140px" value="12:00"></select>
+    <span>value = "<span class="val" id="timev">12:00</span>"</span>
+  </div>
+  <p class="hint">
+    Click (or Enter / Space / F4 / Alt+&darr; while focused) opens the
+    dropdown: a <code>&lt;rwg-picker&gt;</code> element of this page's
+    document, shown in an owned popup window and styled by this page's CSS,
+    not a native-themed menu. The select keeps the focus: Up/Down/Enter pick
+    a row, Escape or a click anywhere else dismisses it. With the select
+    focused but closed, plain Up/Down cycle
+    the value directly, no popup involved. Placement is configurable
+    (<code>WindowBuilder::select_popup_placement</code>) &mdash; this window
+    runs with <code>Centered</code> (Windows 11's Settings-style dropdowns:
+    the selected row lands right on the closed box, growing both up and
+    down); <code>Adjacent</code> is the classic flush-below/flip-above combo
+    box rule. A list longer than the screen (<i>time</i>) scrolls: the wheel,
+    the scrollbar and the keys all work in it (ADR-0162).
+  </p>
+</div>
+
+<div class="panel">
+  <b>&lt;button&gt;</b>
+  <div class="field">
+    <button class="btn" id="b1" tooltip="&lt;b&gt;Counts&lt;/b&gt; your clicks &mdash; a &lt;i&gt;rich&lt;/i&gt; tooltip (ADR-0169)">click me</button>
+    <span>clicks = <span class="val" id="b1v">0</span></span>
+  </div>
+</div>
+
+<div class="panel">
+  <b>&lt;a href&gt; &mdash; <code>#fragment</code> scroll and a cancelable <code>navigate</code></b>
+  <div class="field">
+    <a href="#far" id="a1">jump down &darr;</a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://example.com/" id="a2" tooltipid="a2-tip">external link (navigate, prevented)</a>
+    <popup id="a2-tip"><b>example.com</b><ul><li>a <code>navigate</code> event fires</li><li>this page cancels it</li></ul></popup>
+  </div>
+</div>
+
+<div class="panel">
+  <b>event log</b>
+  <div id="log"></div>
+</div>
+
+<div id="far">&uarr; you jumped here via <code>&lt;a href="#far"&gt;</code>.</div>
+
+<script>
+  const log = document.querySelector("#log");
+  let seq = 0;
+  function put(msg) {
+    seq++;
+    const line = document.createElement("div");
+    line.className = "logline";
+    line.textContent = ("00" + seq).slice(-3) + "  " + msg;
+    log.insertBefore(line, log.firstElementChild);
+    // keep the log bounded
+    const rows = log.children;
+    for (let i = rows.length - 1; i >= 40; i--) rows[i].remove();
+  }
+  put("ready");
+
+  // --- text inputs: input + change fire live, on every keystroke ---
+  for (const id of ["t1", "t2", "t3", "t4", "t5"]) {
+    const el = document.querySelector("#" + id);
+    el.on("input",  () => put(id + '  input   -> "' + el.value + '"'));
+    el.on("change", () => put(id + '  change  -> "' + el.value + '"'));
+    el.on("focus",  () => put(id + "  focus"));
+    el.on("blur",   () => put(id + "  blur"));
+  }
+  // --- a beforeinput filter: digits only (ADR-0085); deletions
+  // (`e.data === null`, ADR-0091) pass ---
+  const t6 = document.querySelector("#t6");
+  t6.on("beforeinput", e => {
+    if (e.data !== null && !/^[0-9]+$/.test(e.data)) {
+      e.preventDefault();
+      put('t6  beforeinput refused "' + e.data + '"');
+    }
+  });
+  t6.on("input", () => put('t6  input   -> "' + t6.value + '"'));
+  const t1 = document.querySelector("#t1"), t1v = document.querySelector("#t1v");
+  t1.on("input", () => { t1v.textContent = t1.value; });
+
+  // --- grapheme-stress fields: show scalar count next to the field so the
+  //     "one Backspace != one visible char" gap is legible without a caret ---
+  for (const id of ["g1", "g2", "g3", "g4", "g5", "g6"]) {
+    const el = document.querySelector("#" + id);
+    const out = document.querySelector("#" + id + "v");
+    const show = () => {
+      const n = Array.from(el.value).length;   // Unicode scalars
+      out.textContent = n + " scalars";
+    };
+    show();
+    el.on("input",  () => { show(); put(id + "  input   -> " + Array.from(el.value).length + " scalars"); });
+    el.on("focus",  () => put(id + "  focus"));
+    el.on("blur",   () => put(id + "  blur"));
+  }
+
+  // --- checkbox ---
+  const c1 = document.querySelector("#c1"), c1v = document.querySelector("#c1v");
+  c1.on("change", () => {
+    const on = c1.state("checked");
+    c1v.textContent = String(on);
+    put("c1  change  -> checked=" + on);
+  });
+
+  // --- radio group ---
+  const rv = document.querySelector("#rv");
+  for (const id of ["r1", "r2", "r3"]) {
+    document.querySelector("#" + id).on("change", () => {
+      rv.textContent = id;
+      put(id + "  change  -> checked");
+    });
+  }
+
+  // --- tri-state checkbox: starts indeterminate, a click always resolves it
+  const c2 = document.querySelector("#c2");
+  c2.on("change", () => {
+    put("c2  change  -> checked=" + c2.state("checked") + ", indeterminate cleared");
+  });
+
+  // --- container checkbox / radio (ADR-0072)
+  const cc1 = document.querySelector("#cc1");
+  cc1.on("change", () => put("cc1  change  -> checked=" + cc1.state("checked")));
+  const cpv = document.querySelector("#cpv");
+  for (const id of ["cp1", "cp2"]) {
+    document.querySelector("#" + id).on("change", () => {
+      cpv.textContent = id;
+      put(id + "  change  -> checked");
+    });
+  }
+
+  // --- select: a real popup window (rwg-win); change fires once it resolves
+  const lang = document.querySelector("#lang"), langv = document.querySelector("#langv");
+  lang.on("change", () => { langv.textContent = lang.value; put("lang  change  -> " + lang.value); });
+  lang.on("focus",  () => put("lang  focus"));
+  lang.on("blur",   () => put("lang  blur"));
+  const time = document.querySelector("#time"), timev = document.querySelector("#timev");
+  for (let m = 0; m < 24 * 60; m += 15) {
+    const v = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const o = document.createElement("option");
+    o.setAttribute("value", v);
+    o.textContent = v;
+    time.appendChild(o);
+  }
+  time.on("change", () => { timev.textContent = time.value; put("time  change  -> " + time.value); });
+
+  // --- button ---
+  const b1 = document.querySelector("#b1"), b1v = document.querySelector("#b1v");
+  let clicks = 0;
+  b1.on("click", () => { clicks++; b1v.textContent = String(clicks); put("b1  click #" + clicks); });
+  // a tip built when it shows (ADR-0170)
+  b1v.on("tooltiprequest", e => {
+    e.tooltip = clicks ? "<b>" + clicks + "</b> click" + (clicks > 1 ? "s" : "") + " so far"
+                       : "<i>no clicks yet</i>";
+  });
+
+  // --- anchors ---
+  document.querySelector("#a1").on("click", () => put("a1  click   -> scroll to #far"));
+  document.querySelector("#a2").on("navigate", (e) => {
+    e.preventDefault();
+    const href = e.target ? e.target.getAttribute("href") : "?";
+    put("a2  navigate -> " + href + "  (preventDefault)");
+  });
+</script>

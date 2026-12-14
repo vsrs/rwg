@@ -1,0 +1,30 @@
+---
+// A sample from `samples/<group>/<name>.html` with its picture: drawn by
+// rwg itself, light and dark, at 2x (examples/capture, ADR-0198), and its
+// markup beneath. `npm run shots` redraws the pictures; `xtask check-shots`
+// says when they're stale.
+import { Code } from '@astrojs/starlight/components';
+import ShotPicture from './ShotPicture.astro';
+import { sampleMarkup } from './samples';
+
+interface Props {
+  name: string;
+  alt: string;
+  caption?: string;
+  /** show the sample's markup under the picture */
+  code?: boolean;
+}
+const { name, alt, caption, code = true } = Astro.props;
+const markup = sampleMarkup(name);
+---
+<figure class="rwg-shot">
+  <ShotPicture name={name} alt={alt} class="framed" />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+{code && <Code code={markup} lang="html" />}
+
+<style>
+  .rwg-shot { margin: 1rem 0 0.5rem; }
+  .rwg-shot :global(.framed) { border: 1px solid var(--sl-color-hairline-light); border-radius: 0.5rem; }
+  figcaption { font-size: 0.85rem; color: var(--sl-color-gray-3); margin-top: 0.4rem; }
+</style>

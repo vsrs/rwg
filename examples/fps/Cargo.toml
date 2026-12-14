@@ -1,0 +1,17 @@
+[package]
+name = "rwg-example-fps"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[features]
+vsync = ["rwg/vsync"]
+
+[[bin]]
+name = "fps"
+path = "src/main.rs"
+required-features = ["vsync"]
+
+[dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "script"] }

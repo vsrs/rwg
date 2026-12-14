@@ -1,0 +1,85 @@
+<style>
+  html, body { height:100%; }
+  body   { margin:0; display:flex; flex-direction:column; font-size:13px;
+           color:#1b1f23; background-color:#f6f8fa; }
+  header { flex:none; padding:8px 14px; background-color:#24292f; color:#ffffff; line-height:1.5; }
+  header b { font-size:14px; }
+
+  #main  { flex:1; }
+  .pane  { display:flex; flex-direction:column; background-color:#ffffff; }
+  .pane h3 { flex:none; margin:0; padding:6px 10px; font-size:11px; text-transform:uppercase;
+             letter-spacing:0.5px; color:#57606a; background-color:#f6f8fa; border-bottom:1px solid #d0d7de; }
+  textarea { flex:1; width:100%; box-sizing:border-box; margin:0; border:none; padding:8px 10px; font-family:Consolas, monospace;
+             font-size:13px; line-height:1.5; caret-color:#cf222e; }
+  #info  { padding:8px 12px; font-family:Consolas, monospace; font-size:12px; line-height:1.6;
+           white-space:pre; overflow:auto; }
+
+  splitter { background-color:#d0d7de; }
+  splitter:hover, splitter:active { background-color:#0969da; }
+  splitter:focus-visible { background-color:#0969da; }
+</style>
+
+<header><b>Editors and a splitter</b> &mdash; put the caret in a long line, then drag a divider:
+  the editor keeps focus, the caret stays on its character as the lines rewrap, and keeps blinking.
+  The left editor wraps; the right one doesn't (<code>wrap=off</code>) and scrolls sideways.</header>
+
+<frameset id=main cols="*, 360px">
+  <frameset id=left rows="*, 130px">
+    <div class=pane>
+      <h3>Wrapping</h3>
+      <textarea id=wrap>A frameset lays its panes out from cols and rows; a splitter between two of them drags the boundary. This first line is long on purpose, so that narrowing the pane wraps it onto more rows, and the caret, wherever you left it, has to move down with its character.
+Short line.
+Another long line that goes on and on past the width of a narrow pane, with words that wrap one by one as the divider moves to the left, and come back as it moves to the right again.
+The end.</textarea>
+    </div>
+    <splitter id=s-info>
+    <div class=pane>
+      <h3>Caret</h3>
+      <div id=info></div>
+    </div>
+  </frameset>
+  <splitter id=s-main>
+  <div class=pane>
+    <h3>No wrap</h3>
+    <textarea id=nowrap wrap=off>fn layout(frameset: &amp;Frameset, axis: f32) -&gt; Vec&lt;f32&gt; { /* a long line that runs past the pane */ }
+let tracks = parse_tracks("240px, *, 30%"); // the right pane shows this line cut
+for (pane, size) in panes.iter().zip(sizes) { pane.set_size(size); }</textarea>
+  </div>
+</frameset>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const where = ta => {
+    const text = ta.value, at = ta.selectionStart;
+    const before = text.slice(0, at);
+    const line = before.split("\n").length;
+    const col = at - (before.lastIndexOf("\n") + 1) + 1;
+    return "at " + at + ", line " + line + ", column " + col;
+  };
+  const widths = new Map();
+  const show = () => {
+    const lines = [];
+    for (const id of ["wrap", "nowrap"]) {
+      const ta = $("#" + id);
+      lines.push(id.padEnd(7) + where(ta) + "   width " + (widths.get(id) || "?") + "px");
+    }
+    lines.push("cols=\"" + $("#main").getAttribute("cols") + "\"  rows=\"" + $("#left").getAttribute("rows") + "\"");
+    $("#info").textContent = lines.join("\n");
+  };
+  // the editors' sizes as they change, and the caret as it moves
+  new ResizeObserver(es => {
+    for (const e of es) widths.set(e.target.id, Math.round(e.contentRect.width));
+    show();
+  }).observe($("#wrap"));
+  new ResizeObserver(es => {
+    for (const e of es) widths.set(e.target.id, Math.round(e.contentRect.width));
+    show();
+  }).observe($("#nowrap"));
+  for (const id of ["#wrap", "#nowrap"]) {
+    for (const ev of ["keyup", "mouseup", "input", "focus"]) $(id).on(ev, show);
+  }
+  $("#main").on("change", show);
+  $("#left").on("change", show);
+  show();
+  $("#wrap").focus();
+</script>

@@ -1,0 +1,193 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:20px; }
+  h1     { font-size:22px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 14px 0; }
+
+  .cols  { display:flex; gap:14px; align-items:flex-start; }
+  .col   { flex:1; }
+
+  .panel {
+    background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px;
+    padding:14px; margin-bottom:12px;
+  }
+  .panel > b { display:block; margin-bottom:8px; }
+
+  .field { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .field > label { width:130px; opacity:0.7; }
+  input {
+    padding:5px 8px; border:1px solid #cfd7e0; border-radius:6px;
+    background-color:#ffffff; min-width:200px; font-size:16px;
+  }
+  input:focus { border-color:#0969da; }
+  .hint { opacity:0.6; font-size:12px; margin:0 0 6px 0; }
+
+  #scroller { height:110px; overflow:auto; border:1px dashed #b0b8c1; border-radius:6px;
+              padding:8px; }
+  #scroller .spacer { height:90px; opacity:0.5; }
+
+  #edge { position:absolute; right:12px; top:16px; width:150px; min-width:150px; }
+
+  #state { font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  #state > div { display:flex; padding:2px 0; }
+  #state span { white-space:pre; }
+  .k { opacity:0.55; width:120px; }
+
+  #log {
+    height:220px; overflow:auto;
+    background-color:#0d1117; color:#c9d1d9; border-radius:8px;
+    padding:8px 10px; font-family:ui-monospace, Consolas, monospace; font-size:12px;
+  }
+  .logline { padding:1px 0; white-space:pre; }
+  .ev-comp { color:#79c0ff; }
+  .ev-text { color:#7ee787; }
+  .ev-refused { color:#ff7b72; }
+  .ev-key { color:#8b949e; }
+
+  ol { margin:0; padding-left:20px; }
+  li { margin-bottom:3px; }
+
+  #far { margin-top:380px; padding:12px; border-radius:8px;
+         background-color:#fff8c5; border:1px solid #eac54f; }
+</style>
+
+<h1>rwg &mdash; IME test</h1>
+<p class="sub">Text input and IME composition (ADR-0083): the preedit is drawn
+inline in the field, the IME's candidate window should open at the caret. The
+panel on the right shows the composition as the engine receives it.</p>
+
+<input id="edge" placeholder="right edge">
+
+<div class="cols">
+  <div class="col">
+    <div class="panel">
+      <b>Fields</b>
+      <div class="field"><label>plain</label><input id="plain" placeholder="type here"></div>
+      <div class="field"><label>prefilled</label><input id="pre" value="日本語 text 한국어"></div>
+      <div class="field"><label>maxlength=5</label><input id="max" maxlength="5"></div>
+      <div class="field"><label>password</label><input id="pw" type="password"></div>
+      <p class="hint">password: the IME must switch off (direct Latin input)</p>
+      <div class="field"><label>read-only</label><input id="ro" readonly value="can't type here"></div>
+      <div class="field"><label>digits only</label><input id="dig" placeholder="beforeinput filter"></div>
+      <p class="hint">digits only: a committed non-digit text is refused (red in the log)</p>
+      <div id="scroller">
+        <div class="spacer">scroll this box Down</div>
+        <div class="field"><label>in a scroll box</label><input id="inner"></div>
+        <div class="spacer">Up the candidate window should follow the field</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <b>Manual checklist (docs/ime.md)</b>
+      <ol>
+        <li>Japanese (Microsoft IME): <code>nihongo</code>, Space to convert, pick a candidate, Enter.</li>
+        <li>Chinese (Microsoft Pinyin): <code>zhongguo</code>, pick a candidate, commit.</li>
+        <li>Korean: type syllables, Backspace inside the composition.</li>
+        <li>US-International: <code>'</code> then <code>e</code> gives one <code>é</code>.</li>
+        <li><code>Win + .</code> emoji panel; the on-screen keyboard.</li>
+        <li>Escape cancels a composition: the value doesn't change.</li>
+        <li>Click another field mid-composition: it completes, nothing is lost.</li>
+        <li>Compose with a selection; in the scroll box after scrolling; in the right-edge field.</li>
+        <li>Resize the window / move it to a monitor with another scale mid-composition.</li>
+        <li>Ctrl+Z after a commit undoes the whole commit at once.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <b>Composition (as the engine sees it)</b>
+      <div id="state">
+        <div><span class="k">field</span><span id="s-field">&mdash;</span></div>
+        <div><span class="k">composing</span><span id="s-comp">no</span></div>
+        <div><span class="k">preedit</span><span id="s-pre"></span></div>
+        <div><span class="k">caret / target</span><span id="s-ct"></span></div>
+        <div><span class="k">last commit</span><span id="s-commit"></span></div>
+        <div><span class="k">value</span><span id="s-value"></span></div>
+      </div>
+      <p class="hint">preedit: <code>|</code> marks the caret, <code>[ ]</code> the clause being converted</p>
+    </div>
+    <div class="panel">
+      <b>Event log</b>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+
+<div id="far">
+  <div class="field"><label>far down the page</label><input id="far-in"></div>
+  <p class="hint">the page scrolled to reach this field: the candidate window must still be at its caret</p>
+</div>
+
+<script>
+  const log = document.querySelector("#log");
+  let seq = 0;
+  function put(msg, cls) {
+    seq++;
+    const line = document.createElement("div");
+    line.className = "logline " + (cls || "");
+    line.textContent = ("00" + seq).slice(-3) + "  " + msg;
+    log.insertBefore(line, log.firstElementChild);
+    const rows = log.children;
+    for (let i = rows.length - 1; i >= 80; i--) rows[i].remove();
+  }
+  const $ = id => document.querySelector("#" + id);
+  const show = (id, text) => { $(id).textContent = text; };
+  const q = s => JSON.stringify(s);
+
+  // the preedit with `|` at the caret and `[ ]` around the target clause
+  function marked(d) {
+    const t = d.data || "";
+    let out = "";
+    for (let i = 0; i <= t.length; i++) {
+      if (d.target && i === d.target[1]) out += "]";
+      if (i === d.caret) out += "|";
+      if (d.target && i === d.target[0]) out += "[";
+      if (i < t.length) out += t[i];
+    }
+    return out;
+  }
+
+  const ids = ["plain", "pre", "max", "pw", "ro", "dig", "inner", "edge", "far-in"];
+  for (const id of ids) {
+    const el = $(id);
+    el.on("focus", () => { show("s-field", "#" + id); show("s-value", q(el.value || "")); });
+    el.on("keydown", e => {
+      const k = e.detail || {};
+      put(id + "  keydown  " + q(k.key) + " " + (k.code || ""), "ev-key");
+    });
+    el.on("compositionstart", () => {
+      show("s-comp", "yes"); show("s-pre", ""); show("s-ct", "");
+      put(id + "  compositionstart", "ev-comp");
+    });
+    el.on("compositionupdate", e => {
+      const d = e.detail || {};
+      show("s-pre", marked(d));
+      show("s-ct", "caret " + d.caret + (d.target ? ", target " + d.target[0] + ".." + d.target[1] : ""));
+      put(id + "  compositionupdate  " + marked(d), "ev-comp");
+    });
+    el.on("compositionend", () => {
+      show("s-comp", "no"); show("s-pre", ""); show("s-ct", "");
+      put(id + "  compositionend", "ev-comp");
+    });
+    el.on("beforeinput", e => put(id + "  beforeinput  " + e.inputType + " " + q(e.data)));
+    el.on("textinput", e => {
+      show("s-commit", q(e.data));
+      put(id + "  textinput  " + q(e.data), "ev-text");
+    });
+    el.on("input", e => {
+      show("s-value", q(el.value || ""));
+      put(id + "  input  " + e.inputType + "  -> " + q(el.value || ""));
+    });
+  }
+
+  // a filter: digits only - a refused commit shows red; deletions
+  // (`e.data === null`) pass
+  $("dig").on("beforeinput", e => {
+    if (e.data !== null && !/^[0-9]+$/.test(e.data)) {
+      e.preventDefault();
+      put("dig  refused  " + q(e.data), "ev-refused");
+    }
+  });
+
+  put("ready - focus a field and type");
+</script>

@@ -1,0 +1,20 @@
+<title type="system-light" material="mica titlebar">
+  <div class="caption" style="app-region:drag">
+    <span role="label" style="app-region:drag">Caption controls</span>
+    <button id="caption-action" type="button" aria-label="Caption action">...</button>
+  </div>
+</title>
+<style>
+  html,body { margin:0; height:100%; }
+  body { background-color:#f4f5f7; }
+  title { display:flex; }
+  .caption { flex:1; display:flex; align-items:center; padding-left:12px; font-size:13px; }
+  #caption-action {
+    behavior:button caption-action; margin-left:auto; align-self:stretch;
+    width:40px; border:0; padding:0; outline:none;
+    border-radius:0; background-color:transparent; color:#202124;
+  }
+  #caption-action:hover,#caption-action:active { background-color:transparent; }
+  #caption-action:focus-visible { color:#0067c0; outline:none; }
+</style>
+<p>Hover the caption action, maximize, then restore the window.</p>

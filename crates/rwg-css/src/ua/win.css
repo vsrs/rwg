@@ -1,0 +1,304 @@
+/* The Windows theme (ADR-0256), after base.css: how the controls, the
+   selection, the focus ring, dialogs, dropdowns and tips look - Windows
+   11's controls. A whole rule lives here when it mixes look and
+   structure (button, input, select, dialog, ...); one property is set in
+   one place only, so the order of the two sheets doesn't matter. */
+/* UA-wide knobs an app overrides once, on `:root` (ADR-0073):
+   --rwg-check-size  the checkbox / radio box, both the `input` form and the
+                     container form's `indicator` (ADR-0056, ADR-0072)
+   --rwg-check-gap   the container form's space between that box and its
+                     caption (ADR-0192) */
+:root { --rwg-check-size: 13px; --rwg-check-gap: 6px; }
+/* what a text control paints its selection with (ADR-0194); grey while
+   the window is inactive, as Windows' own fields do (a field that loses
+   focus to another control hides it instead) */
+::selection { background-color: #0a58ca55; }
+body:window-inactive ::selection { background-color: #7f7f7f40; }
+/* the inherited defaults live on the root, as in browsers: an author's
+   `html { font-size / color / font-family }` then reaches the whole page
+   (`<html>` is styled since ADR-0073) */
+html {
+    font-family: system-ui;
+    font-size: 16px;
+    line-height: 1.4;
+    color: #1a1a1a;
+}
+body { background-color: #ffffff; }
+
+pre, code, kbd, samp, tt { font-family: ui-monospace, "Consolas", monospace; }
+
+/* the hand is for links only; controls keep the arrow, as native Windows /
+   macOS controls and browsers' defaults do */
+a {
+    color: #0a58ca;
+    cursor: pointer;
+    &:hover { color: #084298; }
+}
+
+/* Generic keyboard-focus ring (ADR-0056): real `outline`, not a border hack
+   -- paint-only, never affects layout. `:focus-visible` (not `:focus`) so a
+   mouse click doesn't ring anything. Textareas use their caret and selection
+   as the focus indication; single-line text inputs additionally get an
+   any-focus border-color highlight below regardless of input method, the
+   same accent colour, since a caret-ready field conventionally shows *some*
+   indicator no matter how focus was acquired. */
+:focus-visible:not(textarea) { outline: 2px solid #0a58ca; outline-offset: 2px; }
+
+hr { height: 1px; background-color: #cccccc; margin: 0.5em 0; border: none; }
+fieldset { border: 1px solid #d0d0d0; border-radius: 4px; }
+/* gauges (ADR-0265): a meter's bar by the region of its value */
+progress, meter { background-color: #e0e0e0; }
+progress { border-radius: 999px; & bar { background-color: #0a58ca; border-radius: 999px; } }
+meter {
+    border-radius: 3px;
+    & bar { background-color: #2e7d32; border-radius: 3px; }
+    & bar.suboptimum { background-color: #c98a00; }
+    & bar.even-less-good { background-color: #c42b1c; }
+}
+
+button {
+    display: inline-block;
+    padding: 4px 10px;
+    background-color: #e9e9ed;
+    color: ButtonText;
+    border: 1px solid #8f8f9d;
+    border-radius: 4px;
+    text-align: center;
+    /* its content centred vertically, as browsers do (ADR-0156) */
+    align-content: center;
+    &:hover { background-color: #dcdce1; }
+    &:active { background-color: #cececf; }
+    &:disabled { color: #7f7f7f; background-color: #efefef; }
+}
+/* `<input>` buttons look like `<button>`; their `value` is the label
+   their behavior paints (ADR-0189) */
+button[type=split] {
+    background-color: #e9e9ed;
+    &:hover, &:active { background-color: #e9e9ed; }
+    &:primary-hover { background-color: #dcdce1; }
+    &:primary-active { background-color: #cececf; }
+    arrow { background-color: #e9e9ed; border-color: #8f8f9d; color: ButtonText;
+        &.hover { background-color: #dcdce1; }
+        &.active { background-color: #cececf; }
+    }
+    &:disabled { background-color: #efefef; color: #7f7f7f; }
+    &:disabled arrow { background-color: #efefef; color: #7f7f7f; }
+}
+[popup] { padding: 8px; background-color: #ffffff; color: #222222; border: 1px solid #b0b0b0; border-radius: 4px; }
+menu[popup] > li:kbd-hover,
+[popup] [role=menuitem]:kbd-hover { background-color: #e5effb; }
+[popup] li[disabled], [popup] [role=menuitem][disabled] { color: #7f7f7f; background-color: transparent; }
+
+input[type=submit], input[type=button], input[type=reset] {
+    padding: 4px 10px;
+    background-color: #e9e9ed;
+    color: ButtonText;
+    border-radius: 4px;
+    text-align: center;
+    align-content: center;
+    cursor: default;
+    &:hover { background-color: #dcdce1; }
+    &:active { background-color: #cececf; }
+    &:disabled { color: #7f7f7f; background-color: #efefef; }
+}
+/* what Enter presses (ADR-0189) */
+button[role=default], input[role=default] {
+    background-color: #0969da;
+    color: #ffffff;
+    border-color: #0969da;
+    &:hover { background-color: #0860c7; }
+    &:active { background-color: #0757b5; }
+}
+
+input, textarea {
+    display: inline-block;
+    padding: 3px 6px;
+    background-color: #ffffff;
+    color: FieldText;
+    border: 1px solid #8f8f9d;
+    border-radius: 3px;
+}
+/* after the default button: a focused one shows the focus colour */
+input:focus, button:focus {
+    border-color: #0a58ca;
+}
+
+/* checkbox / radio (ADR-0056): a real, CSS-styleable box -- author can
+   override background/border/size with ordinary rules; the check mark /
+   indeterminate dash / radio dot itself is native paint (behavior/checkbox.rs,
+   radio.rs), CSS has no way to express that shape; it takes the box's
+   `color`, muted when disabled (ADR-0268). Overrides `input`'s own
+   padding above (higher specificity: an attribute selector beats a bare type
+   selector) -- padding would otherwise shrink the mark's own content box
+   off-centre. On a line it sits on the baseline, which its layout puts
+   so that its box centres on the caption's capitals (ADR-0193). */
+input[type=checkbox], input[type=radio] {
+    display: inline-block;
+    width: var(--rwg-check-size);
+    height: var(--rwg-check-size);
+    padding: 0;
+    background-color: #ffffff;
+    border: 1px solid #767676;
+    border-radius: 3px;
+    color: #ffffff;
+    &:checked, &:indeterminate {
+        background-color: #0a58ca;
+        border-color: #0a58ca;
+    }
+    &:disabled {
+        background-color: #efefef;
+        border-color: #c7c7c7;
+        color: #7f7f7f;
+    }
+}
+input[type=radio] { border-radius: 999px; }
+
+/* container checkbox / radio (ADR-0072): `<button type=checkbox>any
+   content</button>` -- one focusable, clickable element whose caption is
+   its content; the indicator is drawn in the left padding and styled as
+   the virtual part `indicator` (ADR-0062), its `color` is the mark's. */
+button[type=checkbox], button[type=radio] {
+    /* the indicator (its 1px border around) at the start of the
+       inline-start padding, then the gap: the padding grows with the box
+       (ADR-0192); on the right in a right-to-left one (ADR-0202) */
+    padding: 2px 6px;
+    padding-inline-start: calc(var(--rwg-check-size) + 2px + var(--rwg-check-gap));
+    background-color: transparent;
+    border: none;
+    text-align: start;
+    &:hover, &:active, &:disabled { background-color: transparent; }
+    indicator {
+        width: var(--rwg-check-size);
+        height: var(--rwg-check-size);
+        background-color: #ffffff;
+        border: 1px solid #767676;
+        border-radius: 3px;
+        color: #ffffff;
+    }
+    &:hover indicator { border-color: #0a58ca; }
+    &:checked indicator, &:indeterminate indicator {
+        background-color: #0a58ca;
+        border-color: #0a58ca;
+    }
+    &:disabled indicator {
+        background-color: #efefef;
+        border-color: #c7c7c7;
+        color: #7f7f7f;
+    }
+}
+button[type=radio] indicator { border-radius: 999px; }
+
+/* select (ADR-0057): the closed box is ordinary CSS, same convention as
+   input/checkbox above - an author restyles colour/border/radius freely.
+   The current option's label and the dropdown arrow are native paint
+   (behavior/select.rs), since neither is expressible in CSS alone. `option`
+   itself never renders in the closed box or inline (`is_replaced` already
+   excludes a `select`'s children from normal layout) -- it exists only as
+   data the `select` behavior reads to build the popup list and the label
+   text. */
+select {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 3px 6px;
+    background-color: #ffffff;
+    color: FieldText;
+    border: 1px solid #8f8f9d;
+    border-radius: 3px;
+    cursor: default;
+    &:disabled { color: #7f7f7f; background-color: #efefef; }
+}
+/* its dropdown, shown as a view in a window of its own (ADR-0222):
+   `<rwg-picker>` holds a copy of each option, so the page's own rules
+   reach the rows (`select option`); the current row - the keyboard's,
+   or the one the pointer last moved onto - is `:kbd-hover`, the one
+   highlight (`:hover` alone would light a second row after a wheel) */
+rwg-picker {
+    display: block;
+    box-sizing: border-box;
+    /* its rows' height, at most its window's: then it scrolls */
+    max-height: 100%;
+    overflow-y: auto;
+    background-color: #ffffff;
+    border: 1px solid #8f8f9d;
+    & option {
+        display: block;
+        padding-block: 4px; padding-inline: 8px 10px;
+        white-space: nowrap;
+        border-inline-start: 3px solid transparent;
+        &:kbd-hover { background-color: #e9e9ed; border-inline-start-color: #0a58ca; }
+        &:disabled { color: #7f7f7f; }
+    }
+}
+/* a hover tip shown as a view (ADR-0223): `<rwg-tip>` holds its root, a
+   `[role=tooltip]` element - a rich tip's markup, or its text in a
+   `popup.rwg-text`. Windows 11's tip; any page rule wins
+   (`popup[role=tooltip] { ... }`) */
+rwg-tip {
+    display: block;
+    background-color: #f9f9f9;
+    & > [role=tooltip] {
+        display: block;
+        max-width: 400px;
+        box-sizing: border-box;
+        padding: 5px 8px;
+        border: 1px solid #d9d9d9;
+        border-radius: 4px;
+        color: #1a1a1a;
+        background-color: #f9f9f9;
+        font-family: system-ui, "Segoe UI", sans-serif;
+        font-size: 12px;
+        font-weight: normal;
+        font-style: normal;
+        line-height: 1.35;
+        white-space: normal;
+    }
+    & > popup.rwg-text { white-space: pre-wrap; }
+}
+
+dialog {
+    display: none;
+    behavior: dialog;
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    margin: 0 auto;
+    padding: 16px;
+    border: 1px solid #8c959f;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #1b1f23;
+    &[open] { display: block; }
+    &:modal {
+        position: fixed;
+        top: 15%;
+        max-height: calc(70%);
+        overflow: auto;
+        interactivity: auto;
+        z-index: 100;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+    /* a dialog in a window of its own (ADR-0188) fills it: the window is
+       the frame, the dialog its content */
+    &:window {
+        position: static;
+        margin: 0;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        z-index: auto;
+    }
+}
+
+splitter {
+    display: block;
+    flex: none;
+    width: 5px;
+    cursor: col-resize;
+    background-color: #d0d7de;
+    &:hover, &:active { background-color: #0969da; }
+}

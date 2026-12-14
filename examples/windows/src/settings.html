@@ -1,0 +1,14 @@
+<title>Settings</title>
+<!-- the window fits its content (ADR-0187); a `height: 100%` body would
+     ask for the whole screen -->
+<style>html { size: fit-content; } body { height: auto; }</style>
+<h2>Settings</h2>
+<label><input type=checkbox id=dark> Dark theme, in every window</label>
+<div class=bar>
+  <button id=close>Close</button>
+</div>
+<script>
+  const dark = document.getElementById('dark');
+  dark.on('change', () => app.theme(dark.checked));
+  document.getElementById('close').on('click', () => app.close());
+</script>

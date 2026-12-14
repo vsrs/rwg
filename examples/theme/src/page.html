@@ -1,0 +1,38 @@
+<!-- The UA theme's controls with no author style on them (ADR-0256):
+     buttons, text fields, pop-up buttons, checkboxes, radios, a label, a
+     link - laid out as a native window of the same controls, to compare
+     the two side by side. -->
+<style>
+  :root { color-scheme: SCHEME; }
+  body { padding: 16px 20px; }
+  .row { display: flex; gap: 20px; align-items: center; height: 40px; }
+  .row > * { flex: none; }
+  input:not([type]), select { width: 160px; }
+  .small { font-size: 11px; }
+</style>
+<div class="row">
+  <button title="A tooltip">Button</button>
+  <button role="default">Default</button>
+  <button disabled>Disabled</button>
+</div>
+<div class="row">
+  <input value="Text field" autofocus>
+  <input placeholder="Placeholder">
+</div>
+<div class="row">
+  <select><option selected>TypeScript</option><option>Rust</option><option>Python</option></select>
+  <select disabled><option>Disabled</option></select>
+</div>
+<div class="row">
+  <label><input type="checkbox"> Unchecked</label>
+  <label><input type="checkbox" checked> Checked</label>
+  <label><input type="checkbox" indeterminate> Mixed</label>
+  <label><input type="checkbox" disabled> Off</label>
+</div>
+<div class="row">
+  <label><input type="radio" name="r"> Radio</label>
+  <label><input type="radio" name="r" checked> Selected</label>
+</div>
+<div class="row">Label: system font 13 - the quick brown fox</div>
+<div class="row"><span class="small">Small 11</span><input value="selected text"></div>
+<div class="row"><a href="#">A link</a></div>

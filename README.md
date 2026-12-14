@@ -1,0 +1,70 @@
+# RWG
+
+RWG is a desktop UI engine written in Rust. It parses HTML, lays out
+content with CSS and paints native windows. Use Rust to handle interactions
+or add JavaScript and JSX with the embedded QuickJS runtime.
+
+[Documentation](https://rwg.rs/) | [Examples](https://rwg.rs/examples/) |
+[Rust API](https://rwg.rs/api/rwg/) | [Licensing](LICENSE.md)
+
+## Run an example
+
+Use Rust 1.98 or later. On Windows, install the MSVC Rust toolchain and
+Visual Studio Build Tools with Desktop development with C++. On macOS
+13 or later, install the Xcode Command Line Tools.
+
+```sh
+git clone https://github.com/vsrs/rwg.git
+cd rwg
+cargo run -p rwg-example-hello
+```
+
+The desktop hosts use Direct2D and DirectWrite on Windows, CoreGraphics and
+CoreText on macOS. The portable engine also runs headless on Linux.
+
+| Try | Cargo package |
+| --- | --- |
+| [Controls](examples/inputs) | `rwg-example-inputs` |
+| [JSX components](examples/reactor) | `rwg-example-reactor` |
+| [Text editor](examples/editor) | `rwg-example-editor` |
+| [Tables](examples/table) | `rwg-example-table` |
+| [Trees](examples/tree) | `rwg-example-tree` |
+| [Calculator](examples/calculator) | `rwg-example-calculator` |
+
+## Use RWG in an application
+
+```sh
+cargo add rwg
+```
+
+```rust
+fn main() {
+    rwg::run_window("Hello", "<p>Hello, <b>world</b></p>").unwrap();
+}
+```
+
+See [installation and features](https://rwg.rs/getting-started/installation/)
+and the [complete first application](site/examples/hello).
+
+## Repository
+
+- [crates/](crates) contains the [public API](crates/rwg), engine, native hosts and dependencies.
+- [examples/](examples) contains applications, tests and benchmarks.
+- [site/](site) builds rwg.rs and the Rust API reference.
+- [xtask/](xtask) provides development and verification commands.
+
+See [Contributing](CONTRIBUTING.md) for build and test commands.
+
+## Licensing
+
+RWG is source-available. The [license terms](LICENSE.md) describe
+PolyForm Noncommercial 1.0.0, PolyForm Free Trial 1.0.0 for evaluation,
+and separate written commercial agreements. For commercial licensing,
+[contact the maintainer](mailto:vit@conrlab.com).
+See [third-party notices](THIRD-PARTY-NOTICES.md) for bundled components.
+
+## Acknowledgments
+
+RWG draws design inspiration from [HTMLayout](https://terrainformatica.com/htmlayout/)
+and [Sciter](https://sciter.com/) by [c-smile](https://github.com/c-smile).
+RWG is an independent Rust implementation with its own API.

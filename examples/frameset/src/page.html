@@ -1,0 +1,97 @@
+<style>
+  html, body { height:100%; }
+  body   { margin:0; display:flex; flex-direction:column; font-size:13px;
+           color:#1b1f23; background-color:#f6f8fa; }
+  header { flex:none; padding:8px 14px; background-color:#24292f; color:#ffffff; }
+  header b { font-size:14px; }
+  header span { opacity:0.7; }
+  #status { flex:none; padding:4px 14px; background-color:#0969da; color:#ffffff;
+            font-family:Consolas, monospace; font-size:12px; }
+
+  /* the shell: three columns; the middle one is two rows */
+  #main  { flex:1; }
+  .pane  { overflow:auto; background-color:#ffffff; }
+  .pane h3 { margin:0; padding:6px 10px; font-size:11px; text-transform:uppercase; letter-spacing:0.5px;
+             color:#57606a; background-color:#f6f8fa; border-bottom:1px solid #d0d7de; }
+  .pane .body { padding:8px 10px; }
+
+  #tree  { min-width:120px; max-width:400px; }
+  #tree .body div { padding:2px 0; cursor:pointer; }
+  #tree .body div:hover { color:#0969da; }
+  #tree .dir { font-weight:bold; }
+  #tree .body .f { padding-left:16px; }
+
+  /* the editor and the output are real <textarea>s filling their panes */
+  #editor, #output { display:flex; flex-direction:column; overflow:hidden; }
+  #editor textarea, #output textarea {
+    flex:1; width:100%; box-sizing:border-box; margin:0; border:none; padding:8px 10px;
+    font-family:Consolas, monospace; line-height:1.5; }
+  #code  { font-size:13px; caret-color:#0969da; }
+  #log   { font-size:12px; color:#57606a; background-color:#f6f8fa; }
+  #output { min-height:60px; }
+  #props { min-width:160px; }
+  #props label { display:block; margin:8px 0 2px 0; color:#57606a; }
+
+  /* a thin divider that grows a highlight while it's dragged */
+  splitter { background-color:#d0d7de; }
+  splitter:hover, splitter:active { background-color:#0969da; }
+  splitter:focus-visible { background-color:#0969da; outline:none; }
+</style>
+
+<header><b>frameset</b><span> &mdash; Drag a divider, or Tab to one and use the arrow keys (Shift: bigger steps). The editor keeps its caret through a drag.</span></header>
+
+<frameset id=main cols="220px, *, 240px">
+  <div class=pane id=tree>
+    <h3>Explorer</h3>
+    <div class=body>
+      <div class=dir>src</div>
+      <div class=f>main.rs</div>
+      <div class=f>page.html</div>
+      <div class=dir>tests</div>
+      <div class=f>smoke.rs</div>
+      <div class=f>Cargo.toml</div>
+    </div>
+  </div>
+  <splitter id=s-left>
+  <frameset id=middle rows="*, 160px">
+    <div class=pane id=editor>
+      <h3>main.rs</h3>
+      <textarea id=code wrap=off>fn main() {
+    rwg::Window::builder()
+        .title("rwg - frameset")
+        .html(PAGE)
+        .open();
+    rwg::run().unwrap();
+}</textarea>
+    </div>
+    <splitter id=s-bottom>
+    <div class=pane id=output>
+      <h3>Output</h3>
+      <textarea id=log readonly>   Compiling rwg-example-frameset v0.1.0
+    Finished `dev` profile in 2.31s
+     Running `target/debug/frameset.exe`</textarea>
+    </div>
+  </frameset>
+  <splitter id=s-right>
+  <div class=pane id=props>
+    <h3>Properties</h3>
+    <div class=body>
+      <label>Name</label><input value="main.rs">
+      <label>Size</label><input value="412 bytes">
+      <label><input type=checkbox checked> Read-only</label>
+    </div>
+  </div>
+</frameset>
+
+<div id=status></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const show = () => {
+    $("#status").textContent = "cols=\"" + $("#main").getAttribute("cols") +
+      "\"   rows=\"" + $("#middle").getAttribute("rows") + "\"";
+  };
+  $("#main").on("change", show);
+  $("#middle").on("change", show);
+  show();
+</script>

@@ -1,0 +1,47 @@
+<!-- shot
+width: 560
+pad: 24
+-->
+<style>
+  #shot { display: flex; gap: 20px; }
+  .card {
+    width: 110px;
+    height: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .linear {
+    background-image: linear-gradient(135deg, #3a8f5c, #9fd3ae);
+    color: #ffffff;
+    border-radius: 8px;
+  }
+  .radial {
+    background-image: radial-gradient(circle, #f6d365, #fda085);
+    color: #3a2a10;
+    border-radius: 50%;
+  }
+  .shadow {
+    background-color: #ffffff;
+    color: #192b23;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  }
+  .outline {
+    border: 2px dashed #3a8f5c;
+    border-radius: 8px;
+    outline: 2px solid #0a58ca;
+    outline-offset: 4px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .shadow { background-color: #1d3328; color: #f0f3ed; }
+    .outline { outline-color: #6cb6ff; }
+  }
+</style>
+<div id="shot">
+  <div class="card linear">linear</div>
+  <div class="card radial">radial</div>
+  <div class="card shadow">box-shadow</div>
+  <div class="card outline">outline</div>
+</div>

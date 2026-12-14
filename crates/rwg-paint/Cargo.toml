@@ -1,0 +1,27 @@
+[package]
+name = "rwg-paint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Backend-agnostic box painting for the rwg engine: (computed style + layout) -> Canvas draw calls."
+
+[dependencies]
+rwg-geom = { path = "../rwg-geom" }
+rwg-value = { workspace = true }
+rwg-css = { path = "../rwg-css" }
+rwg-dom = { path = "../rwg-dom" }
+# grid layout is irrelevant to painting - don't force taffy's `grid` module on
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-gfx = { path = "../rwg-gfx" }
+
+[features]
+default = []
+table = ["rwg-css/table", "rwg-dom/table", "rwg-layout/table"]
+tree = []
+vtree = ["tree"]
+
+[dev-dependencies]
+# the tests pin the UA theme they assert against (ADR-0256)
+rwg-css = { path = "../rwg-css", features = ["ua-themes"] }

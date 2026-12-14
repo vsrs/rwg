@@ -1,0 +1,19 @@
+[package]
+name = "rwg-embed-macros"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Prepared-resource derive for rwg using rust-embed."
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["parsing"] }
+quote = "1"
+proc-macro2 = "1"
+proc-macro-crate = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

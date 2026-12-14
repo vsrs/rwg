@@ -1,0 +1,52 @@
+[package]
+name = "rwg-mac"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "macOS host for the rwg engine: an AppKit window that renders a Document with CoreGraphics and CoreText (ADR-0238)."
+
+[dependencies]
+# no features of its own: the app's `rwg` features choose what the engine
+# has (ADR-0197)
+rwg-engine = { path = "../rwg-engine", default-features = false }
+rwg-gfx = { path = "../rwg-gfx" }
+rwg-geom = { path = "../rwg-geom" }
+rwg-value = { workspace = true }
+rwg-dom = { path = "../rwg-dom" }
+rwg-css = { path = "../rwg-css" }
+rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-text = { path = "../rwg-text" }
+rwg-diagnostics = { workspace = true }
+rwg-clipboard = { workspace = true }
+
+# macOS-only: off macOS the crate is empty (ADR-0237)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-video = { version = "0.3", optional = true, default-features = false, features = ["std", "CVDisplayLink", "CVBase", "CVReturn", "block2", "objc2-core-graphics"] }
+objc2-core-text = "0.3"
+objc2-quartz-core = "0.3"
+block2 = "0.6"
+dispatch2 = "0.3"
+# VoiceOver (ADR-0248): the adapter for the engine's accesskit tree, rwg's
+# copy (ADR-0252)
+rwg-accesskit-macos = { path = "../rwg-accesskit-macos", version = "0.27.1", optional = true }
+
+[features]
+vsync = ["rwg-engine/vsync", "dep:objc2-core-video"]
+system-drag-drop = ["rwg-engine/system-drag-drop"]
+# Bidi (ADR-0203): the engine's, and CoreText's right-to-left runs.
+bidi = ["rwg-engine/bidi", "rwg-text/bidi"]
+# VoiceOver (ADR-0201, ADR-0248): the engine's accessibility tree,
+# published through `accesskit_macos`. The app's `rwg` turns it on.
+a11y = ["rwg-engine/a11y", "dep:rwg-accesskit-macos"]
+
+# runs on the main thread, as AppKit wants: no test harness
+[[test]]
+name = "a11y_kvo"
+harness = false

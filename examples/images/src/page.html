@@ -1,0 +1,98 @@
+<style>
+  /* without this, `width:100%` + padding/border overflows its container by
+     exactly that padding+border (classic content-box gotcha) - see #tiled
+     and .card below, both of which rely on this. */
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: sans-serif; background: #f4f4f6; }
+  h1 { font-size: 16px; margin: 0 0 4px 0; }
+  p.note { font-size: 12px; color: #555; margin: 0 0 16px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+  .card {
+    display: block;
+    width: 180px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #ccd;
+    border-radius: 6px;
+  }
+  .frame {
+    display: block;
+    background: #eee;
+    border: 1px solid #ddd;
+    margin-bottom: 6px;
+  }
+  .caption { font-size: 11px; color: #333; }
+  .caption b { color: #000; }
+
+  /* background-image (ADR-0042): tiles at native size - a small striped GIF
+     repeating to fill a much larger box, CSS's own default `repeat`. */
+  #tiled {
+    width: 100%;
+    height: 60px;
+    background-image: url(app:///stripes.gif);
+    border: 1px solid #ccd;
+    border-radius: 6px;
+  }
+
+  code { color: brown; }
+
+  #natural-a img, #natural-b img { display: block; }
+  #shrunk img { display: block; width: 40px; }
+  #stretched img { display: block; width: 96px; height: 48px; }
+</style>
+
+<h1>rwg - images (ADR-0042 / ADR-0043)</h1>
+<p class="note">
+  Every image below loads through <code>app://</code> (a host-bundled asset,
+  <code>src/assets.rs</code>), decodes via <code>rwg-image</code> (WIC on
+  Windows, ImageIO on macOS), and paints through the same resource pipeline as any other
+  <code>Document::resource</code> consumer.
+</p>
+
+<div class="card" style="width:100%;margin-bottom:20px">
+  <div class="caption"><b>background-image</b> - tiled at native size (default <code>repeat</code>)</div>
+  <div id="tiled"></div>
+</div>
+
+<div class="row">
+  <div class="card" id="natural-a">
+    <div class="frame"><img src="app:///red-tall.png"></div>
+    <div class="caption"><b>red-tall.png</b> - no width/height: takes its natural 60x120</div>
+  </div>
+
+  <div class="card" id="natural-b">
+    <div class="frame"><img src="app:///blue-wide.jpg"></div>
+    <div class="caption"><b>blue-wide.jpg</b> - no width/height: takes its natural 160x60</div>
+  </div>
+
+  <div class="card" id="shrunk">
+    <div class="frame"><img src="app:///stripes.gif"></div>
+    <div class="caption"><b>stripes.gif</b> - <code>width:40px</code> only: height follows at 40 (natural is 80x80, 1:1)</div>
+  </div>
+
+  <div class="card" id="stretched">
+    <div class="frame"><img src="app:///logo.bmp"></div>
+    <div class="caption"><b>logo.bmp</b> - <code>width:96px;height:48px</code>: stretched 2:1 over its natural 48x48 square (<code>object-fit: fill</code>, the CSS default - no aspect-ratio preservation when both are set)</div>
+  </div>
+
+  <div class="card" id="missing">
+    <div class="frame"><img src="app:///does-not-exist.png"></div>
+    <div class="caption"><b>does-not-exist.png</b> - a 404: paints nothing, no placeholder, no crash</div>
+  </div>
+  <div class="card" id="animated">
+    <div class="frame"><img src="app:///animated.gif" width="64" height="64" alt="Animated dots"></div>
+    <div class="caption"><b>animated.gif</b> - transparent frames and timed playback</div>
+  </div>
+  <div class="card" id="animated-background">
+    <div class="frame" role="img" aria-label="Animated dots background" style="width:128px;height:128px;background-image:url(app:///animated.gif)"></div>
+    <div class="caption"><b>GIF background</b> - the same frames, tiled as a CSS background</div>
+  </div>
+  <div class="card" id="animated-webp">
+    <div class="frame"><img src="app:///animated.webp" width="64" height="64" alt="Animated orange dots"></div>
+    <div class="caption"><b>animated.webp</b> - smooth alpha edges and timed WebP frames</div>
+  </div>
+  <div class="card" id="animated-webp-background">
+    <div class="frame" role="img" aria-label="Animated WebP background" style="width:128px;height:128px;background-image:url(app:///animated.webp)"></div>
+    <div class="caption"><b>WebP background</b> - the same frames, tiled as a CSS background</div>
+  </div>
+</div>

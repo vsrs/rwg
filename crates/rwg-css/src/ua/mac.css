@@ -1,0 +1,320 @@
+/* The macOS theme (ADR-0256), after base.css: how the controls, the
+   selection, the focus ring, dialogs, dropdowns and tips look - AppKit's
+   own, measured from NSButton, NSTextField, NSPopUpButton, NSMenu and the
+   tool tip on macOS 27 (regular size, 13px type). The colours that are
+   the user's - the accent, the selection, the window - are system colours
+   (ADR-0257), so the controls follow a change of accent. A whole rule
+   lives here when it mixes look and structure (button, input, select,
+   dialog, ...); one property is set in one place only. */
+/* UA-wide knobs an app overrides once, on `:root` (ADR-0073):
+   --rwg-check-size  the checkbox / radio box, both the `input` form and the
+                     container form's `indicator` (ADR-0056, ADR-0072)
+   --rwg-check-gap   the container form's space between that box and its
+                     caption (ADR-0192) */
+:root { --rwg-check-size: 14px; --rwg-check-gap: 6px; }
+/* a text control's selection (ADR-0194): the system's, grey while the
+   window is inactive, as AppKit's text views do */
+::selection { background-color: Highlight; }
+body:window-inactive ::selection { background-color: #dcdcdc; }
+/* the inherited defaults live on the root (ADR-0073): AppKit's system
+   font at its size, the label colour */
+html {
+    font-family: system-ui;
+    font-size: 13px;
+    line-height: 1.23;
+    color: rgba(0, 0, 0, 0.85);
+}
+body { background-color: sys-color(window); }
+
+pre, code, kbd, samp, tt { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* the hand is for links only; controls keep the arrow */
+a {
+    color: LinkText;
+    cursor: pointer;
+}
+
+/* The keyboard focus ring (ADR-0056): AppKit's - the focus colour, a
+   translucent accent, around the control. A mouse click rings nothing
+   but a text field, which AppKit rings whenever it has the focus. */
+:focus-visible:not(textarea) { outline: 3px solid sys-color(focusring); outline-offset: 0; }
+
+hr { height: 1px; background-color: rgba(0, 0, 0, 0.1); margin: 0.5em 0; border: none; }
+fieldset { border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; }
+/* gauges (ADR-0265): a meter's bar by the region of its value */
+progress, meter { background-color: rgba(0, 0, 0, 0.1); border-radius: 999px; }
+progress bar { background-color: #007aff; border-radius: 999px; }
+meter {
+    & bar { background-color: #34c759; border-radius: 999px; }
+    & bar.suboptimum { background-color: #ffcc00; }
+    & bar.even-less-good { background-color: #ff3b30; }
+}
+
+/* a push button: white, rounded, a hairline edge darker at the bottom
+   (AppKit's soft shadow, with no blur to draw); pressed, grey */
+button[type=split] {
+    background-color: #ffffff;
+    &:hover, &:active { background-color: #ffffff; }
+    &:primary-hover { background-color: #f0f0f0; }
+    &:primary-active { background-color: #dedede; }
+    arrow { background-color: #ffffff; border-color: #c0c0c0; color: ButtonText;
+        &.hover { background-color: #f0f0f0; }
+        &.active { background-color: #dedede; }
+    }
+    &:disabled { color: #999999; }
+    &:disabled arrow { color: #999999; }
+}
+[popup] { padding: 8px; background-color: #f6f6f6; color: #222222; border: 1px solid #c0c0c0; border-radius: 6px; }
+menu[popup] > li:kbd-hover,
+[popup] [role=menuitem]:kbd-hover { background-color: AccentColor; color: AccentColorText; }
+[popup] li[disabled], [popup] [role=menuitem][disabled] { color: #999999; background-color: transparent; }
+
+button {
+    display: inline-block;
+    padding: 2px 10px;
+    background-color: ButtonFace;
+    color: ButtonText;
+    border: 0.5px solid rgba(0, 0, 0, 0.12);
+    border-bottom-color: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+    text-align: center;
+    /* its content centred vertically, as browsers do (ADR-0156) */
+    align-content: center;
+    &:active { background-color: #e6e6e6; }
+    &:disabled { color: GrayText; background-color: rgba(255, 255, 255, 0.5); }
+}
+/* `<input>` buttons look like `<button>`; their `value` is the label
+   their behavior paints (ADR-0189) */
+input[type=submit], input[type=button], input[type=reset] {
+    padding: 2px 10px;
+    background-color: ButtonFace;
+    color: ButtonText;
+    border: 0.5px solid rgba(0, 0, 0, 0.12);
+    border-bottom-color: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+    text-align: center;
+    align-content: center;
+    cursor: default;
+    &:active { background-color: #e6e6e6; }
+    &:disabled { color: GrayText; background-color: rgba(255, 255, 255, 0.5); }
+}
+/* what Enter presses (ADR-0189): the accent, white text */
+button[role=default], input[role=default] {
+    background-color: AccentColor;
+    color: AccentColorText;
+    border-color: transparent;
+    &:active { background-color: color-mix(in srgb, AccentColor 85%, black); }
+}
+
+/* a text field: square, a hairline edge darker at the bottom; 21px tall
+   with its edge, as AppKit's (a line and 4px of room are its content,
+   rwg-layout's natural size) */
+input, textarea {
+    display: inline-block;
+    padding: 0 4px;
+    background-color: Field;
+    color: FieldText;
+    border: 0.5px solid rgba(0, 0, 0, 0.13);
+    border-bottom-color: rgba(0, 0, 0, 0.25);
+    border-radius: 0;
+}
+/* AppKit rings a text field whenever it has the focus, a click too */
+input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=reset]):focus {
+    outline: 3px solid sys-color(focusring);
+    outline-offset: 0;
+}
+
+/* checkbox / radio (ADR-0056): a real, CSS-styleable box; the mark
+   itself is native paint in the box's `color`. Unchecked, white with a
+   hairline edge; checked, the accent with a white mark; disabled, the
+   mark in GrayText (ADR-0268). Overrides
+   `input`'s own padding (an attribute selector beats a bare type one).
+   On a line it sits on the baseline, which its layout puts so that its
+   box centres on the caption's capitals (ADR-0193). */
+input[type=checkbox], input[type=radio] {
+    display: inline-block;
+    width: var(--rwg-check-size);
+    height: var(--rwg-check-size);
+    padding: 0;
+    background-color: #ffffff;
+    border: 0.5px solid rgba(0, 0, 0, 0.25);
+    border-bottom-color: rgba(0, 0, 0, 0.35);
+    border-radius: 4px;
+    color: AccentColorText;
+    &:checked, &:indeterminate {
+        background-color: AccentColor;
+        border-color: transparent;
+    }
+    &:disabled {
+        background-color: rgba(255, 255, 255, 0.5);
+        border-color: rgba(0, 0, 0, 0.1);
+        color: GrayText;
+    }
+}
+input[type=radio] { border-radius: 999px; }
+
+/* container checkbox / radio (ADR-0072): `<button type=checkbox>any
+   content</button>`; the indicator is the virtual part `indicator`
+   (ADR-0062), its `color` the mark's. */
+button[type=checkbox], button[type=radio] {
+    /* the indicator at the start of the inline-start padding, then the
+       gap (ADR-0192); on the right in a right-to-left one (ADR-0202) */
+    padding: 2px 6px;
+    padding-inline-start: calc(var(--rwg-check-size) + 1px + var(--rwg-check-gap));
+    background-color: transparent;
+    border: none;
+    text-align: start;
+    &:active, &:disabled { background-color: transparent; }
+    indicator {
+        width: var(--rwg-check-size);
+        height: var(--rwg-check-size);
+        background-color: #ffffff;
+        border: 0.5px solid rgba(0, 0, 0, 0.25);
+        border-radius: 4px;
+        color: AccentColorText;
+    }
+    &:checked indicator, &:indeterminate indicator {
+        background-color: AccentColor;
+        border-color: transparent;
+    }
+    &:disabled indicator {
+        background-color: rgba(255, 255, 255, 0.5);
+        border-color: rgba(0, 0, 0, 0.1);
+        color: GrayText;
+    }
+}
+button[type=radio] indicator { border-radius: 999px; }
+
+/* select (ADR-0057) as NSPopUpButton: a push button with the up / down
+   arrows in an accent square at its end - the virtual part `arrow`
+   (ADR-0256), its `color` the arrows'. The label and the arrows are
+   native paint (behavior/select.rs). */
+select {
+    display: inline-block;
+    vertical-align: middle;
+    /* 20px tall with its edge, the arrow 2px in from it */
+    padding: 0 2px 0 8px;
+    line-height: 15px;
+    background-color: ButtonFace;
+    color: ButtonText;
+    border: 0.5px solid rgba(0, 0, 0, 0.12);
+    border-bottom-color: rgba(0, 0, 0, 0.25);
+    border-radius: 6px;
+    cursor: default;
+    arrow {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background-color: AccentColor;
+        color: AccentColorText;
+        arrow-shape: updown;
+    }
+    &:disabled {
+        color: GrayText;
+        background-color: rgba(255, 255, 255, 0.5);
+        arrow { background-color: transparent; color: GrayText; }
+    }
+}
+/* its dropdown, a view in a window of its own (ADR-0222), as NSMenu: the
+   rows inset, the current one - the keyboard's or the pointer's,
+   `:kbd-hover` - the accent with white text, the chosen one checked */
+rwg-picker {
+    display: block;
+    box-sizing: border-box;
+    /* its rows' height, at most its window's: then it scrolls */
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 5px 0;
+    background-color: #f6f6f6;
+    border: 0.5px solid rgba(0, 0, 0, 0.25);
+    & option {
+        display: block;
+        margin-inline: 5px;
+        /* 24px rows, as NSMenu's */
+        padding-block: 4px;
+        padding-inline: 0 12px;
+        border-radius: 5px;
+        white-space: nowrap;
+        /* the check mark's column (an element, not `::before`, which
+           would make every element of a page compute one) */
+        & rwg-check {
+            display: inline-block;
+            width: 21px;
+            text-align: center;
+        }
+        &:kbd-hover { background-color: AccentColor; color: AccentColorText; }
+        &:disabled { color: GrayText; }
+    }
+}
+/* a hover tip shown as a view (ADR-0223): `<rwg-tip>` holds its root, a
+   `[role=tooltip]` element. AppKit's tool tip: light grey, a hairline
+   edge, small type; any page rule wins (`popup[role=tooltip] { ... }`) */
+rwg-tip {
+    display: block;
+    background-color: #e7e6e5;
+    & > [role=tooltip] {
+        display: block;
+        max-width: 400px;
+        box-sizing: border-box;
+        padding: 2px 6px;
+        border: 0.5px solid #b5b4b3;
+        color: #464545;
+        background-color: #e7e6e5;
+        font-family: system-ui, sans-serif;
+        font-size: 11px;
+        font-weight: normal;
+        font-style: normal;
+        line-height: 1.3;
+        white-space: normal;
+    }
+    & > popup.rwg-text { white-space: pre-wrap; }
+}
+
+/* a dialog in the page, as a sheet: the window's colour, rounded, a deep
+   shadow */
+dialog {
+    display: none;
+    behavior: dialog;
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    margin: 0 auto;
+    padding: 20px;
+    border: 0.5px solid rgba(0, 0, 0, 0.2);
+    border-radius: 10px;
+    background-color: sys-color(window);
+    color: rgba(0, 0, 0, 0.85);
+    &[open] { display: block; }
+    &:modal {
+        position: fixed;
+        top: 15%;
+        max-height: calc(70%);
+        overflow: auto;
+        interactivity: auto;
+        z-index: 100;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+    /* a dialog in a window of its own (ADR-0188) fills it: the window is
+       the frame, the dialog its content */
+    &:window {
+        position: static;
+        margin: 0;
+        width: auto;
+        max-width: none;
+        max-height: none;
+        border: none;
+        border-radius: 0;
+        z-index: auto;
+    }
+}
+
+/* a split view's divider: a hairline's colour, a 5px grip */
+splitter {
+    display: block;
+    flex: none;
+    width: 5px;
+    cursor: col-resize;
+    background-color: rgba(0, 0, 0, 0.1);
+}

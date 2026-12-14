@@ -1,0 +1,98 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; margin:0; padding:16px 24px; font-size:14px; }
+  h1     { font-size:22px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 14px 0; }
+  .grid  { display:flex; flex-wrap:wrap; gap:14px; }
+  .card  { flex:1 1 360px; background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px; padding:12px 16px; }
+  .card h2 { font-size:13px; text-transform:uppercase; opacity:0.6; margin:0 0 10px 0; }
+  code   { font-family:Consolas, monospace; background-color:#eaeef2; padding:0 3px; border-radius:3px; font-size:12px; }
+
+  /* 1. quote marks */
+  q.big  { font-size:18px; font-style:italic; }
+  q.big::before { content:"\201C"; color:rgb(223, 80, 149); font-size:26px; }
+  q.big::after  { content:"\201D"; color:#8250df; font-size:26px; }
+
+  /* 2. a required field's star */
+  label.req::after { content:" *"; color:#cf222e; font-weight:bold; }
+  label  { display:block; margin:6px 0 2px 0; }
+
+  /* 3. the active tab's underline: a positioned box */
+  .tabs  { display:flex; gap:18px; border-bottom:1px solid #d0d7de; }
+  .tab   { position:relative; padding:6px 2px 8px 2px; cursor:pointer; color:#57606a; }
+  .tab:hover { color:#1b1f23; }
+  .tab.on { color:#0969da; font-weight:bold; }
+  .tab.on::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:3px;
+                   background-color:#0969da; border-radius:2px; }
+
+  /* 4. a tooltip's arrow */
+  .tip   { position:relative; display:inline-block; margin-top:14px; padding:6px 10px; border-radius:6px;
+           background-color:#24292f; color:#ffffff; }
+  .tip::before { content:""; position:absolute; left:16px; top:-6px; width:12px; height:12px;
+                 background-color:#24292f; transform:rotate(45deg); }
+
+  /* 5. a badge from an attribute */
+  .inbox { position:relative; display:inline-block; padding:6px 12px; border:1px solid #d0d7de; border-radius:6px; }
+  .inbox::after { content:attr(data-count); position:absolute; right:-8px; top:-8px; min-width:12px;
+                  padding:1px 5px; border-radius:9px; background-color:#cf222e; color:#ffffff;
+                  font-size:11px; font-weight:bold; text-align:center; }
+  .inbox[data-count="0"]::after { content:none; }
+  button { margin-left:8px; }
+
+  /* 6. an outside link's arrow, and a hint on hover */
+  a      { color:#0969da; text-decoration:none; cursor:pointer; }
+  a.ext::after { content:" \2197"; font-size:12px; }
+  a.hint:hover::after { content:" \2014  opens in a new window"; color:#57606a; font-size:12px; }
+</style>
+
+<h1>::before and ::after</h1>
+<p class=sub>Every decoration below comes from CSS <code>content</code>; the markup has none of it (ADR-0180).</p>
+
+<div class=grid>
+  <div class=card>
+    <h2>Quote marks</h2>
+    <q class=big id=quote>Simplicity is prerequisite for reliability.</q>
+    <p><code>q::before { content: "\201C" }</code></p>
+  </div>
+  <div class=card>
+    <h2>Required fields</h2>
+    <label class=req for=n>Name</label><input id=n>
+    <label for=e>E-mail</label><input id=e>
+  </div>
+  <div class=card>
+    <h2>Tabs</h2>
+    <div class=tabs>
+      <span class="tab on" id=t1>Overview</span>
+      <span class=tab id=t2>Settings</span>
+      <span class=tab id=t3>History</span>
+    </div>
+    <p>Click a tab: its underline is <code>.tab.on::after</code>, an absolutely positioned box.</p>
+  </div>
+  <div class=card>
+    <h2>Tooltip arrow</h2>
+    <div class=tip id=tip>An arrow made of a rotated <code>::before</code></div>
+  </div>
+  <div class=card>
+    <h2>A badge from an attribute</h2>
+    <div><span class=inbox id=inbox data-count=3>Inbox</span>
+      <button id=more>+1</button><button id=clear>clear</button></div>
+    <p><code>content: attr(data-count)</code>; at zero, <code>content: none</code>.</p>
+  </div>
+  <div class=card>
+    <h2>Links</h2>
+    <p><a class=ext id=ext>An outside link</a></p>
+    <p><a class="ext hint" id=hint>Hover me</a></p>
+  </div>
+</div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  for (const t of document.querySelectorAll(".tab")) {
+    t.on("click", () => {
+      for (const o of document.querySelectorAll(".tab")) o.classList.remove("on");
+      t.classList.add("on");
+    });
+  }
+  const inbox = $("#inbox");
+  $("#more").on("click", () => inbox.setAttribute("data-count", String(Number(inbox.getAttribute("data-count")) + 1)));
+  $("#clear").on("click", () => inbox.setAttribute("data-count", "0"));
+</script>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html><head><title>JS table source</title><style>
+* { box-sizing: border-box; }
+body { margin: 24px; background: #f5f7fb; color: #233249; font: 16px system-ui; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+p { margin: 0 0 20px; }
+#port { height: 420px; overflow: auto; border: 1px solid #c5d3e8; background: white; }
+table { width: 100%; }
+thead { position: sticky; top: 0; background: #e4ecf8; }
+th, td { padding: 10px 14px; border-bottom: 1px solid #dce5f2; text-align: left; }
+th { font-weight: 600; }
+th[field=group] { width: 35%; min-width: 120px; }
+th[field=value] { min-width: 160px; }
+td { vertical-align: middle; }
+tr:state(selected) > td, td:state(selected) { background: #d3e5ff; }
+input { width: 100%; font: inherit; }
+</style></head><body>
+<h1>5,000 records from a JavaScript source</h1>
+<p>Click a heading to sort. Drag its edge to resize. Select a value and press F2 to edit.</p>
+<div id=port><table id=records selection=multiple>
+  <template id=pair>
+    <tr><td field=group header=Group rowspan=2 sortable resizable></td><td field=value header=Value sortable resizable editable></td></tr>
+    <tr><td field=value sortable resizable editable></td></tr>
+  </template>
+  <tbody virtual></tbody>
+</table></div>
+<script>
+const records = document.querySelector('#records');
+records.dataSource = {
+  schema: [
+    {id:'group',label:'Group',capabilities:{sortable:true}},
+    {id:'value',label:'Value',capabilities:{sortable:true,editable:true}}
+  ],
+  edits: new Map(),
+  attach(sink) { this.sink=sink; sink.info({revision:'1',rowCount:5000}); },
+  value(id) { return this.edits.get(id) ?? `Record ${String(id-1).padStart(6,'0')}`; },
+  project(request) {
+    if (this.view !== request.view) {
+        const key=request.query.sort[0];
+        this.order=Array.from({length:2500},(_,i)=>i);
+        if (key) this.order.sort((a,b)=>{
+          const x=key.column==='value'?this.value(a*2+1):String(a).padStart(4,'0');
+          const y=key.column==='value'?this.value(b*2+1):String(b).padStart(4,'0');
+          return (x<y?-1:x>y?1:0)*(key.descending?-1:1);
+        });
+        this.view=request.view;
+    }
+    return this.order;
+  },
+  locate(request) {
+    const id=Number(request.row), order=this.project(request);
+    const group=order.indexOf(Math.floor((id-1)/2));
+    this.sink.found({...request,found:group<0?null:{id:request.row,position:group*2+(id-1)%2}});
+  },
+  request(request) {
+    const sink=this.sink;
+    // Promise completion may also be driven by an application service/timer.
+    return Promise.resolve().then(() => {
+      if (!sink.isAlive) return;
+      const order=this.project(request);
+      const start=Math.floor(Number(request.range.start)/2)*2;
+      const end=Math.min(5000, Math.ceil(Number(request.range.end)/2)*2);
+      const blocks=[];
+      for (let p=start; p<end; p+=2) {
+        const group=order[p/2];
+        const a=group*2+1, b=a+1;
+        blocks.push({template:'pair',rows:[
+          {id:a,fields:{group:`Group ${String(group).padStart(4,'0')}`,value:this.value(a)}},
+          {id:b,fields:{value:this.value(b)}}
+        ]});
+      }
+      sink.info({view:request.view,revision:request.revision,rowCount:5000});
+      sink.rows({...request,start,blocks,reachedEnd:end===5000});
+    });
+  },
+  edit(request) {
+    const value=String(request.value).trim();
+    if (!value) this.sink.edited({...request,outcome:{rejected:'A value is required'}});
+    else {
+      this.edits.set(Number(request.row),value);
+      this.sink.edited({...request,outcome:{accepted:value}});
+    }
+  },
+  detach() { this.sink=null; }
+};
+</script></body></html>

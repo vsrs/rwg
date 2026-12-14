@@ -1,0 +1,21 @@
+[package]
+name = "rwg-example-images"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "images"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }
+
+[features]
+default = ["animated-gif", "animated-webp"]
+animated-gif = ["rwg/animated-gif"]
+animated-webp = ["rwg/animated-webp"]

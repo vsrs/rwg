@@ -1,0 +1,25 @@
+
+<title>rwg - plain title</title>
+
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    background-color: #f4f5f7;
+    color: #1b1f23;
+  }
+  .content { padding: 24px; }
+  .content h1 { font-size: 20px; margin: 0 0 8px 0; }
+  .content p { color: #57606a; line-height: 1.5; max-width: 60ch; }
+</style>
+
+<div class="content">
+  <h1>Plain title bar (ADR-0058)</h1>
+  <p>
+    <code>&lt;title&gt;</code> here is plain text - no element children - so
+    this window has an ordinary, OS-drawn caption exactly like any other
+    Win32 window. None of ADR-0058's custom-chrome machinery
+    (<code>DwmExtendFrameIntoClientArea</code>, the hand-rolled
+    <code>WM_NCCALCSIZE</code>/<code>WM_NCHITTEST</code>) runs for this window
+    at all.
+  </p>
+</div>

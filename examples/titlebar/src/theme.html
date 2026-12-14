@@ -1,0 +1,70 @@
+<!doctype html><html><body>
+<title type="system" material="mica titlebar">
+  <div class="caption" style="app-region:drag">
+    <span role="label" style="app-region:drag">CSS caption theme</span>
+  </div>
+</title>
+<style>
+  :root { color-scheme:light dark; --paper:#f4f5f7; --ink:#202124; }
+  :root[data-theme=light] { color-scheme:light; }
+  :root[data-theme=dark] { color-scheme:dark; }
+  :root:dark { --paper:#202124; --ink:#eeeeee; }
+  html,body { margin:0; height:100%; color:var(--ink); font:14px system-ui; }
+  body { background-color:var(--paper); }
+  title { display:flex; height:48px; }
+  .caption { display:flex; flex:1; align-items:center; padding-left:16px; }
+  title[type=system-light] { color:#202124; }
+  title[type=system-dark] { color:#eeeeee; }
+  main { padding:24px; }
+  button { margin-right:8px; }
+  .caption-modal { min-width:360px; }
+  input { display:block; width:320px; margin:16px 0; }
+</style><main>
+  <p>CSS changes the content and native frame without replacing the window.</p>
+  <button id=light>Light (F6)</button><button id=dark>Dark (F7)</button><button id=auto>Auto (F8)</button>
+  <button id=modal>Dialog (F9)</button>
+  <input id=state value="retained state" aria-label="Retained state">
+  <p>Type in the field, then use F6/F7/F8: focus and text must survive.</p>
+  <p>Explicit system-light/system-dark keep their caption theme when CSS disagrees.</p>
+</main>
+<script>
+  const root = document.documentElement;
+  const edit = document.querySelector('#state');
+  let dialogSerial = 0;
+  function openThemeDialog() {
+    const serial = ++dialogSerial;
+    const focused = document.activeElement;
+    const result = window.showModal(
+      '<p>F6/F7/F8 change theme; F9 opens a nested dialog.</p>' +
+      '<input autofocus value="Dialog state">' +
+      '<button role=cancel>Cancel</button>',
+      { window:true, title:'Caption theme dialog ' + serial, class:'caption-modal' });
+    result.then(value => console.log('CAPTION_MODAL_CLOSED ' + serial + ' ' +
+      (value === null && document.activeElement === focused ? 1 : 0)));
+  }
+  document.querySelector('#modal').on('click', openThemeDialog);
+  function setTheme(name) {
+    const focused = document.activeElement;
+    const focusedValue = focused && focused.value;
+    const value = edit.value;
+    root.setAttribute('data-theme', name);
+    // rAF runs before restyle. Read the used scheme on the following frame.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const dark = document.querySelector(':root:dark') !== null;
+      console.log('CAPTION_THEME ' + name + ' ' + (dark ? 1 : 0) + ' ' +
+        (document.activeElement === focused && edit.value === value &&
+          (!focused || focused.value === focusedValue) ? 1 : 0) + ' ' +
+        (edit.value !== 'retained state' ? 1 : 0));
+    }));
+  }
+  for (const name of ['light','dark','auto']) {
+    document.querySelector('#' + name).on('click', () => setTheme(name));
+  }
+  document.on('keydown', e => {
+    if (e.key === 'F9') { e.preventDefault(); openThemeDialog(); return; }
+    const name = e.key === 'F6' ? 'light' : e.key === 'F7' ? 'dark' : e.key === 'F8' ? 'auto' : null;
+    if (name) { e.preventDefault(); setTheme(name); }
+  });
+  edit.focus();
+  requestAnimationFrame(() => requestAnimationFrame(() => console.log('CAPTION_READY ' + (document.querySelector(':root:dark') !== null ? 1 : 0))));
+</script></body></html>

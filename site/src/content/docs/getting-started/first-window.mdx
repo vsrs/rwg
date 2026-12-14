@@ -1,0 +1,109 @@
+---
+title: Your first window
+description: Build a native rwg window with a button and a click handler, from an empty cargo project.
+done: true
+---
+
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components';
+import rustHost from '/examples/hello/src/main.rs?raw';
+import interfaceHtml from '/examples/hello/src/page.html?raw';
+
+export function listing(source) {
+  return source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+    .replace(/^(?:[ \t]*\/\/![^\n]*(?:\n|$)|[ \t]*\n)+/, '')
+    .replace(/\n$/, '');
+}
+
+In this section you build a small but complete rwg application: a window with a heading, a paragraph, and a button that counts clicks. The interface lives in one HTML file; the Rust host is a small `main` function.
+
+The finished project is `site/examples/hello` in the repository - you can run it directly, but building it yourself once is the point.
+
+## 1. Create the project
+
+```sh
+cargo new hello-rwg
+cd hello-rwg
+```
+
+Add rwg to the project:
+
+```sh
+cargo add rwg
+```
+
+## 2. The Rust host
+
+Replace `src/main.rs` with:
+
+<Code code={listing(rustHost)} lang="rust" />
+
+Two things happen here:
+
+- `include_str!("page.html")` embeds the HTML file into the executable at compile time, so the application is a single binary with no assets to ship alongside.
+- `rwg::run_window("My first rwg window", HTML)` creates a native window, loads the document into it, and runs the event loop until the window closes.
+
+## 3. The interface
+
+Create `src/page.html`:
+
+<Code code={listing(interfaceHtml)} lang="html" />
+
+The file is an ordinary HTML fragment: a `<style>` block, some markup, and a `<script>` block.
+
+No `<html>` or `<body>` tags - a document doesn't need them, the parser wraps loose content into both itself: [elements](/html/elements/#html-and-body-are-optional).
+
+The script uses the DOM API you know - `querySelector`, `textContent` - plus rwg's shorthands:
+
+| Shorthand | Equivalent to | Used for |
+| --------- | ------------- | -------- |
+| `$(selector)` | [`document.querySelector(selector)`](/script/dom-api/#document) | Grabbing the first matching element |
+| `el.on(type, fn)` | `el.addEventListener(type, fn)` | Attaching an event listener |
+| `el.on(type, selector, fn)` | attaches `fn` to `type` events on descendants matching `selector` inside `el` | [Delegated event listener](/script/events/) |
+
+You can attach the listener to the button itself, or to the document and let the click bubble up to a delegated handler. The document handler catches the same click through the document without selecting the button first. See the [Events reference](/script/events/) for the full listener API.
+
+## 4. Run it
+
+```sh
+cargo run
+```
+
+The first build takes a few minutes; after that, rebuilds are quick. A window appears. Hover the button to see the `:hover` style, click it to count.
+
+There is no hot reload: edit `page.html`, stop the app, `cargo run` again. This edit/run loop is the normal rwg development cycle.
+
+## What just happened
+
+Behind the scenes, in order:
+
+1. The host parsed your HTML into a **document** - a DOM tree living on the UI thread.
+2. The inline script ran during `load_html` and attached the click listener, before layout or native presentation.
+3. The style system applied the user-agent stylesheet, then yours, computing styles for the rendered tree.
+4. The layout engine placed the boxes; the painter recorded a **display list** of drawing commands.
+5. The window host replayed the display list - through Direct2D on Windows, CoreGraphics on macOS - and showed the frame. Each later click updated the paragraph's text and marked work for the next **frame**, which updated layout and paint.
+
+That last sentence is the engine's core loop, and it is worth a section of its own: [the frame](/concepts/the-frame/).
+
+## Troubleshooting
+
+The first build compiles the engine and its native dependencies and takes a few minutes.
+
+<Tabs>
+  <TabItem label="Windows">
+
+  - **A missing C compiler.** Rust alone is not enough - the scripting runtime is C code. Install Visual Studio Build Tools with the "Desktop development with C++" workload and retry.
+  - **A missing Windows SDK.** The Direct2D/DirectWrite bindings need it; it is part of the same workload.
+  - **An old toolchain.** `rustc --version` must report 1.98 or later.
+
+  </TabItem>
+  <TabItem label="macOS">
+
+  - **A missing C compiler.** Install the Xcode Command Line Tools: `xcode-select --install`.
+  - **An old toolchain or OS.** `rustc --version` must report 1.98 or later; the host needs macOS 13 or later. The macOS host is younger than the Windows one and rougher around the edges, but the same project builds and runs.
+
+  </TabItem>
+</Tabs>
+
+### Everywhere
+
+- **The window appears but the button does nothing:** script errors go to the diagnostics sink, which prints to stderr by default. Run from a terminal and watch for messages.

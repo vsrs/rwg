@@ -1,0 +1,62 @@
+# `accesskit_windows` 0.35.2, rwg's own copy: upstream's code, with the
+# access key and the keyboard shortcut published to UI Automation. See
+# README.md and ADR-0226.
+
+[package]
+edition = "2024"
+rust-version = "1.87"
+name = "rwg-accesskit-windows"
+version = "0.35.2"
+authors = ["The AccessKit contributors"]
+description = "AccessKit's Windows adapter, with access keys and keyboard shortcuts, for rwg"
+readme = "README.md"
+keywords = [
+    "gui",
+    "ui",
+    "accessibility",
+]
+categories = ["gui"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/AccessKit/accesskit"
+
+[lib]
+name = "rwg_accesskit_windows"
+path = "src/lib.rs"
+
+[features]
+default = []
+table = ["windows/Win32_System_Threading"]
+tree = []
+vtree = ["tree", "windows/Win32_System_Threading"]
+
+[dependencies.accesskit]
+version = "0.25.2"
+
+[dependencies.accesskit_consumer]
+version = "0.39.2"
+
+[dependencies.hashbrown]
+version = "0.17"
+features = ["default-hasher"]
+default-features = false
+
+[dependencies.static_assertions]
+version = "1.1.0"
+
+[dependencies.windows]
+version = "0.62.0"
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[dependencies.windows-core]
+version = "0.62.0"

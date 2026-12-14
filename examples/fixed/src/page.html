@@ -1,0 +1,190 @@
+<style>
+  html   { scroll-padding-top: 64px; }
+  body   { background-color:#f4f5f7; color:#1b1f23; margin:0; font-size:14px; }
+  main   { padding:64px 260px 40px 32px; line-height:1.5; }
+  h2     { font-size:20px; margin:24px 0 4px 0; }
+  .dim   { opacity:0.55; }
+  code   { font-family:Consolas, monospace; background-color:#eaeef2; padding:0 3px; border-radius:3px; }
+
+  /* the header bar, across the window's top */
+  #top   { position:fixed; top:0; left:0; right:0; height:48px; display:flex; align-items:center;
+           gap:18px; padding:0 20px; background-color:#24292f; color:#ffffff; z-index:1; }
+  #top b { font-size:16px; margin-right:12px; }
+  #top a { color:#d0d7de; text-decoration:none; padding:4px 8px; border-radius:6px; cursor:pointer; }
+  #top a:hover { background-color:#3d444d; color:#ffffff; }
+
+  /* the contents panel: between the header and the window's bottom */
+  #toc   { position:fixed; top:64px; right:16px; bottom:84px; width:220px; overflow:auto;
+           background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px; padding:8px; }
+  #toc h3 { margin:2px 6px 6px 6px; font-size:13px; text-transform:uppercase; opacity:0.6; }
+  #toc a { display:block; padding:4px 8px; border-radius:6px; color:#1b1f23; text-decoration:none; cursor:pointer; }
+  #toc a:hover { background-color:#ddf4ff; color:#0969da; }
+
+  /* the corners */
+  #up    { position:fixed; right:24px; bottom:20px; width:52px; height:52px; border-radius:26px;
+           padding:0; border:none; background-color:#0969da; color:#ffffff; font-size:20px; z-index:2; cursor:pointer; }
+  #up:hover { background-color:#0550ae; }
+  #toast { position:fixed; left:24px; bottom:20px; padding:10px 16px; border-radius:8px;
+           background-color:#1b1f23; color:#ffffff; opacity:0; transition:opacity 250ms; }
+  #toast.show { opacity:1; }
+
+  /* fixed although inside a positioned card */
+  .card  { position:relative; margin:12px 0; padding:16px; height:60px; border:2px dashed #8250df;
+           border-radius:10px; background-color:#fbefff; }
+  #badge { position:fixed; left:24px; bottom:84px; padding:6px 10px; border-radius:6px;
+           background-color:#8250df; color:#ffffff; font-size:12px; }
+
+  /* a panel that slides in: its `transform` contains the close button,
+     which is `position: fixed` too, and so rides along */
+  #drawer { position:fixed; top:48px; right:0; bottom:0; width:280px; z-index:3; padding:16px;
+            background-color:#ffffff; border-left:1px solid #d0d7de; box-shadow:0 0 16px rgba(0,0,0,0.15);
+            transform:translateX(320px); visibility:hidden;
+            transition:transform 250ms ease-out, visibility 250ms; }
+  /* hidden while closed, so Tab doesn't stop on its close button; the
+     visibility transition keeps it shown while it slides out */
+  #drawer.open { transform:translateX(0px); visibility:visible; }
+  #drawer h3 { margin:0 0 8px 0; font-size:16px; }
+  #close { position:fixed; top:10px; right:10px; width:28px; height:28px; padding:0; border:none;
+           border-radius:14px; background-color:#eaeef2; cursor:pointer; }
+  #close:hover { background-color:#d0d7de; }
+  #open  { margin-left:auto; padding:4px 10px; border:none; border-radius:6px; font:inherit;
+           color:#ffffff; background-color:#0969da; cursor:pointer; }
+  #open:hover { background-color:#0550ae; }
+  #top kbd { font-family:Consolas, monospace; font-size:11px; opacity:0.75; }
+</style>
+
+<div id=top>
+  <b>position: fixed</b>
+  <a data-to="intro">Intro</a>
+  <a data-to="panel">Panel</a>
+  <a data-to="card">Card</a>
+  <a data-to="limits">Limits</a>
+  <button id=open title="Open the panel (Ctrl+B)">Panel <kbd>Ctrl+B</kbd></button>
+</div>
+
+<div id=toc>
+  <h3>Contents</h3>
+    <a href="#intro" data-to="intro">1. What fixed means</a>
+    <a href="#header" data-to="header">2. The header bar</a>
+    <a href="#panel" data-to="panel">3. The contents panel</a>
+    <a href="#corners" data-to="corners">4. The corners</a>
+    <a href="#card" data-to="card">5. Fixed inside a positioned card</a>
+    <a href="#hover" data-to="hover">6. Hover and click</a>
+    <a href="#limits" data-to="limits">7. What isn't modelled</a>
+    <a href="#end" data-to="end">8. The end</a>
+    <a href="#intro" data-to="intro" class=dim>again: What fixed means</a>
+    <a href="#header" data-to="header" class=dim>again: The header bar</a>
+    <a href="#panel" data-to="panel" class=dim>again: The contents panel</a>
+    <a href="#corners" data-to="corners" class=dim>again: The corners</a>
+    <a href="#card" data-to="card" class=dim>again: Fixed inside a positioned card</a>
+    <a href="#hover" data-to="hover" class=dim>again: Hover and click</a>
+    <a href="#limits" data-to="limits" class=dim>again: What isn't modelled</a>
+    <a href="#end" data-to="end" class=dim>again: The end</a>
+    <a href="#intro" data-to="intro" class=dim>again: What fixed means</a>
+    <a href="#header" data-to="header" class=dim>again: The header bar</a>
+    <a href="#panel" data-to="panel" class=dim>again: The contents panel</a>
+    <a href="#corners" data-to="corners" class=dim>again: The corners</a>
+    <a href="#card" data-to="card" class=dim>again: Fixed inside a positioned card</a>
+    <a href="#hover" data-to="hover" class=dim>again: Hover and click</a>
+</div>
+
+<main>
+  <section id=intro>
+    <h2>1. What fixed means</h2>
+    <p>A fixed box leaves the flow and is placed against the window, not its parent. Its <code>top</code>, <code>right</code>, <code>bottom</code> and <code>left</code>, its percentages and a shrink-to-fit width all resolve against the window less the page scrollbar. The page scrolls under it; it never moves.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=header>
+    <h2>2. The header bar</h2>
+    <p>The bar across the top is <code>position: fixed; top: 0; left: 0; right: 0</code>. The page keeps out from under it with a top padding, and <code>scroll-padding-top</code> makes the contents links stop below it.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=panel>
+    <h2>3. The contents panel</h2>
+    <p>The panel on the right is fixed between the header and the bottom of the window (<code>top</code> and <code>bottom</code> both set, so its height follows the window). It has more links than fit, so it scrolls on its own; the page doesn't.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=corners>
+    <h2>4. The corners</h2>
+    <p>The round button bottom right and the toast bottom left are fixed with <code>bottom</code> insets. The button has <code>z-index: 2</code>, so it stays over the toast where they would meet.</p>
+    <p><button id=show>Show a toast</button></p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=card>
+    <h2>5. Fixed inside a positioned card</h2>
+    <p>The purple badge in the bottom-left corner is written inside the card below, which is <code>position: relative</code>. An absolute box would sit in the card; a fixed one sits in the window.</p>
+    <div class=card>A positioned card (<code>position: relative</code>).
+      <div id=badge>fixed, written inside the card</div>
+    </div>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=hover>
+    <h2>6. Hover and click</h2>
+    <p>The fixed boxes are hit where they are drawn, at any scroll: hover a link in the header or the panel, click the button. A hover repaints just the box, in place.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=limits>
+    <h2>7. What isn't modelled</h2>
+    <p>A fixed box always paints over the page, whatever its <code>z-index</code>, and an <code>auto</code> inset puts it at the window's edge rather than where it would have been in the flow. A transformed ancestor <b>does</b> contain it, as in a browser: open the panel from the header, and its close button, fixed too, slides in with it.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+  <section id=end>
+    <h2>8. The end</h2>
+    <p>That's all. Scroll back up with the button, or press Home.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+    <p class=dim>Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go. Scrolling text so the page has somewhere to go.</p>
+  </section>
+</main>
+
+<button id=up title="Back to top">Up</button>
+<div id=toast>Saved. This toast is fixed too.</div>
+
+<div id=drawer>
+  <h3>A sliding panel</h3>
+  <p>It slides with <code>transform</code>. The round button is <code>position: fixed; top: 10px; right: 10px</code>:
+     the panel's <code>transform</code> makes the panel its containing block, so it sits in the panel's corner and
+     moves with it, not in the window's.</p>
+  <p>From the keyboard: <b>Ctrl+B</b> opens and closes it, <b>Esc</b> closes it; Tab reaches the
+     <b>Panel</b> button, and focus goes to the close button as the panel opens and back as it closes.</p>
+  <button id=close title="Close">x</button>
+</div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  // a contents link scrolls its section to just below the header
+  for (const a of document.querySelectorAll("[data-to]")) {
+    a.on("click", e => {
+      e.preventDefault();
+      $("#" + a.getAttribute("data-to")).scrollIntoView({ behavior: "smooth" });
+    });
+  }
+  $("#up").on("click", () => scrollTo({ top: 0, behavior: "smooth" }));
+  // the panel: the button, Ctrl+B and Esc; focus follows it in and out
+  const drawer = $("#drawer");
+  const isOpen = () => drawer.classList.contains("open");
+  const openPanel = () => { drawer.classList.add("open"); $("#close").focus(); };
+  const closePanel = () => { drawer.classList.remove("open"); $("#open").focus(); };
+  $("#open").on("click", () => isOpen() ? closePanel() : openPanel());
+  $("#close").on("click", closePanel);
+  document.on("keydown", e => {
+    if (e.ctrlKey && (e.code === "KeyB")) {
+      e.preventDefault();
+      isOpen() ? closePanel() : openPanel();
+    } else if (e.key === "Escape" && isOpen()) {
+      closePanel();
+    }
+  });
+  let hide = 0;
+  $("#show").on("click", () => {
+    $("#toast").classList.add("show");
+    clearTimeout(hide);
+    hide = setTimeout(() => $("#toast").classList.remove("show"), 2000);
+  });
+</script>

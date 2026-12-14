@@ -1,0 +1,27 @@
+<!-- shot
+width: 420
+-->
+<style>
+  #shot { display: grid; grid-template-columns: 130px 220px; gap: 8px 12px; }
+  .box {
+    width: 220px;
+    padding: 4px 6px;
+    border: 1px solid #c9d2cc;
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+  }
+  .label { font-family: ui-monospace, monospace; font-size: 13px; }
+  .path { overflow-wrap: anywhere; }
+  .hash { word-break: break-all; }
+  @media (prefers-color-scheme: dark) {
+    .box { border-color: #2d4237; }
+  }
+</style>
+<div id="shot">
+  <div class="label">(default)</div>
+  <div class="box">C:\Users\me\AppData\Local\rwg\cache</div>
+  <div class="label">overflow-wrap:<br>anywhere</div>
+  <div class="box path">see C:\Users\me\AppData\Local\rwg\cache</div>
+  <div class="label">word-break:<br>break-all</div>
+  <div class="box hash">sha1 a94a8fe5ccb19ba61c4c0873d391e987982fbbd3</div>
+</div>

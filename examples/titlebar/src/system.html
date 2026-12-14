@@ -1,0 +1,84 @@
+
+<title type="system" material="mica-alt titlebar">
+  <div class="titlebar" style="app-region: drag">
+    <!-- app-region isn't inherited (ADR-0058) -- without its own `drag`
+         mark, clicking directly on this label's glyphs would hit a `none`
+         element and not move the window. -->
+    <span class="brand" role="label" style="app-region: drag">rwg - system buttons</span>
+  </div>
+</title>
+
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    background-color: #f4f5f7;
+    color: #1b1f23;
+  }
+
+  /* `<title>` itself becomes the flex container (its own UA `display: none`
+     is overridden to `block` only when *this* rule doesn't already say
+     otherwise, ADR-0058 point 2) so its one child, `.titlebar`, stretches
+     (flex's own default `align-items`) to fill whatever height `<title>`
+     ends up with -- its own CSS height, its intrinsic content height, or
+     the host's native-caption-cluster floor (ADR-0058 point 8, whichever is
+     tallest), without `.titlebar` needing a `height: 100%` of its own
+     (percentage heights need a *definite* parent height; a `min-height`-
+     floored auto height isn't one). Un-floored (no author height and
+     shorter than the host's floor), `.titlebar`'s own content stays
+     centered in the *entire* reserved strip instead of just its own
+     shorter box sitting stuck to the top of it. */
+  title { display: flex; }
+  /* No background here on purpose -- see this file's own module doc
+     comment. Dark text by default, matching the native button glyphs'
+     own light-theme tint, when `prefers-color-scheme` resolves to light. */
+  .titlebar {
+    /* `<title>` (above) being `display: flex` only stretches a child's
+       *height* (flex's default cross-axis alignment) -- the *main* axis
+       (width, for `<title>`'s default row direction) does NOT default-
+       stretch a flex item the way ordinary block layout gives every
+       block-level child 100% of its container's width for free. Without
+       `flex: 1` here, `.titlebar` shrinks to its own text's content width,
+       and `app-region: drag` along with it -- most of the caption strip
+       would silently stop moving the window. */
+    flex: 1;
+    display: flex;
+    align-items: center;
+    color: #1b1f23;
+    padding-left: 12px;
+    font-size: 13px;
+  }
+  /* `align-items: center` above centers the *line box*, but a font's own
+     ascent/descent split isn't symmetric around its middle -- more of the
+     line box sits below the baseline than above it, so centered text reads
+     as slightly low. A small upward nudge (visual only, doesn't reflow
+     anything else in `.titlebar`) corrects for it. */
+  .brand {
+    transform: translateY(-1px);
+  }
+  /* `:window-inactive` (ADR-0058 point 6) is the author's own choice, not
+     something DWM's own deactivation handling preempts -- own content,
+     own call. This page chooses to dim it, matching a native title bar's
+     own convention, but nothing requires that. */
+  body:window-inactive .titlebar { color: #6b7280; }
+
+  @media (prefers-color-scheme: dark) {
+    .titlebar { color: #e6e6e6; }
+    body:window-inactive .titlebar { color: #8a8f98; }
+  }
+
+  .content { padding: 24px; }
+  .content h1 { font-size: 20px; margin: 0 0 8px 0; }
+  .content p { color: #57606a; line-height: 1.5; max-width: 60ch; }
+</style>
+
+<div class="content">
+  <h1>System-drawn buttons (ADR-0058, <code>type=system</code>)</h1>
+  <p>
+    The strip above is ordinary markup (drag-marked, so it still moves the
+    window) - but there's no <code>app-region: minimize/maximize/close</code>
+    anywhere on this page. Windows draws and handles those three buttons
+    itself, in the same top-right corner it always would, hover flyout and
+    all - the same way a native window's caption buttons work, just with the
+    rest of the bar replaced by this page's own content.
+  </p>
+</div>

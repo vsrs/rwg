@@ -1,0 +1,155 @@
+<title>rwg - editor</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column;
+    background-color: #1e1e1e; color: #d4d4d4;
+    font-size: 13px;
+  }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+         background-color: #2d2d2d; border-bottom: 1px solid #3c3c3c; }
+  .bar button { background-color: #3a3d41; color: #e0e0e0; border: 1px solid #4a4d51;
+                border-radius: 4px; padding: 3px 10px; }
+  .bar button:hover { background-color: #45494e; }
+  #status { margin-left: 12px; color: #9da5b4; }
+  .panes { flex: 1; display: flex; gap: 1px; background-color: #3c3c3c; }
+
+  textarea {
+    flex: 1; border: 0; border-radius: 0; padding: 6px 8px;
+    background-color: #1e1e1e; color: #d4d4d4;
+    font-family: Consolas, monospace; font-size: 14px; line-height: 20px;
+    scrollbar-color: #5a5d61 #252526; caret-color: #aeafad;
+  }
+  textarea:focus { border: 0; }
+  /* Insert: a block; the character under it in the background's colour
+     (caret-foreground: auto) */
+
+  /* the code pane */
+  #code { tab-key: insert; tab-size: 4; }
+  #code gutter { display: block; color: #6e7681; padding: 0 10px 0 4px;
+                 border-right: 1px solid #333333; margin-right: 3px; }
+  #code run.keyword { color: #569cd6; }
+  #code run.type    { color: #4ec9b0; }
+  #code run.string  { color: #ce9178; }
+  #code run.number  { color: #b5cea8; }
+  #code run.comment { color: #6a9955; font-style: italic; }
+  #code run.todo    { text-decoration: underline wavy #f14c4c; text-underline-relative-offset:3px; }
+  #code inline.swatch { width: 10px; height: 10px; margin: 0 3px;
+                        border: 1px solid #888888; border-radius: 2px;
+                        background-color: #3b82f6; }
+  #code inline.fold { color: #9da5b4; background-color: #37373d;
+                      border-radius: 3px; padding: 0 4px; margin: 0 2px; }
+
+  /* the Markdown pane */
+  #md { font-family: system-ui, sans-serif; font-size: 15px; line-height: 22px; }
+  #md line.h1 { font-size: 26px; line-height: 34px; font-weight: bold; color: #ffffff;
+                margin-top: 6px; border-left: 3px solid #0e639c; padding-left: 8px; }
+  #md line.h2 { font-size: 20px; line-height: 28px; font-weight: bold; color: #e0e0e0; }
+  #md line.fence { font-family: Consolas, monospace; font-size: 13px;
+                   background-color: #252526; color: #ce9178; }
+  #md run.bold { font-weight: bold; color: #ffffff; }
+  #md run.code { font-family: Consolas, monospace; background-color: #303030; color: #d7ba7d; }
+  #md run.mark { color: #6e7681; }
+  .chip { display: inline-block; padding: 0 6px; border-radius: 9px;
+          background-color: #0e639c; color: #ffffff; font-size: 12px; }
+</style>
+<div class=bar>
+  <button id=check>Check</button>
+  <button id=fold>Fold</button>
+  <button id=chip>Chip</button>
+  <span id=status>Rust highlighter on the left, script on the right</span>
+</div>
+<div class=panes>
+<textarea id=code spellcheck=false>// A colour picker, roughly. TODO: real HSV.
+pub struct Picker {
+    pub accent: &'static str,
+    pub size: u32,
+}
+
+/* Defaults: the blue from the design,
+   at the size the toolbar uses. */
+impl Picker {
+    pub fn new() -> Self {
+        let accent = "#3b82f6"; // TODO: from settings
+        Picker { accent, size: 24 }
+    }
+
+    pub fn darker(&self, by: f32) -> String {
+        for _ in 0..3 {
+            // TODO: a real colour space
+        }
+        format!("{}-{}", self.accent, by)
+    }
+}
+</textarea>
+<textarea id=md># Notes
+
+Some **bold** words and `inline code`.
+
+## A list
+
+- one
+- two, with **emphasis**
+
+```
+fn fenced() { "not highlighted as Markdown" }
+```
+
+Put the caret somewhere and press **Chip**.
+</textarea>
+</div>
+<script>
+  const code = document.querySelector('#code');
+  const md = document.querySelector('#md');
+  const status = document.querySelector('#status');
+
+  // Markdown from script: the state is "inside a ``` fence"
+  md.highlighter = (text, inFence) => {
+    if (text.startsWith('```')) return { line: 'fence', state: !inFence };
+    if (inFence) return { line: 'fence', state: true };
+    const runs = [];
+    let line = null;
+    if (text.startsWith('# ')) { line = 'h1'; runs.push([0, 2, 'mark']); }
+    else if (text.startsWith('## ')) { line = 'h2'; runs.push([0, 3, 'mark']); }
+    for (const m of text.matchAll(/\*\*([^*]+)\*\*/g)) runs.push([m.index, m.index + m[0].length, 'bold']);
+    for (const m of text.matchAll(/`([^`]+)`/g)) runs.push([m.index, m.index + m[0].length, 'code']);
+    return { runs, line, state: false };
+  };
+
+  // every TODO underlined, with a tip
+  document.querySelector('#check').addEventListener('click', () => {
+    const marks = [];
+    const text = code.value;
+    for (let i = text.indexOf('TODO'); i >= 0; i = text.indexOf('TODO', i + 4)) {
+      marks.push({ from: i, to: i + 4, class: 'todo', tip: 'something left to do' });
+    }
+    code.setMarks('check', code.version, marks);
+    status.textContent = marks.length + ' TODO(s)';
+  });
+
+  // fold the first { ... } block that spans lines (and unfold it again)
+  let folded = false;
+  document.querySelector('#fold').addEventListener('click', () => {
+    if (folded) { code.clearMarks('folds'); folded = false; status.textContent = 'unfolded'; return; }
+    const text = code.value;
+    const open = text.indexOf('{', text.indexOf('impl'));
+    let depth = 0, close = -1;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === '{') depth++;
+      if (text[i] === '}' && --depth === 0) { close = i + 1; break; }
+    }
+    if (open < 0 || close < 0) return;
+    code.setMarks('folds', code.version, [{ from: open, to: close, widget: { class: 'fold', text: '{...}', tip: 'folded' } }]);
+    folded = true;
+    status.textContent = 'folded the impl block';
+  });
+
+  // a JSX element in the Markdown text, at the caret
+  // (a layer each: the engine keeps every chip where the text moved it)
+  let chips = 0;
+  document.querySelector('#chip').addEventListener('click', () => {
+    chips += 1;
+    md.setMarks('chip' + chips, md.version,
+      [{ at: md.selectionStart, widget: <span class="chip">chip {chips}</span> }]);
+  });
+</script>

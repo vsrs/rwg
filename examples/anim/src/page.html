@@ -1,0 +1,361 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:20px; }
+  h1     { font-size:22px; margin:0 0 4px 0; }
+  .sub   { opacity:0.65; margin:0 0 14px 0; }
+  .cols  { display:flex; gap:14px; align-items:flex-start; }
+  /* min-width: 0 - a flex item's automatic minimum is its min-content, and
+     the event log's unwrapped lines would widen this column as they appear */
+  .col   { flex:1; min-width:0; }
+  .panel { background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px;
+           padding:14px; margin-bottom:12px; }
+  .panel > b { display:block; margin-bottom:8px; }
+  .hint  { opacity:0.6; font-size:12px; margin:6px 0 0 0; }
+
+  /* hover: background and border colour */
+  .btn { display:inline-block; padding:8px 14px; margin:0 6px 6px 0; border-radius:6px;
+         border:2px solid #cfd7e0; background-color:#ffffff; cursor:pointer;
+         transition: background-color 200ms ease, border-color 400ms ease-out; }
+  .btn:hover  { background-color:#dbeafe; border-color:#0969da; }
+  .btn:active { background-color:#93c5fd; transition: background-color 60ms linear; }
+
+  /* each state's own transition: in slowly, out fast */
+  #fade { padding:14px; border-radius:8px; background-color:#0969da; color:#ffffff;
+          opacity:0.1; transition: opacity 150ms ease-in; }
+  #fade.shown { opacity:1; transition: opacity 600ms ease-out; }
+
+  /* inherited colour: the children follow */
+  #tone { color:#1b1f23; transition: color 800ms linear; }
+  #tone.warm { color:#d1242f; }
+  #tone span { font-weight:bold; }
+
+  /* the timing functions, side by side: a dot runs across, grey -> blue */
+  .row { display:flex; align-items:center; margin-bottom:4px; }
+  .row > i { width:110px; font-style:normal; font-size:13px; opacity:0.75; }
+  /* the track takes the rest of the row; the dot runs to its right end
+     whatever its width: `left` from 0 to calc(100% - 18px), a px <-> %
+     transition through calc() (ADR-0096) */
+  .track { flex:1; min-width:0; height:18px; border-radius:9px; background-color:#eef0f3; }
+  .dot { position:relative; left:0px; width:18px; height:18px; border-radius:9px;
+         background-color:#9ca3af;
+         transition: left 1500ms, background-color 1500ms; }
+  #gallery.go .dot { left: calc(100% - 18px); background-color:#0969da; }
+
+  /* hover: lift with a shadow (transform + box-shadow) */
+  .card { display:inline-block; width:140px; padding:14px; margin:4px 10px 4px 0;
+          border-radius:10px; background-color:#ffffff; border:1px solid #d0d7de;
+          box-shadow: 0px 1px 2px rgba(0,0,0,0.15);
+          transform: translateY(0px);
+          transition: transform 200ms ease-out, box-shadow 200ms ease-out; }
+  .card:hover { transform: translateY(-6px);
+                box-shadow: 0px 10px 22px rgba(0,0,0,0.25); }
+
+  /* mismatched lists: through the matrix */
+  #spin { width:60px; height:60px; border-radius:8px; background-color:#8250df;
+          margin:12px 0 0 30px; transform: scale(1);
+          transition: transform 900ms ease-in-out; }
+  #spin.on { transform: rotate(135deg) scale(0.6) translateX(40px); }
+
+  /* @keyframes (ADR-0097) */
+  @keyframes spin   { to { transform: rotate(360deg); } }
+  @keyframes pulse  { from { opacity: 1; } to { opacity: 0.25; } }
+  @keyframes slide  { from { transform: translateX(-80px); } to { transform: translateX(260px); } }
+  @keyframes breathe {
+    0%   { width: 40px; background-color: #0969da; }
+    50%  { width: 220px; background-color: #8250df; animation-timing-function: bounce-out; }
+    100% { width: 40px; background-color: #0969da; }
+  }
+  .kf-row { display:flex; align-items:center; gap:16px; margin-bottom:10px; }
+  #wheel { width:36px; height:36px; border-radius:18px; border:4px solid #d0d7de;
+           border-top-color:#0969da; animation: spin 900ms linear infinite; }
+  #beat  { width:20px; height:20px; border-radius:10px; background-color:#cf222e;
+           animation: pulse 600ms ease-in-out infinite alternate; }
+  #track { width:260px; height:6px; border-radius:3px; background-color:#eef0f3; overflow:hidden; }
+  #bar   { width:80px; height:6px; border-radius:3px; background-color:#0969da;
+           animation: slide 1400ms cubic-in-out infinite; }
+  #lung  { height:14px; border-radius:7px; animation: breathe 2400ms ease-in-out infinite; }
+  #kf.hold * { animation-play-state: paused; }
+
+  /* show / hide through display: none (ADR-0107), entry from
+     @starting-style (ADR-0108), height: auto (ADR-0109) */
+  .toast { padding:6px 10px; margin-top:6px; border-radius:6px; background-color:#1f2328;
+           color:#ffffff; opacity:1; transform: translateY(0px);
+           transition: opacity 250ms ease-out, transform 250ms ease-out,
+                       display 250ms allow-discrete; }
+  @starting-style { .toast { opacity:0; transform: translateY(10px); } }
+  .toast.out { display:none; opacity:0; transform: translateY(-10px); }
+  #dlg { display:none; opacity:0; transform: scale(0.94); margin-top:8px; padding:10px;
+         border-radius:8px; border:1px solid #d0d7de; background-color:#f6f8fa;
+         transition: opacity 200ms, transform 200ms, display 200ms allow-discrete; }
+  #dlg.open { display:block; opacity:1; transform: scale(1);
+              @starting-style { opacity:0; transform: scale(0.94); } }
+  #acc { height:0px; overflow:hidden; interpolate-size: allow-keywords;
+         transition: height 300ms ease-in-out; }
+  #acc.open { height:auto; }
+  #acc > p { margin:8px 0 0 0; }
+
+  /* view transitions (ADR-0098) */
+  #deck { height:90px; border-radius:10px; overflow:hidden; color:#ffffff;
+          padding:14px; font-size:18px; background-color:#0969da; }
+
+  /* smooth scrolling (ADR-0101) + an overlay bar that fades (ADR-0100) */
+  #list { height:110px; overflow:auto; scroll-behavior:smooth; scrollbar-gutter:overlay;
+          border:1px solid #d0d7de; border-radius:8px; }
+  #list > div { padding:4px 10px; border-bottom:1px solid #eef0f3; }
+
+  /* scrollbar-reveal (ADR-0105): when an overlay bar shows, one list per mode */
+  .reveal { display:flex; gap:8px; }
+  .reveal > div { flex:1; min-width:0; }
+  .reveal i { display:block; font-style:normal; font-size:12px; opacity:0.75; margin-bottom:3px; }
+  .rv { height:96px; overflow:auto; scrollbar-gutter:overlay; font-size:12px;
+        border:1px solid #d0d7de; border-radius:6px; }
+  .rv > div { padding:2px 8px; border-bottom:1px solid #eef0f3; }
+  #rv-edge   { scrollbar-reveal: edge; }
+  #rv-hover  { scrollbar-reveal: hover; }
+  #rv-scroll { scrollbar-reveal: scroll; }
+  #rv-always { scrollbar-reveal: always; }
+
+  input { padding:5px 8px; border:2px solid #cfd7e0; border-radius:6px;
+          outline: 2px solid transparent; outline-offset: 2px;
+          transition: border-color 300ms, outline-color 300ms; }
+  input:focus { border-color:#0969da; outline-color:#93c5fd; }
+
+  #log { height:300px; overflow:auto; background-color:#0d1117; color:#c9d1d9;
+         border-radius:8px; padding:8px 10px; font-family:ui-monospace, Consolas, monospace;
+         font-size:12px; }
+  .logline { white-space:pre; padding:1px 0; }
+</style>
+
+<h1>rwg &mdash; transitions</h1>
+<p class="sub">CSS transitions (ADR-0094&ndash;0096) and @keyframes animations
+(ADR-0097). Hover, click, focus; watch the event log.</p>
+
+<div class="cols">
+  <div class="col">
+    <div class="panel">
+      <b>Hover / press</b>
+      <span class="btn" id="b1">Hover me</span><span class="btn" id="b2">And me</span>
+      <p class="hint">background 200ms, border 400ms; pressed: 60ms</p>
+    </div>
+
+    <div class="panel">
+      <b>In slowly, out fast</b>
+      <span class="btn" id="toggle-fade">Toggle</span>
+      <div id="fade">600ms ease-out in, 150ms ease-in out &mdash; the new state's transition</div>
+      <p class="hint">click again mid-way: it turns back from where it is</p>
+    </div>
+
+    <div class="panel">
+      <b>Inherited colour</b>
+      <span class="btn" id="toggle-tone">Toggle</span>
+      <div id="tone">The parent's <span>color</span> animates, and the <span>children</span>
+        follow it.</div>
+    </div>
+
+    <div class="panel">
+      <b>Lift on hover (transform + box-shadow)</b>
+      <div class="card" id="c1">Card one</div><div class="card" id="c2">Card two</div>
+    </div>
+
+    <div class="panel">
+      <b>Different shapes: through the matrix</b>
+      <span class="btn" id="toggle-spin">Toggle</span>
+      <div id="spin"></div>
+      <p class="hint">scale(1) &harr; rotate(135deg) scale(0.6) translateX(40px)</p>
+    </div>
+
+    <div class="panel">
+      <b>Focus</b>
+      <input id="f1" placeholder="border + outline colour"> <input id="f2" placeholder="tab here">
+    </div>
+
+    <div class="panel">
+      <b>Overlay scrollbar: scrollbar-reveal</b>
+      <div class="reveal">
+        <div><i>edge (default)</i><div class="rv" id="rv-edge"></div></div>
+        <div><i>hover</i><div class="rv" id="rv-hover"></div></div>
+        <div><i>scroll</i><div class="rv" id="rv-scroll"></div></div>
+        <div><i>always</i><div class="rv" id="rv-always"></div></div>
+      </div>
+      <p class="hint">edge: point at the right edge; hover: move over the list; scroll:
+      only the wheel shows it; always: never hides. A shown bar stays while the pointer
+      is on it or drags it, then fades.</p>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <b>Timing functions</b>
+      <span class="btn" id="toggle-gallery">Run</span>
+      <div id="gallery">
+        <div class="row"><i>linear</i><div class="track"><div class="dot" style="transition-timing-function: linear"></div></div></div>
+        <div class="row"><i>ease</i><div class="track"><div class="dot" style="transition-timing-function: ease"></div></div></div>
+        <div class="row"><i>ease-in-out</i><div class="track"><div class="dot" style="transition-timing-function: ease-in-out"></div></div></div>
+        <div class="row"><i>steps(5)</i><div class="track"><div class="dot" style="transition-timing-function: steps(5)"></div></div></div>
+        <div class="row"><i>cubic-out</i><div class="track"><div class="dot" style="transition-timing-function: cubic-out"></div></div></div>
+        <div class="row"><i>expo-in</i><div class="track"><div class="dot" style="transition-timing-function: expo-in"></div></div></div>
+        <div class="row"><i>back-out</i><div class="track"><div class="dot" style="transition-timing-function: back-out"></div></div></div>
+        <div class="row"><i>elastic-out</i><div class="track"><div class="dot" style="transition-timing-function: elastic-out"></div></div></div>
+        <div class="row"><i>bounce-out</i><div class="track"><div class="dot" style="transition-timing-function: bounce-out"></div></div></div>
+      </div>
+      <p class="hint">quad / cubic / &hellip; / bounce are rwg's extension (ADR-0093)</p>
+    </div>
+
+    <div class="panel">
+      <b>Show / hide: display, @starting-style, height: auto</b>
+      <span class="btn" id="toast-btn">Toast</span>
+      <span class="btn" id="dlg-btn">Dialog</span>
+      <span class="btn" id="acc-btn">Accordion</span>
+      <div id="dlg">A dialog: fades and scales in from its @starting-style, and out
+        through display: none with allow-discrete.</div>
+      <div id="acc"><p>An accordion: height 0 &harr; auto with interpolate-size:
+        allow-keywords.</p><p>Its height is measured, so the content can be any size.</p></div>
+      <div id="toasts"></div>
+      <p class="hint">a toast is a new element: it enters from @starting-style, leaves through
+      display: none, then is removed</p>
+    </div>
+
+    <div class="panel">
+      <b>View transitions (startViewTransition)</b>
+      <span class="btn" id="vt-prev">&larr; slide-right</span>
+      <span class="btn" id="vt-next">slide-left &rarr;</span>
+      <span class="btn" id="vt-blend">blend</span>
+      <span class="btn" id="vt-over">slide-over-top</span>
+      <div id="deck">Card 1</div>
+      <p class="hint">the change is anything a callback does &mdash; here new text and
+      colour; the old content is a snapshot of draw commands</p>
+    </div>
+
+    <div class="panel">
+      <b>@keyframes</b>
+      <span class="btn" id="toggle-hold">Pause / resume</span>
+      <div id="kf">
+        <div class="kf-row"><div id="wheel"></div><div id="beat"></div>
+          <div id="track"><div id="bar"></div></div></div>
+        <div class="kf-row"><div id="lung"></div></div>
+      </div>
+      <p class="hint">spin (infinite), pulse (alternate), slide, and a width + colour
+      animation whose middle keyframe has its own timing function</p>
+    </div>
+
+    <div class="panel">
+      <b>Smooth scrolling, overlay scrollbar</b>
+      <span class="btn" id="to-top">to top</span>
+      <span class="btn" id="to-25">to item 25</span>
+      <div id="list"></div>
+      <p class="hint">scroll-behavior: smooth; the overlay bar shows on scroll or at its
+      edge, and fades</p>
+    </div>
+
+    <div class="panel">
+      <b>Script timers</b>
+      <span class="btn" id="raf-run">requestAnimationFrame &times; 120</span>
+      <span class="btn" id="shake">el.animate: shake</span>
+      <p class="hint" id="clock">setInterval: 0.0 s</p>
+      <p class="hint" id="raf">requestAnimationFrame: idle</p>
+    </div>
+
+    <div class="panel">
+      <b>Events</b>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.querySelector("#" + id);
+  const log = $("log");
+  let seq = 0;
+  function put(msg) {
+    seq++;
+    const line = document.createElement("div");
+    line.className = "logline";
+    line.textContent = ("00" + seq).slice(-3) + "  " + msg;
+    log.insertBefore(line, log.firstElementChild);
+    const rows = log.children;
+    for (let i = rows.length - 1; i >= 60; i--) rows[i].remove();
+  }
+
+  const flip = (id, cls) => {
+    const el = $(id);
+    el.className = el.className.includes(cls) ? "" : cls;
+  };
+  $("toggle-fade").on("click", () => flip("fade", "shown"));
+  $("toggle-tone").on("click", () => flip("tone", "warm"));
+  $("toggle-gallery").on("click", () => flip("gallery", "go"));
+  $("toggle-spin").on("click", () => flip("spin", "on"));
+  $("toggle-hold").on("click", () => flip("kf", "hold"));
+  $("dlg-btn").on("click", () => flip("dlg", "open"));
+  $("acc-btn").on("click", () => flip("acc", "open"));
+  let toasts = 0;
+  $("toast-btn").on("click", () => {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = "Toast " + (++toasts);
+    $("toasts").appendChild(t);
+    setTimeout(() => { t.className = "toast out"; }, 1500);
+    t.on("transitionend", e => { if (e.propertyName === "display") t.remove(); });
+  });
+
+  const colours = ["#0969da", "#8250df", "#1a7f37", "#bf3989", "#9a6700"];
+  let card = 0;
+  const show = (step, effect) => {
+    const deck = $("deck");
+    deck.startViewTransition(() => {
+      card = (card + step + colours.length) % colours.length;
+      deck.textContent = "Card " + (card + 1);
+      deck.style = "background-color: " + colours[card];
+    }, { effect, duration: 400, ease: "cubic-out" });
+  };
+  $("vt-next").on("click", () => show(1, "slide-left"));
+  $("vt-prev").on("click", () => show(-1, "slide-right"));
+  $("vt-blend").on("click", () => show(1, "blend"));
+  $("vt-over").on("click", () => show(1, "slide-over-top"));
+
+  for (let k = 1; k <= 40; k++) {
+    const row = document.createElement("div");
+    row.id = "item-" + k;
+    row.textContent = "Item " + k;
+    $("list").appendChild(row);
+  }
+  for (const mode of ["edge", "hover", "scroll", "always"]) {
+    for (let k = 1; k <= 30; k++) {
+      const row = document.createElement("div");
+      row.textContent = mode + " " + k;
+      $("rv-" + mode).appendChild(row);
+    }
+  }
+  $("to-top").on("click", () => $("list").scrollTo({ top: 0 }));
+  // scrollend (ADR-0110): once the list comes to rest
+  $("list").on("scrollend", () => put("#list  scrollend  scrollTop " + $("list").scrollTop.toFixed(0)));
+  $("to-25").on("click", () => $("item-25").scrollIntoView());
+
+  // script timers (ADR-0099) on the engine's animation clock
+  let tenths = 0;
+  setInterval(() => { tenths++; $("clock").textContent = "setInterval: " + (tenths / 10).toFixed(1) + " s"; }, 100);
+  // Web Animations from script (ADR-0102)
+  $("shake").on("click", e => {
+    const a = $("shake").animate(
+      [{ transform: "translateX(0px)" }, { transform: "translateX(-8px)" },
+       { transform: "translateX(8px)" }, { transform: "translateX(-4px)" },
+       { transform: "translateX(0px)" }],
+      { duration: 400, easing: "ease-out" });
+    a.finished.then(() => put("#shake  el.animate finished"));
+  });
+  $("raf-run").on("click", () => {
+    let n = 0, t0 = -1;
+    const step = t => {
+      if (t0 < 0) t0 = t;
+      n++;
+      $("raf").textContent = "requestAnimationFrame: frame " + n + ", " + (t - t0).toFixed(0) + " ms";
+      if (n < 120) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+
+  for (const id of ["fade", "tone", "b1", "f1", "c1", "spin"]) {
+    for (const ty of ["transitionrun", "transitionstart", "transitionend", "transitioncancel"]) {
+      $(id).on(ty, e => put("#" + id + "  " + ty + "  " + e.propertyName + "  " + e.elapsedTime.toFixed(3) + "s"));
+    }
+  }
+  put("ready");
+</script>

@@ -1,0 +1,10 @@
+[package]
+name = "rwg-geom"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Small 2D geometry primitives (Point, Size, Rect, Edges, Affine) shared across rwg crates."
+
+[dependencies]

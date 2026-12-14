@@ -1,0 +1,27 @@
+<title>Notes</title>
+<h1>Notes</h1>
+<p class=hint>Each note opens in a window of its own. An unsaved note keeps
+its window open - and, when you close this one, the application.</p>
+<div class=bar>
+  <button id=new>New note</button>
+  <button id=settings>Settings...</button>
+</div>
+<ul id=notes></ul>
+<p id=empty class=hint>No saved notes yet.</p>
+<script>
+  document.getElementById('new').on('click', () => app.newNote());
+  document.getElementById('settings').on('click', () => app.settings());
+  // Rust posts the note's stable identity, so later saves update the same row.
+  function addNote(id, text) {
+    const key = 'note-' + id;
+    let li = document.getElementById(key);
+    if (!li) {
+      li = document.createElement('li');
+      li.setAttribute('id', key);
+      document.getElementById('notes').appendChild(li);
+    }
+    li.textContent = text;
+    const empty = document.getElementById('empty');
+    if (empty) empty.remove();
+  }
+</script>

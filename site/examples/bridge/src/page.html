@@ -1,0 +1,46 @@
+<style>
+  body { background-color: #f4f5f7; color: #1b1f23; padding: 24px; }
+  h1   { font-size: 24px; margin: 0 0 8px 0; }
+  input, .btn { font: inherit; padding: 8px 12px; border-radius: 6px; }
+  input { border: 1px solid #d0d7de; }
+  .btn { margin-left: 8px; border: none; background-color: #1f883d; color: #ffffff; }
+  .btn:hover { background-color: #1a7f37; }
+  #out { margin-top: 16px; font-weight: 700; }
+  .counter { display: flex; align-items: center; margin-top: 24px; }
+  .counter .btn:first-of-type { margin-left: 0; }
+  #count-out { min-width: 90px; margin-left: 12px; font-weight: 700; }
+</style>
+
+<h1>The Rust bridge</h1>
+<p>Type a name; the greeting is built in Rust.</p>
+<input id="name" value="Ada">
+<button class="btn" id="go">Greet</button>
+<p id="out"></p>
+
+<native-counter id="counter"></native-counter>
+<div class="counter">
+  <button class="btn" id="increment">Increment native value</button>
+  <button class="btn" id="reset">Reset</button>
+  <span id="count-out"></span>
+</div>
+
+<script>
+  const out = document.querySelector("#out");
+  document.querySelector("#go").on("click", () => {
+    const name = document.querySelector("#name").value;
+    out.textContent = app.greet(name);
+  });
+
+  const counter = document.querySelector("#counter");
+  const countOut = document.querySelector("#count-out");
+  const showCount = () => { countOut.textContent = `Value: ${counter.value}`; };
+  document.querySelector("#increment").on("click", () => {
+    counter.value += 1;
+    showCount();
+  });
+  document.querySelector("#reset").on("click", () => {
+    counter.reset();
+    showCount();
+  });
+  showCount();
+</script>

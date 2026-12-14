@@ -1,0 +1,37 @@
+---
+title: Drag and drop
+description: Native drag and drop in rwg - drop handlers with typed payloads, the default file handler, and the JS events.
+---
+
+With the `system-drag-drop` feature (on by default), an rwg window accepts native drops - files from the OS, and custom data with a typed Rust pipeline. The feature is independent of scripting: Rust use needs no `script`.
+
+## The drop pipeline
+
+A `DropHandler` drives a drop in three steps, all on the UI thread but **without** a document or window-state borrow (use `Window::post` for UI updates from them):
+
+```rust
+pub trait DropHandler: 'static {
+    type Payload: 'static;
+    // the drop was offered: look at the DataObject, decide, prepare
+    fn prepare(&mut self, source: &DataObject) -> Result<Self::Payload, DropError>;
+    // what the drag preview shows while over the window
+    fn preview(&self, payload: &Self::Payload) -> Value;
+    // the drop happened: read the data
+    fn read(&mut self, source: &DataObject, payload: &mut Self::Payload)
+        -> Result<Value, DropError>;
+    // exactly once per successful prepare, however it ended
+    fn finish(&mut self, source: &DataObject, payload: Self::Payload, outcome: DropOutcome);
+}
+```
+
+- **`DataObject`** is the native offer: `has_files()`, `files()`, and custom formats.
+- **`DropOutcome`** reports how it ended: `Dropped { accepted }`, `Aborted` (leave or cancel - some platforms can't tell them apart), `Failed(DropError)`, `WindowClosed`.
+- Register per window: `Window::builder().drop_handler(MyHandler)`.
+
+## Files, out of the box
+
+The default handler, `FileDropHandler`, prepares a `Vec<DroppedFile>` from a native file offer: path, name, and a best-effort `DroppedFileKind` - file, directory, or unknown. Missing metadata and linked entries remain `unknown`; the handler does not guarantee that a path exists or is safe to use later. Its script-facing preview and drop data are arrays of objects with `path`, `name`, and `kind`. Replace it with your own `drop_handler(...)` to change the preparation, the preview, or the completion.
+
+## The JS side
+
+Drop targets in the page see the ordinary event sequence: `dragenter`, `dragover`, `dragleave`, `drop` ([event types](/script/events/#drag-and-drop)). As in browsers, `dragover` must be cancelled (`preventDefault()`) for a drop to be allowed on the element; `drop` carries the payload your handler's `read` produced.

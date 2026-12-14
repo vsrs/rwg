@@ -1,0 +1,17 @@
+[package]
+name = "rwg-example-remember-window"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[lib]
+name = "remember_window"
+path = "src/lib.rs"
+
+[[bin]]
+name = "remember-window"
+path = "src/main.rs"
+
+[dependencies]
+rwg = { path = "../../crates/rwg" }

@@ -1,0 +1,42 @@
+<!-- shot
+width: 460
+-->
+<style>
+  #shot { display: block; }
+  .title { font: 700 24px/1.2 system-ui; margin: 0 0 6px; }
+  .section-label {
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5b6f63;
+  }
+  .body { font-size: 15px; line-height: 1.5; margin: 6px 0 10px; }
+  .shortcut { font-family: ui-monospace, monospace; }
+  .lines { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .solid { text-decoration: underline; }
+  .double { text-decoration: underline double; }
+  .dotted { text-decoration: underline dotted; }
+  .dashed { text-decoration: underline dashed; }
+  .wavy { text-decoration: underline wavy #c0392b; }
+  .through { text-decoration: line-through; }
+  @media (prefers-color-scheme: dark) {
+    .section-label { color: #9fb5a8; }
+  }
+</style>
+<div id="shot">
+  <div class="section-label">Release notes</div>
+  <div class="title">Faster startup</div>
+  <div class="body">
+    Open a file with <span class="shortcut">Ctrl+O</span>; the window
+    shows its first frame before the fonts finish loading.
+  </div>
+  <div class="lines">
+    <span class="solid">solid</span>
+    <span class="double">double</span>
+    <span class="dotted">dotted</span>
+    <span class="dashed">dashed</span>
+    <span class="wavy">wavy</span>
+    <span class="through">line-through</span>
+  </div>
+</div>

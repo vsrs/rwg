@@ -1,0 +1,168 @@
+<html dir="rtl">
+<title>rwg - right to left</title>
+<style>
+  :root { color-scheme: light dark; --line: #d9dfd3; --soft: #f1f4ee; }
+  :root:dark { --line: #2c4136; --soft: #18281f; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 18px; margin: 0; margin-inline-end: auto; }
+  /* the rest of the window: only the side menu and the content scroll */
+  .shell { display: grid; grid-template-columns: 200px 1fr; flex: 1; min-height: 0; }
+  nav { padding: 12px; border-inline-end: 1px solid var(--line); overflow: auto; }
+  nav ul { margin: 0; }
+  main { padding: 12px 20px; overflow: auto; }
+  section { margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .row label { width: 110px; }
+  .row input { width: 260px; }
+  .choices { display: flex; gap: 14px; margin-bottom: 8px; }
+  textarea { width: 100%; height: 110px; box-sizing: border-box; }
+  textarea gutter {
+    display: block;
+    padding: 0 6px;
+    margin-inline-end: 4px;
+    color: #7a8a80;
+    border-inline-end: 1px solid var(--line);
+  }
+  textarea run.kw { color: #2f7d55; font-weight: 600; }
+  textarea run.num { color: #b45309; }
+  .scroll { width: 420px; overflow-x: auto; border: 1px solid var(--line); }
+  .wide { display: flex; gap: 8px; padding: 8px; width: max-content; }
+  .wide span { padding: 4px 10px; background-color: var(--soft); border-radius: 6px; }
+  .quote { padding-inline-start: 12px; border-inline-start: 3px solid #2f7d55; }
+  #status { padding: 6px 16px; border-top: 1px solid var(--line); color: #5d6b63; }
+</style>
+<body>
+<header>
+  <h1>הגדרות פרויקט</h1>
+  <button id="flip">LTR <-> RTL</button>
+  <button role="default">שמירה</button>
+  <button>ביטול</button>
+</header>
+
+<div class="shell">
+  <nav>
+    <ul>
+      <li>כללי</li>
+      <li>עורך
+        <ul><li>גופן</li><li>צבעים</li></ul>
+      </li>
+      <li>רשת (Network)</li>
+      <li>עדכונים</li>
+    </ul>
+  </nav>
+
+  <main>
+    <section>
+      <h2>פרטים</h2>
+      <div class="row"><label for="name">שם</label><input id="name" value="אורביט 2"></div>
+      <div class="row">
+        <label for="mail">דוא״ל</label>
+        <input id="mail" dir="ltr" value="team@orbit.example">
+      </div>
+      <div class="row">
+        <label for="search">חיפוש</label>
+        <input id="search" dir="auto" placeholder="כל שפה - הכיוון לפי האות הראשונה">
+      </div>
+      <div class="choices">
+        <button type="checkbox" checked>לפתוח בסיום</button>
+        <button type="checkbox">לשלוח דיווחים</button>
+      </div>
+      <div class="choices">
+        <button type="radio" name="size" checked>קטן</button>
+        <button type="radio" name="size">בינוני</button>
+        <button type="radio" name="size">גדול</button>
+      </div>
+      <div class="row">
+        <label for="tpl">תבנית</label>
+        <select id="tpl">
+          <option>יישום שולחני</option>
+          <option>חלון כלים</option>
+          <option>Command line</option>
+        </select>
+      </div>
+    </section>
+
+    <section>
+      <h2>הערות</h2>
+      <textarea id="notes">אם הקובץ main.rs נבנה, אז הגרסה היא 42.
+שורה שנייה עם מילה English באמצע.
+مرحبا: نص عربي متصل في المحرر.</textarea>
+    </section>
+
+    <section>
+      <h2>טקסט מעורב</h2>
+      <p>יש לי 25 תפוחים ו-3 אגסים, והקובץ readme.txt בתיקייה.</p>
+      <p>המשתמש <bdi>Maria_77!</bdi> שלח הודעה, וגם <bdi>مريم</bdi>.</p>
+      <p dir="ltr">An English paragraph with עברית inside, and <bdi>مريم</bdi> too.</p>
+      <p>מספר הזמנה: <bdo dir="ltr">AB-1234</bdo>.</p>
+      <p class="quote">مرحبا بالعالم: هذا اقتباس عربي مع رقم 2026.</p>
+    </section>
+
+    <section>
+      <h2>שלבים</h2>
+      <ol><li>להוריד</li><li>להתקין</li><li>להפעיל</li></ol>
+    </section>
+
+    <section>
+      <h2>גלילה אופקית</h2>
+      <div class="scroll" id="scroll">
+        <div class="wide">
+          <span>ראשון</span><span>שני</span><span>שלישי</span><span>רביעי</span>
+          <span>חמישי</span><span>שישי</span><span>שביעי</span><span>שמיני</span>
+          <span>תשיעי</span><span>עשירי</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="status">מוכן</div>
+
+<script>
+  const status = document.querySelector("#status");
+  const say = (t) => { status.textContent = t; };
+
+  // LTR <-> RTL: the whole window mirrors
+  document.querySelector("#flip").on("click", () => {
+    const html = document.documentElement;
+    html.setAttribute("dir", html.getAttribute("dir") === "rtl" ? "ltr" : "rtl");
+    say("dir = " + html.getAttribute("dir"));
+  });
+
+  for (const id of ["name", "mail", "search"]) {
+    const el = document.querySelector("#" + id);
+    el.on("input", () => say(id + ": " + el.value));
+  }
+  document.querySelector("#tpl").on("change", (e) => say("תבנית: " + e.target.value));
+  document.querySelector("#scroll").on("scroll", (e) =>
+    say("scrollLeft = " + Math.round(e.target.scrollLeft)));
+
+  // the editor: keywords and numbers, in either script (`\b` knows only
+  // Latin letters, so words are what's between spaces and punctuation)
+  const keywords = new Set(["if", "then", "אם", "אז", "إذا"]);
+  document.querySelector("#notes").highlighter = (text, state) => {
+    const runs = [];
+    for (const m of text.matchAll(/[^\s.,:;!?]+/g)) {
+      const w = m[0];
+      const kind = /^[0-9]+$/.test(w) ? "num" : keywords.has(w) ? "kw" : null;
+      if (kind) runs.push([m.index, m.index + w.length, kind]);
+    }
+    return { runs, line: null, state };
+  };
+</script>
+</body>
+</html>

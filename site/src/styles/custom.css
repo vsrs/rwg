@@ -1,0 +1,168 @@
+/* The rwg site theme: a warm, print-like reading theme.
+   Starlight's variables do the work; we only retune them. */
+
+:root {
+  --sl-color-accent-low: #f6e3d3;
+  --sl-color-accent: #b3541e;
+  --sl-color-accent-high: #6d2f0d;
+
+  --sl-color-white: #1c1917;
+  --sl-color-gray-1: #44403c;
+  --sl-color-gray-2: #57534e;
+  --sl-color-gray-3: #78716c;
+  --sl-color-gray-4: #a8a29e;
+  --sl-color-gray-5: #d6d3d1;
+  --sl-color-gray-6: #e7e5e4;
+  --sl-color-gray-7: #f5f5f4;
+  --sl-color-black: #fafaf9;
+
+  --sl-font: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sl-font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #431407;
+  --sl-color-accent: #e8956b;
+  --sl-color-accent-high: #f6c39f;
+
+  --sl-color-white: #f5f5f4;
+  --sl-color-gray-1: #d6d3d1;
+  --sl-color-gray-2: #a8a29e;
+  --sl-color-gray-3: #78716c;
+  --sl-color-gray-4: #57534e;
+  --sl-color-gray-5: #44403c;
+  --sl-color-gray-6: #292524;
+  --sl-color-gray-7: #1c1917;
+  --sl-color-black: #0c0a09;
+}
+
+/* A bit more room for code listings.
+:root {
+  --sl-content-width: 70rem;
+}*/
+
+/* Book typography: comfortable measure and quieter headings. */
+.sl-markdown-content {
+  line-height: 1.75;
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3 {
+  letter-spacing: -0.01em;
+}
+
+.sl-markdown-content h2 {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--sl-color-gray-6);
+}
+
+/* Home page: use the splash width for content instead of stacking narrow
+   blocks down the middle of the screen. */
+.home-cards {
+  margin-bottom: 3.5rem;
+}
+
+.home-cards .card-grid {
+  margin-top: 0;
+}
+
+.home-example {
+  padding: 3.5rem 0 2rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+}
+
+.home-example-intro {
+  max-width: 38rem;
+}
+
+.home-example-intro h2 {
+  margin: 0.8rem 0 1rem;
+  padding: 0;
+  border: 0;
+  font-size: 2rem;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+
+.home-example-intro > p:last-child {
+  margin: 0;
+  color: var(--sl-color-gray-3);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.home-kicker {
+  margin: 0;
+  color: var(--sl-color-accent);
+  font-family: var(--sl-font-mono);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+.home-example-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  min-width: 0;
+  margin-top: 2rem;
+}
+
+.home-example-grid > * {
+  min-width: 0;
+  margin-top: 0;
+}
+
+@media (max-width: 48rem) {
+  .home-example-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The sidebar reads as a table of contents: chapter labels stand out. */
+.starlight-sidebartopics summary,
+.sidebar-content .top-level > li > details > summary,
+.sidebar-content > ul > li > a,
+.sidebar-content > ul > li > span {
+  font-weight: 600;
+}
+
+/* Wide screens: the article centers between the nav sidebar and the toc;
+   the "On this page" block pins to the right edge. */
+@media (min-width: 72rem) {
+  /* the toc column reserves exactly the toc's width at the right edge
+     (Starlight gives it half of the free space instead) */
+  .right-sidebar-container {
+    width: var(--sl-sidebar-width);
+  }
+
+  /* the article takes everything between the nav and the toc column
+     and centers in it */
+  [data-has-sidebar][data-has-toc] .main-pane {
+    width: auto;
+    flex: 1;
+    --sl-content-margin-inline: auto;
+  }
+
+  /* Starlight's toc box is fixed and 100vw wide starting at its column's
+     left edge; anchor it to the viewport's right edge instead, sized to
+     its content, so the panel below can hug the edge. */
+  .right-sidebar {
+    inset-inline-end: 0;
+    width: auto;
+    border-inline-start: none;
+  }
+
+  /* the toc panel hugs the right edge */
+  .right-sidebar-panel {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  /* the divider moves with the text, off the column's far edge */
+  .right-sidebar-panel .sl-container {
+    border-inline-start: 1px solid var(--sl-color-hairline);
+    padding-inline-start: var(--sl-sidebar-pad-x);
+  }
+}

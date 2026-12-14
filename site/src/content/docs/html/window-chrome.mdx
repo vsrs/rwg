@@ -1,0 +1,159 @@
+---
+title: Window title and chrome
+description: The window's title from the document - plain captions, custom HTML title bars, native buttons with materials, and page-sized windows.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+An rwg window takes its title - and optionally its whole title bar - from the document. This page covers the `<title>` element's content model, custom chrome with `app-region`, native buttons with window materials, and sizing the window to the page. The window *management* side (owners, modality, close policy) is in [documents and the host](/concepts/documents-and-host/#windows).
+
+## The plain title
+
+```html
+<head><title>Quick Notes</title></head>
+```
+
+A text-only title keeps the ordinary OS title bar and shows its text, white space collapsed. The window follows the title when it changes: `document.title = "..."` in script, `Document::set_title` / `Window::set_title` in Rust, or a window builder's `.title("...")` (given to the page the same way). Setting a title on a page without `<title>` creates one; an empty title gives the window no new caption.
+
+Details worth knowing:
+
+- rwg uses the **first `<title>` in document order**, even outside `<head>`. Use one per document.
+- Unlike browser HTML, rwg parses child tags inside `<title>` - escape literal angle brackets as `&lt;` / `&gt;`.
+- The `<title>` **element** is unrelated to the `title="..."` **attribute**, which drives [tooltips](/html/popups/#tooltips).
+
+## Choosing a title-bar mode
+
+An element child inside `<title>` turns on HTML window chrome. The `type` attribute chooses who draws the window buttons (matched case-insensitively; unrecognized values mean `custom`):
+
+| Content / attribute | Behavior |
+|---|---|
+| Text only, any `type` | Ordinary OS title bar. |
+| Element children, omitted `type` or `type="custom"` | HTML title bar; you provide the minimize/maximize/close controls. |
+| Element children, `type="system"` | HTML content with native window buttons, following the document's effective CSS color scheme. |
+| Element children, `type="system-light"` | Native buttons, forced light frame theme. |
+| Element children, `type="system-dark"` | Native buttons, forced dark frame theme. |
+
+The window's *name* (taskbar, Alt+Tab, screen readers) is the text of the title's `[role=label]` element when there is markup; setting the title writes into it. Without a `role="label"` element the title can't be shown in the bar: setting it reports an `engine.title` warning and the window takes the text anyway.
+
+## Draw your own controls
+
+```html
+<title type="custom">
+  <div class="bar">
+    <span class="brand" role="label">Quick Notes</span>
+    <div class="drag-space"></div>
+    <button class="minimize" title="Minimize">&#x2212;</button>
+    <button class="maximize" title="Maximize or restore">&#x25A1;</button>
+    <button class="close" title="Close">&#x2715;</button>
+  </div>
+</title>
+<style>
+  .bar { display: flex; align-items: center; height: 36px;
+         background-color: #20242b; color: #eeeeee; app-region: drag; }
+  .brand, .drag-space { app-region: drag; }
+  .drag-space { flex: 1; height: 100%; }
+  .bar button { width: 44px; height: 36px; }
+  .minimize { app-region: minimize; }
+  .maximize { app-region: maximize; }
+  .close { app-region: close; }
+  .close:hover { background-color: #e81123; }
+  body:window-inactive .bar { color: #999999; }
+</style>
+```
+
+No JavaScript click handlers are needed for these window actions. [`app-region`](/css/interaction/#app-region) (an rwg extension) marks what a region does:
+
+| Value | Action |
+|---|---|
+| `none` | Ordinary interactive content; the default. |
+| `drag` | Window dragging and native caption interactions such as double-click to maximize. |
+| `minimize` / `maximize` / `close` | That system caption action. `maximize` also supplies the Windows maximize hit region for Snap Layouts. |
+
+`app-region` is **not inherited** - mark the label and the empty drag space as well as the surrounding strip. An unmarked input or button stays interactive inside a drag region, and custom controls support ordinary DOM events and `:hover` / `:active`.
+
+On macOS an HTML title bar reaches the window's top edge: the system bar stays transparent with its title hidden, and in custom mode the traffic lights hide too. A double-click on a `drag` region does what the user chose in System Settings (zoom by default); like a drag, it never reaches the page.
+
+## Keep the native buttons
+
+```html
+<title type="system" material="mica-alt titlebar">
+  <div class="native-titlebar">
+    <span class="native-brand" role="label">Quick Notes</span>
+  </div>
+</title>
+<style>
+  title { display: flex; }
+  .native-titlebar { flex: 1; display: flex; align-items: center;
+                     padding-left: 12px; app-region: drag; }
+  .native-brand { app-region: drag; }
+</style>
+```
+
+The system draws and handles its window buttons: Windows' three caption buttons at the right, macOS' traffic lights at the left. **Do not add `app-region: minimize/maximize/close` controls in system mode** - mixing native and custom buttons is unsupported.
+
+- **Reserved room.** The host reserves the buttons' width, added to the `<title>`'s own padding at their end (right on Windows, left on macOS), so the title's content lays out beside them at any window width. The strip is at least as tall as the system title bar.
+- **Tall strips.** Give `<title>` a height for a toolbar-style window. On macOS the traffic lights center in the strip; on Windows the caption buttons stay at the top at the system height (as in Windows' own apps), and hovering maximize still opens Snap Layouts. In macOS full screen the lights hide with the title bar and their room goes back to the page.
+- **The background belongs to the system** in this mode: author background colors on the strip are not displayed. Style foreground content, and use `material` for the backdrop.
+- **Theme.** Bare `system` follows the document's effective CSS `color-scheme`, including live changes; `light dark` follows the OS preference. `system-light` / `system-dark` force the native frame theme (and keep overriding `prefers-color-scheme` for the page). Style caption foreground for the forced theme in a conflict. Use `body:window-inactive` for the inactive window.
+
+## Window materials
+
+`material` names the material behind the window. The attribute takes a space-separated **list**, because one page is written to run on every platform, and each platform has its own material vocabulary: Windows knows `mica` / `mica-alt` / `acrylic`, macOS knows `sidebar` / `menu` / `hud-window` and friends. A list lets the page state its intent for all of them at once - `material="mica-alt titlebar"` reads "a tabbed-window backdrop on Windows, a titlebar material on macOS" - with no platform detection and no per-platform stylesheets.
+
+Each host walks the list, uses the **first name it knows**, and skips the rest. So the list is also your fallback chain within one platform: put the preferred name first, an acceptable alternative second. A list with no known name at all reports a `host.material` warning and keeps the default.
+
+```html
+<title type="system" material="mica-alt titlebar">...</title>
+```
+
+<Tabs>
+  <TabItem label="Windows">
+
+The window's system backdrop, independent of `type` and working with a plain-text title too (`<title material="mica">Notes</title>`):
+
+| Value | Backdrop |
+|---|---|
+| `auto` | Let Windows select. |
+| `mica` | Main-window backdrop. |
+| `mica-alt` | Tabbed-window backdrop. |
+| `acrylic` | Transient-window backdrop. |
+| `none` | Disable the system backdrop. |
+
+  </TabItem>
+  <TabItem label="macOS">
+
+Shows only behind a `type="system"` strip (on a plain or custom title it warns and is unused); without a macOS name the strip uses `titlebar`. The material follows the window's active state. Values: `titlebar`, `header-view`, `sidebar`, `menu`, `popover`, `sheet`, `hud-window`, `tool-tip`, `full-screen-ui`, `selection`, `window-background`, `content-background`, `under-window-background`, `under-page-background`.
+
+  </TabItem>
+</Tabs>
+
+## Materials on boxes
+
+The CSS property `material` shows a system material in any box - a sidebar, a floating panel. It takes the same names as a list, with the same first-known-name-wins semantics as the attribute (so `material: mica-alt titlebar` styles the box on both platforms); the box's border box, rounded by `border-radius`, shows the material in place of whatever the page painted under it. The box's own `background-color` draws over the material as a tint (translucent tints, opaque hides); the content draws as usual.
+
+```css
+aside  { material: mica-alt titlebar; width: 200px; }
+.panel { material: acrylic hud-window;
+         background-color: rgba(40, 40, 60, 0.25); border-radius: 12px; }
+```
+
+Boxes of one material are one surface: a sidebar reaching up to a `type="system"` strip of the same material reads as one piece, no seam. On Windows the window has a single system backdrop, so every box shows the window's material (a box naming another backdrop warns). A box inside an element with `opacity` below 1 shows no material. While the page shows a material, its text is antialiased in grayscale, which reads cleanly over the backdrop.
+
+## Layout and scrolling
+
+An HTML title bar is a **pinned strip** at the top of the viewport: it stays visible when the page scrolls, spans the window width without the page scrollbar gutter, and reserves its height above the body's layout area. Body margins and padding apply below the strip; style the title content itself for caption spacing. Controls, components, and independently scrollable containers can live inside the strip. This pinning is specific to window chrome - it is not general `position: fixed` support.
+
+## Page-sized windows
+
+The page can size its own window through `<html>`:
+
+```css
+html { width: fit-content; height: fit-content; min-width: 320px; }
+```
+
+- **`width` / `height` on `<html>`:** `fit-content` sizes to the content, capped to the monitor's work area; `max-content`, `min-content`, or a px length work too. `auto` (the default) leaves the size to the host (`Window::builder().size(...)`).
+- **`min-`/`max-width` and `min-`/`max-height`** on `<html>` clamp the result.
+- **Height** is the page's height at the chosen width, including `<body>`'s padding.
+- The size is computed **once, at window creation**; the window opens centered on the monitor under the cursor. `Window::builder().size_to_content(false)` opts out.
+
+From Rust, the same measurement is `Document::content_size(measure, limits)`.

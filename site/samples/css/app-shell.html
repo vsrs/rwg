@@ -1,0 +1,57 @@
+<!-- shot
+width: 520
+-->
+<style>
+  #shot { display: block; }
+  .app {
+    display: flex;
+    height: 220px;
+    border: 1px solid #c9d2cc;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .sidebar {
+    width: 140px;
+    flex-shrink: 0;
+    padding: 12px;
+    background-color: #e9eee9;
+  }
+  .sidebar div { padding: 4px 8px; border-radius: 4px; }
+  .sidebar .current { background-color: #cfdcd3; font-weight: 600; }
+  .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid #c9d2cc;
+  }
+  .toolbar .grow { flex: 1; }
+  .content { flex: 1; padding: 12px; overflow: auto; }
+  @media (prefers-color-scheme: dark) {
+    .app, .toolbar { border-color: #2d4237; }
+    .sidebar { background-color: #18291f; }
+    .sidebar .current { background-color: #24402f; }
+  }
+</style>
+<div id="shot">
+  <div class="app">
+    <div class="sidebar">
+      <div class="current">Inbox</div>
+      <div>Drafts</div>
+      <div>Archive</div>
+    </div>
+    <div class="workspace">
+      <div class="toolbar">
+        <b>Inbox</b>
+        <span class="grow"></span>
+        <button>Refresh</button>
+        <button role="default">New</button>
+      </div>
+      <div class="content">
+        The sidebar keeps its 140px; the workspace takes the rest and
+        its toolbar lines its items up on one row.
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,143 @@
+<style>
+  body   { background-color:#f4f5f7; color:#1b1f23; padding:24px; }
+  h1     { font-size:24px; margin:0 0 4px 0; }
+  .sub   { opacity:0.6; margin:0 0 20px 0; }
+  .panel {
+    background-color:#ffffff; border:1px solid #d0d7de; border-radius:10px;
+    padding:16px; margin-bottom:14px;
+    box-shadow:0 2px 6px 0 rgba(0,0,0,0.10);
+  }
+  .panel > b { display:block; margin-bottom:8px; }
+
+  counter {
+    display:inline-block; padding:10px 18px; border-radius:8px;
+    background-color:#1f883d; color:#ffffff; font-weight:700;
+  }
+  counter:hover  { background-color:#1a7f37; }
+  counter:active { background-color:#187733; }
+  .hint { opacity:0.55; margin-left:10px; }
+
+  chip-box { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip {
+    padding:5px 10px; border-radius:14px;
+    background-color:#eef4ff; border:1px solid #cfe0ff; color:#0b3a8a;
+  }
+  .chip:hover { background-color:#dbe9ff; }
+
+  greeter { display:block; }
+  greeter .big { font-size:18px; font-weight:700; }
+
+  stamp { display:block; opacity:0.6; }
+
+  search-box search { display:flex; gap:8px; align-items:center; }
+  search-box .q {
+    flex:1 1 auto; padding:5px 8px; border:1px solid #cfd7e0; border-radius:6px;
+    background-color:#ffffff;
+  }
+  search-box button.do {
+    display:inline-block; padding:6px 14px; border-radius:6px;
+    background-color:#1f883d; color:#ffffff; border:0;
+  }
+  search-box button.do:hover { background-color:#1a7f37; }
+</style>
+
+<h1>rwg &mdash; reactor</h1>
+<p class="sub">JSX render(), componentUpdate, keyed lists &mdash; live, in a Direct2D window.</p>
+
+<div class="panel">
+  <b>componentUpdate</b>
+  <counter id="c"></counter>
+  <span class="hint">click to increment &mdash; one microtask-scheduled re-render per click</span>
+</div>
+
+<div class="panel">
+  <b>keyed list &mdash; click a chip to remove it</b>
+  <chip-box id="chips"></chip-box>
+</div>
+
+<div class="panel">
+  <b>stateless render()</b>
+  <greeter name="Ada"></greeter>
+</div>
+
+<div class="panel">
+  <b>plain attached()</b>
+  <stamp></stamp>
+</div>
+
+<div class="panel">
+  <b>Declarative handlers: <code>["on click at button.do"]</code> + <code>post(new Event(&hellip;))</code></b>
+  <search-box id="sb"></search-box>
+  <span class="hint" id="last">&mdash;</span>
+</div>
+
+<script>
+  class Counter extends Element {
+    n = 0;
+    attached() {
+      // the host element is never replaced by patch(), so a delegated
+      // listener here survives every re-render
+      this.on("click", () => this.componentUpdate({ n: this.n + 1 }));
+    }
+    render() {
+      return <span>{"clicked " + this.n + (this.n === 1 ? " time" : " times")}</span>;
+    }
+  }
+
+  class ChipBox extends Element {
+    items = [
+      { id: "a", label: "layout" },
+      { id: "b", label: "style" },
+      { id: "c", label: "paint" },
+      { id: "d", label: "script" },
+      { id: "e", label: "reactor" },
+    ];
+    attached() {
+      this.on("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        const id = chip.getAttribute("data-id");
+        this.componentUpdate({ items: this.items.filter((it) => it.id !== id) });
+      });
+    }
+    render() {
+      return this.items.map((it) => (
+        <span class="chip" key={it.id} data-id={it.id}>{it.label + "  x"}</span>
+      ));
+    }
+  }
+
+  class Greeter extends Element {
+    render() {
+      const name = this.getAttribute("name") || "world";
+      return <div class="big">{"Hello, " + name + "."}</div>;
+    }
+  }
+
+  class Stamp extends Element {
+    attached() { this.textContent = "built by attached(), not render()"; }
+  }
+
+  // Declarative "on <event> at <selector>" methods, `post`, a custom `Event`
+  // that bubbles. `<button.do>` = <button class="do">.
+  class SearchBox extends Element {
+    n = 0;
+    render() {
+      return <search>
+        <input.q value="kitten" />
+        <button.do>search ({this.n})</button.do>
+      </search>;
+    }
+    ["on click at button.do"](evt, button) {
+      this.n++;
+      this.post(new Event("do-search", { data: this.$("input.q").value }));
+      this.componentUpdate();
+    }
+    get value() { return this.$("input.q").value; }
+    set value(v) { this.$("input.q").value = v; }
+  }
+
+  // a plain listener on the panel catches the bubbled custom event
+  document.querySelector("#sb").parentElement
+    .on("do-search", e => { document.querySelector("#last").textContent = "searched: " + e.data; });
+</script>

@@ -1,0 +1,54 @@
+use super::*;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
+use objc2_foundation::{NSArray, NSDictionary, NSObject, NSURL};
+
+/// An owned reference to the offered pasteboard, confined to the UI thread.
+pub struct DataObject {
+    native: Retained<NSPasteboard>,
+    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+impl DataObject {
+    pub fn new(native: Retained<NSPasteboard>) -> Self {
+        Self {
+            native,
+            _thread: std::marker::PhantomData,
+        }
+    }
+    pub fn native(&self) -> &NSPasteboard {
+        &self.native
+    }
+    pub fn has_files(&self) -> bool {
+        // SAFETY: AppKit's exported pasteboard type, on the UI thread.
+        let ty = unsafe { NSPasteboardTypeFileURL };
+        self.native
+            .availableTypeFromArray(&NSArray::from_slice(&[ty]))
+            .is_some()
+    }
+    /// Reads offered paths and queries each entry's filesystem metadata.
+    /// Failed metadata leaves Unknown kind. Remote/provider queries can block;
+    /// call from cold native hooks, not per frame or dragover.
+    pub fn files(&self) -> Result<Vec<DroppedFile>, ClipboardError> {
+        use objc2::{ClassType, msg_send};
+        let classes = NSArray::from_slice(&[NSURL::class()]);
+        let options: Retained<NSDictionary<objc2_foundation::NSString, NSObject>> =
+            NSDictionary::new();
+        // SAFETY: only NSURL instances are requested. The result belongs to
+        // the autorelease pool and is retained by the typed message return.
+        let urls: Option<Retained<NSArray<NSURL>>> = unsafe {
+            msg_send![&*self.native, readObjectsForClasses: &*classes, options: &*options]
+        };
+        let mut files = Vec::new();
+        for url in urls.iter().flat_map(|a| a.iter()) {
+            if !url.isFileURL() {
+                continue;
+            }
+            let path = url
+                .path()
+                .ok_or_else(|| ClipboardError("file URL has no path".into()))?;
+            let path = std::path::PathBuf::from(path.to_string());
+            files.push(DroppedFile::from_path(path));
+        }
+        Ok(files)
+    }
+}
