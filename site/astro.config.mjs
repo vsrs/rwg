@@ -33,7 +33,6 @@ export default defineConfig({
             { label: '1.3 Your first window', slug: 'getting-started/first-window' },
             { label: '1.4 Anatomy of a project', slug: 'getting-started/project-structure' },
             { label: '1.5 Platform support', slug: 'getting-started/platforms' },
-            { label: '1.6 Port a browser interface', slug: 'getting-started/porting' },
           ],
         },
         {
