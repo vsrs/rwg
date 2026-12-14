@@ -42,22 +42,20 @@ pub(crate) struct Edit {
     /// the cached geometry is stale - `on_frame` should recompute it. Set on
     /// any edit / caret move; cleared once `on_frame` has run.
     geom_dirty: bool,
-    /// `on_frame` has shaped the shown text at least once (so `paint` may use
-    /// `shaped`). Independent of focus - every edit field is measured.
-    shaped_once: bool,
-    /// the content width and style the geometry was measured for: a
-    /// change of either (a resized field, a new font size) measures again
-    measured: Option<(f32, Rc<ComputedStyle>)>,
+    /// style used to shape the current line, including for unfocused fields
+    measured_style: Option<Rc<ComputedStyle>>,
+    /// line box in document coordinates, updated even when shaping is reused
+    line_box: Rect,
     // --- pixel geometry, computed by `on_frame`, replayed by `paint` ---
     /// this field is focused and should draw its caret / selection
     showing: bool,
     /// horizontal text scroll (px >= 0) that keeps the caret visible
     scroll_x: f32,
-    /// caret rect, document coords (`Some` while `showing`)
+    /// caret relative to the unscrolled line box
     caret_rect: Option<Rect>,
     /// the caret's shape the rect was made for (ADR-0143)
     caret: Caret,
-    /// selection highlight rects, document coords: one, or more where it
+    /// selection rects relative to the line box: one, or more where it
     /// crosses a change of direction (ADR-0202)
     sel_rects: Vec<Rect>,
     /// the field reads right to left: its `direction`, or for `dir=auto`
@@ -75,9 +73,6 @@ pub(crate) struct Edit {
     /// baseline offset), and its clusters, where a screen reader finds the
     /// characters (ADR-0210)
     shaped: rwg_layout::Shaped,
-    /// the line the text is on, document coordinates, from where it starts
-    /// unscrolled
-    text_line: Rect,
     /// where the arrows left the caret in mixed text (ADR-0225): its byte
     /// and its x on the shaped line. Where the direction changes a byte has
     /// two places; this says which, while the caret is at that byte and
@@ -88,7 +83,7 @@ pub(crate) struct Edit {
     preedit: Option<crate::events::CompositionData>,
     /// what `paint` draws while composing: `text` with the preedit in place
     display: Option<String>,
-    /// preedit underlines, document x ranges; `true` = the clause being
+    /// preedit underline ranges relative to the line box, `true` for the clause being
     /// converted (drawn thicker)
     preedit_lines: Vec<(f32, f32, bool)>,
 }
@@ -514,31 +509,35 @@ impl Behavior for Edit {
         if self.core.caret != self.core.anchor {
             refresh_selection(&mut self.selection, ctx);
         }
-        if self.showing
-            && let Some(cs) = ctx.style()
-            && Caret::of(&cs, overwrites(ctx.dom(), ctx.node)) != self.caret
-        {
-            self.geom_dirty = true;
-        }
-        if let (Some(c), Some(cs)) = (ctx.content_box(), ctx.style())
-            && self
-                .measured
-                .as_ref()
-                .is_none_or(|(w, s)| *w != c.w || !Rc::ptr_eq(s, &cs))
-        {
-            self.measured = Some((c.w, cs));
-            self.geom_dirty = true;
-        }
-        if self.shaped_once && !self.geom_dirty && self.pending_hit.is_none() {
-            return; // steady state - nothing to remeasure
-        }
-        self.geom_dirty = false;
-        self.shaped_once = true;
         let (Some(content), Some(cs)) = (ctx.content_box(), ctx.style()) else {
             self.caret_rect = None;
             self.sel_rects.clear();
+            self.measured_style = None;
             return;
         };
+        if self.showing && Caret::of(&cs, overwrites(ctx.dom(), ctx.node)) != self.caret {
+            self.geom_dirty = true;
+        }
+
+        // Layout can move a field after shaping (e.g. late caption metrics).
+        // Keep the origin current even on frames that reuse the entire line.
+        let bar_h = cs.line_height_px().min(content.h).max(1.0);
+        let y = content.y + (content.h - bar_h) * 0.5;
+        if self.line_box.w != content.w
+            || self.line_box.h != bar_h
+            || self
+                .measured_style
+                .as_ref()
+                .is_none_or(|s| !Rc::ptr_eq(s, &cs))
+        {
+            self.measured_style = Some(cs.clone());
+            self.geom_dirty = true;
+        }
+        self.line_box = Rect::new(content.x, y, content.w, bar_h);
+        if !self.geom_dirty && self.pending_hit.is_none() {
+            return; // steady state - nothing to remeasure
+        }
+        self.geom_dirty = false;
         let is_pw = ctx.dom().input_kind(ctx.node) == Some(InputKind::Password);
 
         // composing (never in a password field - no IME there): lay out the
@@ -666,10 +665,6 @@ impl Behavior for Edit {
         }
         self.scroll_x = sx.clamp(0.0, max_sx);
 
-        // caret / selection span the line box, centred on the content box -
-        // matching `Edit::paint`'s text placement.
-        let bar_h = cs.line_height_px().min(content.h).max(1.0);
-        let y = content.y + (content.h - bar_h) * 0.5;
         // a block / underscore covers the next character, a space's width
         // at the end
         self.caret = Caret::of(&cs, overwrites(ctx.dom(), ctx.node));
@@ -682,16 +677,12 @@ impl Behavior for Edit {
             _ if self.rtl => caret_x - ctx.measure.shape(" ", &cs).width,
             _ => caret_x + ctx.measure.shape(" ", &cs).width,
         };
-        self.caret_rect = Some(
-            self.caret
-                .rect(content.x + caret_x, content.x + next_x, y, bar_h),
-        );
+        self.caret_rect = Some(self.caret.rect(caret_x, next_x, 0.0, bar_h));
         self.sel_rects = spans
             .iter()
             .filter(|(x0, x1)| x1 > x0)
-            .map(|&(x0, x1)| Rect::new(content.x + ax + x0, y, x1 - x0, bar_h))
+            .map(|&(x0, x1)| Rect::new(ax + x0, 0.0, x1 - x0, bar_h))
             .collect();
-        self.text_line = Rect::new(content.x + ax, y, text_w, bar_h);
         self.shaped = shaped;
     }
 
@@ -710,7 +701,7 @@ impl Behavior for Edit {
         } else {
             0.0
         };
-        let shift = rwg_geom::Point::new(-sx, 0.0);
+        let shift = rwg_geom::Point::new(self.line_box.x - sx, self.line_box.y);
 
         ctx.canvas
             .push_clip_rect(content, rwg_gfx::Corners::uniform(0.0));
@@ -768,7 +759,7 @@ impl Behavior for Edit {
             for &(x0, x1, target) in &self.preedit_lines {
                 let h = if target { 2.0 } else { 1.0 };
                 ctx.canvas.fill_rect(
-                    Rect::new(x0 - sx, c.y + c.h - h, (x1 - x0).max(1.0), h),
+                    Rect::new(x0 + shift.x, shift.y + c.y + c.h - h, (x1 - x0).max(1.0), h),
                     cs.color,
                 );
             }
@@ -964,9 +955,12 @@ impl Behavior for Edit {
             return None;
         }
         Some(TextInputInfo {
-            caret: self
-                .caret_rect
-                .map(|c| c.translate(rwg_geom::Point::new(-self.scroll_x, 0.0))),
+            caret: self.caret_rect.map(|c| {
+                c.translate(rwg_geom::Point::new(
+                    self.line_box.x - self.scroll_x,
+                    self.line_box.y,
+                ))
+            }),
             password: dom.input_kind(node) == Some(InputKind::Password),
         })
     }
@@ -981,7 +975,9 @@ impl Behavior for Edit {
         // composition shows other text
         let mut boxes = Vec::new();
         let mut directions: Vec<(usize, usize, bool)> = Vec::new();
-        if self.shaped_once && self.display.is_none() && self.shaped.text_len as usize == text.len()
+        if self.measured_style.is_some()
+            && self.display.is_none()
+            && self.shaped.text_len as usize == text.len()
         {
             // its clusters' directions, runs of one merged (ADR-0228)
             let clusters = &self.shaped.clusters;
@@ -993,8 +989,8 @@ impl Behavior for Edit {
                     _ => directions.push((c.start as usize, end, rtl)),
                 }
             }
-            let line = self.text_line;
-            let x0 = line.x - self.scroll_x;
+            let line = self.line_box;
+            let x0 = line.x + self.align_x - self.scroll_x;
             // a character covers its clusters where they're drawn (their
             // visual places across a change of direction)
             let clusters = &self.shaped.clusters;
@@ -1153,18 +1149,14 @@ impl Edit {
         }
         self.scroll_x = sx.clamp(0.0, max_sx);
 
-        let bar_h = cs.line_height_px().min(content.h).max(1.0);
-        let y = content.y + (content.h - bar_h) * 0.5;
-        self.caret_rect = Some(Rect::new(content.x + caret_x, y, 1.0, bar_h));
+        self.caret_rect = Some(Rect::new(caret_x, 0.0, 1.0, self.line_box.h));
         self.caret = Caret::Bar;
         self.sel_rects.clear();
         self.preedit_lines.clear();
         if !pre.text.is_empty() {
-            self.preedit_lines
-                .push((content.x + at(0), content.x + at(pre.text.len()), false));
+            self.preedit_lines.push((at(0), at(pre.text.len()), false));
             if let Some((t0, t1)) = pre.target.filter(|(t0, t1)| t0 < t1) {
-                self.preedit_lines
-                    .push((content.x + at(t0), content.x + at(t1), true));
+                self.preedit_lines.push((at(t0), at(t1), true));
             }
         }
         self.shaped = shaped;

@@ -1474,7 +1474,10 @@ fn edit_caret_steps_whole_graphemes() {
 
 /// A shaper that also emits (fake) glyph runs, so `Edit::paint` takes the
 /// `DrawCmd::Glyphs` path (ADR-0040); `CrudeText` leaves `runs` empty.
-struct FakeGlyphs;
+#[derive(Default)]
+struct FakeGlyphs {
+    shapes: usize,
+}
 
 impl rwg_layout::FontMetricsProvider for FakeGlyphs {
     fn font_metrics(&mut self, s: &ComputedStyle) -> rwg_layout::FontMetrics {
@@ -1484,6 +1487,7 @@ impl rwg_layout::FontMetricsProvider for FakeGlyphs {
 
 impl rwg_layout::TextShaper for FakeGlyphs {
     fn shape(&mut self, text: &str, s: &ComputedStyle) -> rwg_layout::Shaped {
+        self.shapes += 1;
         let mut sh = rwg_layout::CrudeText.shape(text, s);
         if !text.is_empty() {
             let glyphs = text
@@ -1521,8 +1525,9 @@ fn edit_paints_glyph_runs_when_the_shaper_provides_them() {
     let mut d = Document::new();
     d.set_viewport(rwg_geom::Size::new(300.0, 80.0));
     d.load_html("<input id=f value='hi' style='font-size:16px'>");
-    d.pump(&mut FakeGlyphs);
-    d.pump(&mut FakeGlyphs);
+    let mut measure = FakeGlyphs::default();
+    d.pump(&mut measure);
+    d.pump(&mut measure);
 
     // never focused, yet its text was shaped and painted as glyphs
     assert!(
@@ -1537,6 +1542,116 @@ fn edit_paints_glyph_runs_when_the_shaper_provides_them() {
             DrawCmd::Text { run, .. } if run.text.contains("hi")
         )),
         "the value went through the glyph path, not draw_text"
+    );
+}
+
+/// The host can learn the native caption height after the first layout.
+/// This moves the field without changing its width, style or value.
+#[test]
+fn edit_caret_follows_late_caption_metrics_without_reshaping() {
+    let mut doc = Document::new();
+    doc.set_viewport(rwg_geom::Size::new(360.0, 180.0));
+    doc.load_html(
+        "<title type=system><div style='height:18px'></div></title>\
+                   <input placeholder=0 style='text-align:right;width:200px'>",
+    );
+    let mut measure = FakeGlyphs::default();
+    doc.pump(&mut measure);
+    let field = doc.query("input").unwrap();
+    doc.set_focus(Some(field), true);
+    doc.pump(&mut measure);
+    let caret = |d: &Document| d.text_input_state().unwrap().caret.unwrap();
+    let first = caret(&doc);
+    let count = measure.shapes;
+    assert!(count > 0);
+    doc.set_chrome_min_height(30.0);
+    doc.pump(&mut measure);
+    assert_eq!(caret(&doc).y, first.y + 12.0);
+    assert_eq!(measure.shapes, count);
+    let moved = caret(&doc);
+    doc.text_input("0");
+    doc.pump(&mut measure);
+    assert_eq!(caret(&doc).y, moved.y);
+    assert!(measure.shapes > count);
+}
+
+#[test]
+fn edit_height_change_recenters_the_caret() {
+    let mut doc = Document::new();
+    doc.set_viewport(rwg_geom::Size::new(360.0, 180.0));
+    doc.load_html(
+        "<div style='height:40px'><input style='height:100%;width:200px;line-height:20px'></div>",
+    );
+    let mut measure = FakeGlyphs::default();
+    doc.pump(&mut measure);
+    let field = doc.query("input").unwrap();
+    let parent = doc.query("div").unwrap();
+    doc.set_focus(Some(field), true);
+    doc.pump(&mut measure);
+    let caret = |d: &Document| d.text_input_state().unwrap().caret.unwrap();
+    let first = caret(&doc);
+    doc.set_attribute(parent, "style", "height:60px");
+    doc.pump(&mut measure);
+    assert_eq!(caret(&doc).y, first.y + 10.0);
+}
+
+#[test]
+fn edit_selection_and_composition_follow_a_moving_field() {
+    use crate::events::{Composition, CompositionData, Modifiers};
+    use rwg_gfx::DrawCmd;
+    let mut doc = Document::new();
+    doc.set_viewport(rwg_geom::Size::new(400.0, 200.0));
+    doc.load_html(
+        "<style>input::selection {background-color:#ff0000}</style>\
+                   <div><input value=abc style='width:180px'></div>",
+    );
+    let mut measure = FakeGlyphs::default();
+    doc.pump(&mut measure);
+    let field = doc.query("input").unwrap();
+    let parent = doc.query("div").unwrap();
+    doc.set_focus(Some(field), true);
+    doc.key_down(
+        'a',
+        Code::Unidentified,
+        Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        },
+        false,
+    );
+    doc.pump(&mut measure);
+    let selection = |d: &Document| {
+        d.display_list()
+            .iter()
+            .find_map(|cmd| match cmd {
+                DrawCmd::FillRect { rect, color } if *color == rwg_value::Color::rgb(255, 0, 0) => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let before = selection(&doc);
+    doc.set_attribute(parent, "style", "padding:10px 0 0 20px");
+    doc.pump(&mut measure);
+    assert_eq!(
+        selection(&doc),
+        before.translate(rwg_geom::Point::new(20.0, 10.0))
+    );
+    doc.composition(Composition::Start);
+    doc.composition(Composition::Update(CompositionData {
+        text: "preedit".into(),
+        caret: 3,
+        target: Some((0, 3)),
+    }));
+    doc.pump(&mut measure);
+    let caret = |d: &Document| d.text_input_state().unwrap().caret.unwrap();
+    let before = caret(&doc);
+    doc.remove_attribute(parent, "style");
+    doc.pump(&mut measure);
+    assert_eq!(
+        before,
+        caret(&doc).translate(rwg_geom::Point::new(20.0, 10.0))
     );
 }
 
