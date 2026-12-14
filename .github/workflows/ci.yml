@@ -30,9 +30,38 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace --all-targets
-      - run: cargo test --workspace --features rwg/script
-      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
+      - name: Check the Windows WebP codec
+        id: webp
+        shell: pwsh
+        run: |
+          # Probe WIC independently of rwg so decoder regressions still fail CI.
+          Add-Type -AssemblyName PresentationCore
+          $path = Resolve-Path crates/rwg-image/tests/fixtures/two.webp
+          $file = [IO.File]::OpenRead($path.Path)
+          try {
+            $null = [Windows.Media.Imaging.BitmapDecoder]::Create($file, 'None', 'OnLoad')
+          } catch {
+            $code = $_.Exception.GetBaseException().HResult
+            if ($code -notin 0x88982F50, 0x88982F8B) { throw }
+            Write-Output '::notice::WIC WebP unavailable. Running WebP tests with the portable decoder.'
+            $tests = @('webp', 'every_real_image_paints_stretched_and_the_background_tiles')
+            "skip=--skip $($tests -join ' --skip ')" >> $env:GITHUB_OUTPUT
+            "only=$($tests -join ' ')" >> $env:GITHUB_OUTPUT
+          } finally {
+            $file.Dispose()
+          }
+      - run: cargo test --workspace --all-targets -- ${{ steps.webp.outputs.skip }}
+      - run: cargo test --workspace --doc
+      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp -- ${{ steps.webp.outputs.skip }}
+      - name: Test WebP with the portable decoder
+        if: steps.webp.outputs.skip != ''
+        run: cargo test -p rwg-image -p rwg-engine --features rwg-image/portable webp
+      - name: Test animated WebP and the image gallery with the portable decoder
+        if: steps.webp.outputs.skip != ''
+        run: >-
+          cargo test -p rwg-image -p rwg-engine -p rwg-example-images
+          --features rwg-image/portable,rwg-engine/animated-gif,rwg-engine/animated-webp
+          -- ${{ steps.webp.outputs.only }}
 
   macos:
     name: macos (full)

@@ -141,17 +141,27 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_format_decodes_at_its_size() {
-        use image::ImageFormat::*;
+    fn check_decoded_size(format: image::ImageFormat) {
         let rgb = image::RgbImage::from_fn(3, 2, |x, _| image::Rgb([x as u8 * 100, 0, 0]));
-        for format in [Png, Jpeg, Gif, Bmp, WebP] {
-            let bytes = encode(image::DynamicImage::ImageRgb8(rgb.clone()), format);
-            let img = decode(&bytes).unwrap_or_else(|e| panic!("{format:?}: {e}"));
-            assert_eq!((img.width, img.height), (3, 2), "{format:?}");
-            assert_eq!(img.rgba.len(), 3 * 2 * 4, "{format:?}");
-            assert_eq!(img.rgba[3], 255, "{format:?}: opaque");
+        let bytes = encode(image::DynamicImage::ImageRgb8(rgb), format);
+        let img = decode(&bytes).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+        assert_eq!((img.width, img.height), (3, 2), "{format:?}");
+        assert_eq!(img.rgba.len(), 3 * 2 * 4, "{format:?}");
+        assert_eq!(img.rgba[3], 255, "{format:?}: opaque");
+    }
+
+    #[test]
+    fn common_formats_decode_at_their_size() {
+        use image::ImageFormat::*;
+        for format in [Png, Jpeg, Gif, Bmp] {
+            check_decoded_size(format);
         }
+    }
+
+    // The WIC WebP codec is optional on Windows.
+    #[test]
+    fn webp_decodes_at_its_size() {
+        check_decoded_size(image::ImageFormat::WebP);
     }
 
     #[test]
