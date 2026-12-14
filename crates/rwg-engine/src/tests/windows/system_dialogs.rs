@@ -246,7 +246,36 @@ fn pending_owner_and_invalid_async_requests_do_not_complete_inline() {
 }
 
 #[test]
-#[cfg(feature = "script")]
+#[cfg(all(feature = "script", not(any(unix, windows, target_os = "wasi"))))]
+fn script_file_urls_are_unsupported_but_cancellation_and_errors_survive() {
+    use crate::system_dialogs::to_script;
+    use rwg_value::Value;
+
+    let options = Value::Map(vec![("path".into(), Value::string("file:///tmp/test"))]);
+    for kind in [
+        FileDialogKind::Open,
+        FileDialogKind::Save,
+        FileDialogKind::Folder,
+    ] {
+        assert!(matches!(
+            FileDialogOptions::from_script(&options, kind),
+            Err(SystemDialogError::Unsupported)
+        ));
+        let paths = vec![PathBuf::from("/tmp/test")];
+        assert_eq!(
+            to_script(Ok(Some(paths)), false, kind),
+            Err(SystemDialogError::Unsupported)
+        );
+        assert_eq!(to_script(Ok(None), true, kind), Ok(Value::Null));
+        assert_eq!(
+            to_script(Err(SystemDialogError::Aborted), false, kind),
+            Err(SystemDialogError::Aborted)
+        );
+    }
+}
+
+#[test]
+#[cfg(all(feature = "script", any(unix, windows, target_os = "wasi")))]
 fn script_options_and_file_urls_preserve_unicode_spaces_and_multiple_shape() {
     use rwg_value::Value;
     let selected = path("space # \u{0442}\u{0435}\u{0441}\u{0442}.txt");
@@ -278,7 +307,7 @@ fn script_options_and_file_urls_preserve_unicode_spaces_and_multiple_shape() {
 }
 
 #[test]
-#[cfg(feature = "script")]
+#[cfg(all(feature = "script", any(unix, windows, target_os = "wasi")))]
 fn script_sync_async_and_replaced_page_callbacks() {
     let p = install();
     let log = Rc::new(RefCell::new(Vec::new()));
@@ -376,7 +405,7 @@ fn folder_and_file_requests_share_reservation_and_abort_once() {
 }
 
 #[test]
-#[cfg(feature = "script")]
+#[cfg(all(feature = "script", any(unix, windows, target_os = "wasi")))]
 fn folder_urls_and_options_have_directory_semantics() {
     use rwg_value::Value;
     let selected = path("folder space # \u{0442}");
@@ -415,7 +444,7 @@ fn folder_urls_and_options_have_directory_semantics() {
 }
 
 #[test]
-#[cfg(feature = "script")]
+#[cfg(all(feature = "script", any(unix, windows, target_os = "wasi")))]
 fn script_folder_sync_async_and_replaced_page_callbacks() {
     let p = install();
     let log = Rc::new(RefCell::new(Vec::new()));
