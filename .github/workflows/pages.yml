@@ -35,7 +35,7 @@ jobs:
         working-directory: site
       - run: npm run verify
         working-directory: site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: site/dist
@@ -55,7 +55,7 @@ jobs:
       group: github-pages
       cancel-in-progress: false
     steps:
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - name: Deploy rwg.rs
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
