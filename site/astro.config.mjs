@@ -19,6 +19,9 @@ export default defineConfig({
       description:
         'Learn rwg: desktop interfaces with HTML, CSS, and JavaScript, powered by Rust.',
       favicon: '/favicon.svg',
+      social: [
+        { icon: 'github', label: 'rwg on GitHub', href: 'https://github.com/vsrs/rwg' },
+      ],
       customCss: ['./src/styles/custom.css'],
       components: { Hero: './src/components/HomeHero.astro' },
       defaultLocale: 'root',

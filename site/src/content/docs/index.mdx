@@ -9,21 +9,21 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <section class="home-cards" aria-label="Why rwg">
 <CardGrid>
-  <Card title="Three languages you know" icon="pencil">
+  <Card title="Three languages you and your AI agent know" icon="pencil">
     Describe the interface in HTML, style it with CSS, wire it up with
-    JavaScript. No new UI language to learn first.
+    JavaScript. No new UI language to learn.
   </Card>
-  <Card title="Native weight" icon="rocket">
-    A compiled Rust engine with an optional QuickJS runtime, with no
-    browser inside. Cargo features let you leave out unused capabilities.
+  <Card title="From prompt to native UI" icon="document">
+    Describe what you want in plain language. Your AI agent writes the code,
+    and rwg renders it in a native desktop window.
+  </Card>
+  <Card title="Lean by design" icon="rocket">
+    A compiled engine with an optional QuickJS runtime. No browser inside.
+    Cargo features let you leave out unused capabilities.
   </Card>
   <Card title="Rust underneath" icon="setting">
     The engine, controls, and window host are Rust. Drop to Rust whenever you
     need native power, stay in markup when you don't.
-  </Card>
-  <Card title="Learn, then look up" icon="document">
-    Guides take you from an empty file to a working application; the
-    reference documents HTML, CSS, scripting, and native integration.
   </Card>
 </CardGrid>
 </section>
@@ -37,14 +37,14 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
   <div class="home-example-grid">
 
-```rust title="main.rs"
+```rust title="main.rs" wrap
 fn main() {
     const HTML: &str = include_str!("page.html");
     rwg::run_window("Hello, rwg", HTML).unwrap();
 }
 ```
 
-```html title="page.html"
+```html title="page.html" wrap
 <style>
   body { padding: 24px; font-family: system-ui; }
   h1 { margin: 0 0 8px; }
@@ -63,5 +63,15 @@ fn main() {
 <button class="btn">Click me</button>
 ```
 
+    <figure class="home-example-result">
+      <img
+        src="/images/hello-rwg-windows.png"
+        width="624"
+        height="309"
+        alt="The Hello, rwg window with a green Click me button beneath the greeting."
+        loading="lazy"
+      />
+      <figcaption>Running on Windows</figcaption>
+    </figure>
   </div>
 </section>

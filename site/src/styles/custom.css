@@ -36,6 +36,23 @@
   --sl-color-black: #0c0a09;
 }
 
+/* Keep GitHub in the header on narrow screens, including the menu-free home page. */
+@media screen and (width < 50rem) {
+  header .title-wrapper {
+    margin-inline-end: auto;
+  }
+
+  header .right-group {
+    display: flex;
+  }
+
+  header .right-group > :not(.social-icons),
+  header .social-icons::after,
+  .mobile-preferences .social-icons {
+    display: none;
+  }
+}
+
 /* A bit more room for code listings.
 :root {
   --sl-content-width: 70rem;
@@ -103,7 +120,7 @@
 
 .home-example-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
   margin-top: 2rem;
@@ -114,9 +131,37 @@
   margin-top: 0;
 }
 
-@media (max-width: 48rem) {
+.home-example-result {
+  margin: 0;
+  width: min(100%, 32rem);
+  place-self: center;
+}
+
+.home-example-result img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 1px var(--sl-color-gray-5), 0 0.5rem 1.5rem #0001;
+}
+
+.home-example-result figcaption {
+  margin-top: 0.5rem;
+  color: var(--sl-color-gray-3);
+  font-size: 0.75rem;
+  text-align: end;
+}
+
+@media (min-width: 62rem) {
   .home-example-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  /* The longer HTML listing spans the Rust code and its result. */
+  .home-example-grid > .expressive-code + .expressive-code {
+    grid-column: 2;
+    grid-row: 1 / 3;
   }
 }
 
