@@ -105,6 +105,20 @@ fn escape(doc: &mut Document) {
 }
 
 #[test]
+fn caption_offsets_the_icon_and_label_without_moving_the_app() {
+    let mut doc = page();
+    doc.set_chrome_reserved(0.0, 140.0);
+    doc.set_chrome_min_height(30.0);
+    settle(&mut doc);
+    let bounds = |doc: &Document, selector| doc.box_of(doc.query(selector).unwrap()).unwrap();
+    let icon = bounds(&doc, ".titlebar img");
+    let label = bounds(&doc, ".titlebar [role=label]");
+    assert_eq!(icon.center().y, 17.0);
+    assert!((label.center().y - icon.center().y).abs() <= 1.0);
+    assert_eq!(bounds(&doc, "calc-app").y, 30.0);
+}
+
+#[test]
 fn the_page_calculates_with_clicks_and_keys() {
     let mut doc = page();
     assert_eq!(doc.focused(), doc.query("#expr"), "the field has the focus");
