@@ -3,7 +3,7 @@
 //! doesn't mask, a shadow under its box).
 
 use super::*;
-use rwg_gfx::{GradientStop, RecordingCanvas};
+use rwg_gfx::{DecodedImage, GradientStop, RecordingCanvas};
 
 #[test]
 fn css_styled_borders_keep_gaps_and_relief_at_multiple_scales() {
@@ -615,8 +615,11 @@ fn a_punched_rect_is_transparent_but_keeps_its_content() {
     let mut rec = RecordingCanvas::new(Size::new(40.0, 40.0));
     rec.fill_rect(Rect::new(0.0, 0.0, 40.0, 40.0), BLUE);
     rec.enter_node(7);
+    rec.begin_background();
     rec.fill_rect(Rect::new(0.0, 0.0, 40.0, 10.0), RED);
     rec.fill_round_rect(Rect::new(0.0, 0.0, 4.0, 4.0), Corners::default(), RED);
+    rec.end_background();
+    rec.fill_rect(Rect::new(30.0, 0.0, 4.0, 4.0), GREEN);
     rec.draw_decoration_line(DecorationLine {
         p0: Point::new(0.0, 5.0),
         p1: Point::new(40.0, 5.0),
@@ -637,6 +640,8 @@ fn a_punched_rect_is_transparent_but_keeps_its_content() {
         Some((Rect::new(0.0, 0.0, 40.0, 10.0), Some(7))),
     );
     assert_eq!(r.pixel(20, 1)[3], 0, "the title's own fill is gone");
+    assert_eq!(r.pixel(1, 1)[3], 0, "the rounded background is gone");
+    assert_eq!(rgb(r.pixel(31, 1)), [0, 128, 0], "control fill stays");
     assert!(
         near(r.pixel(20, 5), GREEN, 40),
         "its content stays: {:?}",
