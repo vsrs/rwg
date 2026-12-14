@@ -160,15 +160,23 @@ impl DocInner {
         Vec::new()
     }
 
+    /// All paint paths hide even a steady caret in an inactive window.
+    /// Copy the frame state so incremental paint can borrow the display list.
+    pub(crate) fn caret_visibility(&self) -> impl Fn(&ComputedStyle) -> bool + use<> {
+        let active = self.window_active;
+        let phase = self.caret_phase;
+        let system = self.system_caret_blink;
+        move |style| active && (phase || behavior::caret_blink_ms(style, system).is_none())
+    }
+
     /// A [`rwg_paint::PaintOverlay`] that lets each element's attached
     /// behaviors paint themselves (a text `<input>`'s value / caret /
-    /// selection, ADR-0038). `caret_on` is the current blink phase.
+    /// selection, ADR-0038).
     pub(crate) fn behavior_overlay(&self) -> impl Fn(&mut dyn rwg_gfx::Canvas, NodeId, Rect) + '_ {
         let behaviors = &self.behaviors;
         let styles = &self.styles;
         let dom = &self.dom;
-        let caret_on = self.caret_phase;
-        let system = self.system_caret_blink;
+        let caret_visible = self.caret_visibility();
         move |canvas, id, content_box| {
             #[cfg(feature = "tree")]
             crate::tree::paint_overlay(canvas, dom, &self.trees, id);
@@ -185,8 +193,7 @@ impl DocInner {
                     node: id,
                     content_box,
                     style,
-                    // a caret that doesn't blink is always on (ADR-0144)
-                    caret_on: caret_on || behavior::caret_blink_ms(style, system).is_none(),
+                    caret_on: caret_visible(style),
                 });
             }
         }
@@ -512,6 +519,7 @@ impl DocInner {
 
         #[cfg(any(feature = "table", feature = "vtree"))]
         let thumb = self.animations.thumb.map(|t| (t.node, t.y));
+        let caret_visible = self.caret_visibility();
         let DocInner {
             dom,
             styles,
@@ -524,8 +532,6 @@ impl DocInner {
             behaviors,
             #[cfg(feature = "tree")]
             trees,
-            caret_phase,
-            system_caret_blink,
             doc_id,
             stale_ink,
             #[cfg(any(feature = "animated-gif", feature = "animated-webp"))]
@@ -536,7 +542,6 @@ impl DocInner {
         } = self;
         // reborrow shared so the paint closures stay `Fn`
         let (dom, styles, scroll, behaviors) = (&*dom, &*styles, &*scroll, &*behaviors);
-        let (caret_on, system) = (*caret_phase, *system_caret_blink);
         // the host, not `DocInner::resolve_image` - that takes `&self`,
         // which would need the *whole* struct and conflict with the disjoint
         // field borrows just above
@@ -559,7 +564,7 @@ impl DocInner {
                     node: id,
                     content_box,
                     style,
-                    caret_on: caret_on || behavior::caret_blink_ms(style, system).is_none(),
+                    caret_on: caret_visible(style),
                 });
             }
         };

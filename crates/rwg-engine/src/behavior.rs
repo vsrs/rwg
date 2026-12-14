@@ -96,7 +96,7 @@ pub struct BehaviorPaintCtx<'a> {
     /// its content box, document coordinates
     pub content_box: Rect,
     pub style: &'a ComputedStyle,
-    /// the text-caret blink phase - `true` = the caret should be drawn
+    /// whether to draw the text caret, including window activity and blink phase
     pub caret_on: bool,
 }
 
@@ -697,10 +697,7 @@ impl BehaviorCtx<'_> {
             self.d.paint_dirty.push(node);
         }
         if self.d.dom.has_state(node, StateKind::Focus) {
-            self.d.caret_phase = true;
-            self.d.caret_epoch += 1;
-            // a caret blinking from `@keyframes` starts over too (ADR-0150)
-            self.d.restart_caret_animations(node);
+            self.d.restart_caret(node);
         }
         self.dirty.set(true);
     }

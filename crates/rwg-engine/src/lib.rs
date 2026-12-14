@@ -1619,13 +1619,17 @@ impl Document {
 
     /// How the focused field's caret blinks (ADR-0144): its
     /// `caret-blink-time`, or the system's, unless its `caret-animation` is
-    /// `manual`. `None` while no text field is focused or its caret doesn't
-    /// blink. A windowing backend reads it after every pump and (re)starts
+    /// `manual`. Returns `None` while the window is inactive, no text field
+    /// is focused or its caret doesn't blink. A windowing backend reads it
+    /// after every pump and (re)starts
     /// its blink timer when the value changes - activity in the field
     /// changes it too, so the caret stays on a whole interval after a key.
     pub fn caret_blink(&self) -> Option<CaretBlink> {
         let node = self.interaction.focus?;
         let d = self.inner.borrow();
+        if !d.window_active {
+            return None;
+        }
         // a focused node freed since the last pump (ADR-0274)
         d.dom.get(node)?;
         if !behavior::has_text_caret(&d.dom, node) || !d.behaviors.contains_key(&node) {

@@ -1382,15 +1382,11 @@ impl DocInner {
         }
     }
 
-    /// The pointer is on `n`'s overlay bar or drags it; `None`: on no bar
-    /// (ADR-0105). A held bar shows and doesn't fade. Let go, it holds
-    /// [`BAR_HOLD`] ms from now, then fades.
-    /// Activity in the focused field `n` turned its caret on (ADR-0150):
-    /// with `caret-animation: manual`, its running animations that drive
-    /// `caret-color` start over from 0%, as the built-in blink does -
-    /// typing doesn't leave the caret in a blink's off phase. Its other
-    /// animations go on.
-    pub(crate) fn restart_caret_animations(&mut self, n: NodeId) {
+    /// Field activity and window activation start a fresh visible interval.
+    /// Manual caret-color animations restart at 0% too (ADR-0150).
+    pub(crate) fn restart_caret(&mut self, n: NodeId) {
+        self.caret_phase = true;
+        self.caret_epoch += 1;
         let manual = self.styles.get(&n).is_some_and(|s| {
             s.inh().caret_animation == rwg_css::properties::CaretAnimation::Manual
         });
@@ -1420,6 +1416,8 @@ impl DocInner {
         }
     }
 
+    /// The pointer holds the overlay bar of `n` visible (ADR-0105).
+    /// On release it stays visible for [`BAR_HOLD`] ms before fading.
     pub(crate) fn hold_overlay_bar(&mut self, n: Option<NodeId>) {
         let old = self.animations.bar_held;
         if old == n {

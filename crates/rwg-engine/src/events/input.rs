@@ -1243,6 +1243,19 @@ impl crate::Document {
                 return false;
             }
             d.window_active = active;
+            // Keep focus and selection. Repaint the caret even when no
+            // :window-inactive selector matches the field.
+            if let Some(node) = self.interaction.focus
+                && d.dom.get(node).is_some()
+                && crate::behavior::has_text_caret(&d.dom, node)
+            {
+                if !d.paint_dirty.contains(&node) {
+                    d.paint_dirty.push(node);
+                }
+                if active {
+                    d.restart_caret(node);
+                }
+            }
             let body = d.body();
             d.dom.set_state(body, StateKind::WindowInactive, !active);
             // the Alt release goes to another window (ADR-0133)

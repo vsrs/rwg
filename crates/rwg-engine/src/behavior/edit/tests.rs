@@ -1284,6 +1284,68 @@ fn edit_caret_blink_toggles_visibility() {
     assert!(has_caret(&d), "caret back on the next phase");
 }
 
+#[test]
+fn inactive_windows_hide_the_caret_and_suspend_blinking() {
+    use rwg_gfx::DrawCmd;
+    let visible = |doc: &Document| {
+        doc.display_list().iter().any(|cmd| {
+            matches!(cmd, DrawCmd::FillRect { color, .. } | DrawCmd::BackgroundRect { color, .. }
+                if *color == rwg_value::Color::rgb(0x12, 0x34, 0x56))
+        })
+    };
+    for tag in ["input", "textarea"] {
+        if tag == "textarea" && !cfg!(feature = "textarea") {
+            continue;
+        }
+        let mut doc = Document::new();
+        doc.set_viewport(rwg_geom::Size::new(300.0, 180.0));
+        doc.load_html(&format!(
+            "<style>{tag} {{caret-color:#123456}}</style><{tag}>"
+        ));
+        doc.pump(&mut crate::CrudeText);
+        let field = doc.query(tag).unwrap();
+        doc.set_focus(Some(field), true);
+        doc.text_input("abc");
+        doc.pump(&mut crate::CrudeText);
+        let position = doc.text_input_state().unwrap().caret.unwrap();
+        let blink = doc.caret_blink().unwrap();
+        assert!(visible(&doc));
+
+        doc.set_window_active(false);
+        doc.pump(&mut crate::CrudeText);
+        assert!(!visible(&doc));
+        assert!(doc.caret_blink().is_none());
+        assert!(!doc.blink_caret(), "ignore a pending timer tick");
+        assert_eq!(doc.focused(), Some(field));
+
+        doc.set_window_active(true);
+        doc.pump(&mut crate::CrudeText);
+        assert!(visible(&doc));
+        assert_eq!(doc.text_input_state().unwrap().caret, Some(position));
+        assert_ne!(doc.caret_blink().unwrap(), blink);
+
+        // Deactivate during the off phase, with no intervening timer tick.
+        assert!(doc.blink_caret());
+        doc.pump(&mut crate::CrudeText);
+        assert!(!visible(&doc));
+        doc.set_window_active(false);
+        doc.pump(&mut crate::CrudeText);
+        doc.set_window_active(true);
+        doc.pump(&mut crate::CrudeText);
+        assert!(visible(&doc));
+
+        doc.set_attribute(field, "style", "caret-animation:manual");
+        doc.pump(&mut crate::CrudeText);
+        assert!(visible(&doc) && doc.caret_blink().is_none());
+        doc.set_window_active(false);
+        doc.pump(&mut crate::CrudeText);
+        assert!(!visible(&doc));
+        doc.set_window_active(true);
+        doc.pump(&mut crate::CrudeText);
+        assert!(visible(&doc) && doc.caret_blink().is_none());
+    }
+}
+
 /// Focused before its behavior attached: no `focus` event reaches it,
 /// the caret shows anyway.
 #[test]

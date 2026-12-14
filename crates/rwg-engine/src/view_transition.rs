@@ -228,6 +228,7 @@ impl DocInner {
         if !self.dom.get(root).is_some_and(|n| n.is_element()) {
             return None;
         }
+        let caret_visible = self.caret_visibility();
         let DocInner {
             dom,
             styles,
@@ -237,8 +238,6 @@ impl DocInner {
             behaviors,
             #[cfg(feature = "tree")]
             trees,
-            caret_phase,
-            system_caret_blink,
             doc_id,
             unscrolled,
             #[cfg(any(feature = "animated-gif", feature = "animated-webp"))]
@@ -248,7 +247,6 @@ impl DocInner {
             ..
         } = self;
         let (dom, styles, scroll, behaviors) = (&*dom, &*styles, &*scroll, &*behaviors);
-        let (caret_on, system) = (*caret_phase, *system_caret_blink);
         let doc_id = *doc_id;
         #[cfg(any(feature = "animated-gif", feature = "animated-webp"))]
         let image_of = |url: &str| image_animations.resolve(doc_id, url, animations.now);
@@ -268,7 +266,7 @@ impl DocInner {
                     node: id,
                     content_box,
                     style,
-                    caret_on: caret_on || crate::behavior::caret_blink_ms(style, system).is_none(),
+                    caret_on: caret_visible(style),
                 });
             }
         };
