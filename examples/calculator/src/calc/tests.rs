@@ -60,6 +60,18 @@ fn percent_and_remainder() {
 }
 
 #[test]
+fn variable_degree_and_base() {
+    near("root(81, 4)", 3.0);
+    near("root(-32, 5)", -2.0);
+    near("root(16, -2)", 0.25);
+    near("log(8, 2)", 3.0);
+    assert_eq!(Expr::parse("root(x, 3)").unwrap().at(-27.0), -3.0);
+    for expr in ["root(-4, 2)", "root(1, 0)", "log(8, 1)", "log(8, -2)"] {
+        assert!(value(expr).is_err(), "{expr}");
+    }
+}
+
+#[test]
 fn functions() {
     assert_eq!(value("5!"), Ok(120.0));
     near("2.5!", 3.323_350_970_447_843);

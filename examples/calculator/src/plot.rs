@@ -1,12 +1,13 @@
 //! `<plot-view>`: a native element that draws `y = f(x)` (ADR-0273's
 //! paths) - a Rust `Behavior` that a page uses like any element.
 //!
-//! - **Script:** `plot.plot("2x+1")` adds a curve (up to three; an
-//!   expression that doesn't parse throws its error), against the
-//!   session's names; `plot.replot()` after they change;
+//! - **Script:** `plot.plot("2x+1")` adds a curve using the session's
+//!   names. At the limit of three, pass the expression to replace as
+//!   the second argument. Invalid expressions throw before replacement.
+//!   Call `plot.replot()` after names change;
 //!   `plot.unplot(text)`, `plot.clear()`,
-//!   `plot.home()` back to the origin; `plot.count` and `plot.curves`
-//!   (their texts) read what it shows.
+//!   `plot.home()` back to the origin. Read `plot.count`, `plot.curves`
+//!   (texts) and `plot.curveClasses` (palette entries) for the legend.
 //! - **Input:** the wheel zooms around the pointer, a drag pans, a double
 //!   click goes home; hovering traces each curve at the pointer's `x`.
 //! - **Style:** CSS gives the colours through virtual parts (no DOM
@@ -185,6 +186,8 @@ fn worker(jobs: Receiver<Job>, out: Arc<Mutex<Samples>>, remote: DocumentRemote,
 struct Curve {
     text: String,
     expr: Arc<Expr>,
+    // Independent of the curve's position in the legend and paint order.
+    slot: usize,
 }
 
 /// The CSS the parts give, read each frame.
@@ -221,7 +224,7 @@ pub struct PlotView {
 /// A curve's point at the pointer's `x`, and where its value is shown.
 #[derive(Clone, Debug, PartialEq)]
 struct Trace {
-    curve: usize,
+    slot: usize,
     dot: Point,
     /// the label's box, its text inset by [`PILL_PAD`]
     pill: Rect,
@@ -388,6 +391,7 @@ impl Behavior for PlotView {
         const P: &[rwg::ScriptProperty] = &[
             rwg::ScriptProperty::read_only("count"),
             rwg::ScriptProperty::read_only("curves"),
+            rwg::ScriptProperty::read_only("curveClasses"),
         ];
         P
     }
@@ -397,6 +401,12 @@ impl Behavior for PlotView {
             "count" => Some(Value::Int(self.curves.len() as i32)),
             "curves" => Some(Value::Array(
                 self.curves.iter().map(|c| Value::string(&c.text)).collect(),
+            )),
+            "curveClasses" => Some(Value::Array(
+                self.curves
+                    .iter()
+                    .map(|c| Value::string(CURVE_CLASSES[c.slot]))
+                    .collect(),
             )),
             _ => None,
         }
@@ -416,16 +426,30 @@ impl Behavior for PlotView {
                     Ok(e) => e,
                     Err(e) => return Some(Err(e.to_string())),
                 };
-                // the same curve again moves to the front, not twice
-                self.curves.retain(|c| c.text != text);
-                self.curves.insert(
-                    0,
-                    Curve {
+                let expr = Arc::new(expr);
+                if let Some(curve) = self.curves.iter_mut().find(|c| c.text == text) {
+                    curve.expr = expr;
+                } else {
+                    let replace = args.get(1).and_then(Value::as_str);
+                    let slot = if let Some(i) = self
+                        .curves
+                        .iter()
+                        .position(|c| Some(c.text.as_str()) == replace)
+                    {
+                        self.curves.remove(i).slot
+                    } else if let Some(free) =
+                        (0..MAX_CURVES).find(|&s| self.curves.iter().all(|c| c.slot != s))
+                    {
+                        free
+                    } else {
+                        return Some(Err("Choose a curve to replace".into()));
+                    };
+                    self.curves.push(Curve {
                         text: text.to_owned(),
-                        expr: Arc::new(expr),
-                    },
-                );
-                self.curves.truncate(MAX_CURVES);
+                        expr,
+                        slot,
+                    });
+                }
             }
             // the session's names changed: each curve as they are now; one
             // that no longer parses goes
@@ -539,7 +563,7 @@ impl Behavior for PlotView {
         let stroke = Stroke::new(2.5).join(LineJoin::Round).cap(LineCap::Round);
         let samples = self.samples.lock().unwrap();
         if samples.curves_gen == self.curves_gen {
-            for (i, runs) in samples.curves.iter().enumerate().rev() {
+            for (curve, runs) in self.curves.iter().zip(&samples.curves) {
                 let mut path = PathBuilder::new();
                 for run in runs {
                     let mut pts = run.iter().map(|&(x, y)| self.view.to_screen(b, x, y));
@@ -551,7 +575,7 @@ impl Behavior for PlotView {
                     }
                 }
                 ctx.canvas
-                    .stroke_path(&path.build(), &stroke, self.look.curves[i]);
+                    .stroke_path(&path.build(), &stroke, self.look.curves[curve.slot]);
             }
         }
         drop(samples);
@@ -567,7 +591,7 @@ impl Behavior for PlotView {
             ctx.canvas.fill_rect(Rect::new(gx, b.y, 1.0, b.h), guide);
             let bg = ctx.style.background_color;
             for t in &self.traces {
-                let color = self.look.curves[t.curve];
+                let color = self.look.curves[t.slot];
                 let dot = PathBuilder::new()
                     .arc(t.dot, 5.0, 0.0, std::f32::consts::TAU)
                     .close()
@@ -679,7 +703,7 @@ impl PlotView {
                 }
             }
             out.push(Trace {
-                curve: i,
+                slot: self.curves[i].slot,
                 dot: p,
                 pill,
                 text,
@@ -798,10 +822,70 @@ fn short(v: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
-/// Registers `<plot-view>` with `document` (`behavior: plot-view` in CSS).
+/// One curve in an Art thumbnail. The presets have fixed formulas and
+/// ranges, so each path can be kept until its box changes. No plot worker,
+/// axes, or pointer handling are needed in the menu.
+#[derive(Default)]
+struct Preview {
+    path: Option<(Rect, rwg::gfx::Path)>,
+}
+
+impl Behavior for Preview {
+    fn on_frame(&mut self, ctx: &mut BehaviorFrameCtx<'_>) {
+        let Some(b) = ctx.content_box() else { return };
+        if b.w <= 0.0 || b.h <= 0.0 || self.path.as_ref().is_some_and(|(bounds, _)| *bounds == b) {
+            return;
+        }
+        let attr = |name| ctx.dom().get_attribute(ctx.node, name).unwrap_or_default();
+        let Ok(expr) = Expr::parse(attr("data-expr")) else {
+            return;
+        };
+        let radius = attr("data-range").parse::<f64>().unwrap_or(6.5);
+        let center = attr("data-center").parse::<f64>().unwrap_or(0.0);
+        let scale = attr("data-height").parse::<f64>().unwrap_or(4.0);
+        let mut path = PathBuilder::new();
+        let mut drawing = false;
+        let steps = (b.w * 2.0).ceil() as usize;
+        for i in 0..=steps {
+            let t = i as f64 / steps as f64;
+            let y = expr.at((2.0 * t - 1.0) * radius);
+            if !y.is_finite() {
+                drawing = false;
+                continue;
+            }
+            let p = Point::new(
+                b.x + b.w * t as f32,
+                b.center().y - b.h * ((y - center) / (2.0 * scale)) as f32,
+            );
+            if drawing {
+                path.line_to(p);
+            } else {
+                path.move_to(p);
+                drawing = true;
+            }
+        }
+        self.path = Some((b, path.build()));
+        ctx.request_paint_subtree();
+    }
+
+    fn paint(&self, ctx: &mut BehaviorPaintCtx<'_>) {
+        if let Some((b, path)) = &self.path {
+            ctx.canvas.push_clip_rect(*b, rwg::gfx::Corners::default());
+            ctx.canvas.stroke_path(
+                path,
+                &Stroke::new(1.6).join(LineJoin::Round),
+                ctx.style.color,
+            );
+            ctx.canvas.pop_clip();
+        }
+    }
+}
+
+/// Registers the interactive graph and the static Art curves.
 pub fn install(document: &mut Document) {
     let remote = document.remote();
     document.register_behavior("plot-view", move |node| PlotView::new(node, remote.clone()));
+    document.register_behavior("plot-preview", |_| Preview::default());
 }
 
 #[cfg(test)]
@@ -869,7 +953,9 @@ mod tests {
             node: NodeId::default(),
             curves: curves
                 .iter()
-                .map(|t| Curve {
+                .enumerate()
+                .map(|(slot, t)| Curve {
+                    slot,
                     text: t.to_string(),
                     expr: Arc::new(Expr::parse(t).unwrap()),
                 })
@@ -932,6 +1018,15 @@ mod tests {
         let t = v.place_traces(b, 15.0, width);
         assert_eq!(t.len(), 2);
         assert!(!t[0].pill.intersects(t[1].pill), "{t:?}");
+    }
+
+    #[test]
+    fn trace_keeps_its_colour_when_an_earlier_curve_leaves() {
+        let mut v = view_of(&["x", "2x", "3x"]);
+        v.curves.drain(..2);
+        v.hover = Some(0.5);
+        let traces = v.place_traces(Rect::new(0.0, 0.0, 500.0, 300.0), 15.0, |_| 60.0);
+        assert_eq!(traces[0].slot, 2);
     }
 
     #[test]

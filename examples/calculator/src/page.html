@@ -2,7 +2,6 @@
   <div class="titlebar">
     <img src="app:///logo.png" width="18" height="18" alt="">
     <span role="label">Calculator</span>
-    <span class="tagline">HTML, CSS, JSX and Rust - rwg</span>
   </div>
 </title>
 
@@ -50,8 +49,8 @@
       --grid: #282a31;
       --axis: #4b4f5a;
       --c1: #8f88ff;
-      --c2: #ff6d72;
-      --c3: #2ec4b0;
+      --c2: #38d5bc;
+      --c3: #ff7970;
     }
   }
 
@@ -77,7 +76,6 @@
     app-region: drag;
   }
   .titlebar > * { app-region: drag; }
-  .titlebar .tagline { color: var(--muted); }
   body:window-inactive .titlebar { opacity: 0.6; }
 
   calc-app {
@@ -85,19 +83,24 @@
     min-height: 0;
     display: flex;
     gap: 14px;
-    padding: 6px 14px 14px;
+    padding: 14px;
   }
   .card {
     background-color: var(--card);
     border: 1px solid var(--card-line);
-    border-radius: 14px;
+    border-radius: 8px;
     box-shadow: 0 1px 3px 0 rgba(15, 20, 40, 0.06);
   }
 
   /* --- the calculator ------------------------------------------------- */
-  /* as wide as its keypad: the keys keep their size, the window's room
-     brings more of them (CalcApp.layout) */
-  .calc { display: flex; flex-direction: column; gap: 12px; flex: none; min-height: 0; }
+  .calc {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: none;
+    width: 320px;
+    min-height: 0;
+  }
 
   .display { padding: 12px 16px 10px; flex: none; }
   calc-status { display: flex; align-items: center; gap: 8px; min-height: 22px; }
@@ -110,7 +113,7 @@
   calc-status .copy {
     display: flex; align-items: center; gap: 4px;
     padding: 2px 8px;
-    border: none; border-radius: 6px;
+    border: none; border-radius: 4px;
     background-color: transparent;
     color: var(--muted);
     font-size: 12px;
@@ -164,22 +167,23 @@
     100% { transform: translateX(0px); }
   }
 
-  /* the grid's tracks come from CalcApp.layout: a key's size, a little
-     less when the window is small */
+  /* Resizing gives the graph more room without moving keys around. */
   calc-keypad {
     display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(6, 1fr);
     gap: 6px;
     padding: 10px;
-    flex: 0 1 auto;
-    min-height: 0;
-    align-content: start;
+    height: 324px;
+    box-sizing: border-box;
+    min-height: 220px;
   }
   calc-keypad .key {
     display: flex; align-items: center; justify-content: center;
     min-width: 0; min-height: 0;
     padding: 0;
     border: 1px solid var(--card-line);
-    border-radius: 9px;
+    border-radius: 5px;
     background-color: var(--key);
     color: var(--text);
     font-size: 17px;
@@ -192,9 +196,6 @@
   }
   calc-keypad .key.fn { background-color: var(--fn); font-size: 14px; color: var(--muted); }
   calc-keypad .key.fn:hover { background-color: var(--key-hover); }
-  calc-keypad .key.x { background-color: var(--fn); font-size: 13px; color: var(--muted); }
-  calc-keypad .key.x:hover { background-color: var(--key-hover); }
-  calc-keypad .key.small { font-size: 11px; }
   calc-keypad .key.op { background-color: var(--op); color: var(--op-text); border-color: transparent; }
   calc-keypad .key.op:hover { background-color: var(--key-hover); }
   calc-keypad .key.eq {
@@ -205,24 +206,50 @@
   calc-keypad .key.eq:active, calc-keypad .key.eq.pressed { background-color: var(--accent-down); }
   calc-keypad .key img { opacity: 0.9; }
   calc-keypad .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  /* the functions that didn't get a key: a native list in ln's place */
-  calc-keypad select.more {
-    /* its cell, not its longest option */
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    min-width: 0;
-    padding: 0 4px 0 8px;
-    border: 1px solid var(--card-line);
-    border-radius: 9px;
-    background-color: var(--op);
-    color: var(--op-text);
-    font-size: 13px;
+  calc-keypad button.more {
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0; padding: 0;
+    border: 1px solid var(--card-line); border-radius: 5px;
+    background-color: var(--op); color: var(--op-text); font-size: 14px;
+  }
+  calc-keypad button.more:hover, calc-keypad button.more:owns-popup { background-color: var(--key-hover); }
+  /* Both halves open the panel. Keep one small triangle in the label. */
+  calc-keypad button.more arrow {
+    background-color: transparent; border-color: transparent; color: transparent;
   }
 
+  #functions {
+    width: 338px; padding: 10px; margin: 0;
+    background-color: var(--card); color: var(--text);
+    border: 1px solid var(--card-line); border-radius: 8px;
+  }
+  function-panel { display: block; }
+  function-panel .grid { display: grid; gap: 6px; grid-template-columns: repeat(4, 1fr); }
+  function-panel .grid.art { grid-template-columns: repeat(3, 1fr); }
+  function-panel .heading {
+    margin: 12px 0 7px 2px; color: var(--muted);
+    font-size: 11px; font-weight: 600; letter-spacing: 0.6px;
+  }
+  function-panel button {
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; height: 34px; padding: 0;
+    border: 1px solid var(--card-line); border-radius: 5px;
+    background-color: var(--fn); color: var(--text); font-size: 14px;
+  }
+  function-panel .art button { flex-direction: column; height: 78px; gap: 3px; font-size: 12px; }
+  function-panel .base { margin-top: 7px; font-size: 11px; }
+  function-panel button:hover, function-panel button:focus-visible {
+    background-color: var(--op); border-color: var(--accent);
+  }
+  .thumbnail { display: block; position: relative; width: 90px; height: 46px; }
+  .thumbnail.heart { width: 34px; }
+  plot-preview { behavior: plot-preview; display: block; position: absolute; inset: 0; }
+  plot-preview.c1 { color: var(--c1); }
+  plot-preview.c2 { color: var(--c2); }
+  plot-preview.c3 { color: var(--c3); }
+
   /* --- the plot and the history -------------------------------------- */
-  .side { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .graph { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .graph { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 
   plot-legend {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
@@ -233,19 +260,19 @@
     white-space: nowrap;
     display: flex; align-items: center; gap: 6px;
     padding: 3px 10px 3px 8px;
-    border-radius: 999px;
+    border-radius: 4px;
     background-color: var(--fn);
     font-size: 13px;
     animation: rise 200ms ease-out;
   }
-  plot-legend .swatch { width: 10px; height: 10px; border-radius: 999px; }
-  plot-legend .c1 .swatch { background-color: var(--c1); }
-  plot-legend .c2 .swatch { background-color: var(--c2); }
-  plot-legend .c3 .swatch { background-color: var(--c3); }
+  .swatch { flex: none; width: 10px; height: 10px; border-radius: 999px; }
+  .c1 .swatch { background-color: var(--c1); }
+  .c2 .swatch { background-color: var(--c2); }
+  .c3 .swatch { background-color: var(--c3); }
   plot-legend .spacer { flex: 1; }
   plot-legend button {
     white-space: nowrap;
-    border: none; border-radius: 6px; padding: 3px 8px;
+    border: none; border-radius: 4px; padding: 3px 8px;
     background-color: transparent; color: var(--muted); font-size: 12px;
   }
   plot-legend button:hover { background-color: var(--key-hover); color: var(--text); }
@@ -256,7 +283,7 @@
     flex: 1;
     min-height: 160px;
     margin: 0 10px 10px;
-    border-radius: 10px;
+    border-radius: 4px;
     background-color: var(--card);
     cursor: crosshair;
     font-size: 11px;
@@ -268,7 +295,35 @@
   plot-view curve.c2 { color: var(--c2); }
   plot-view curve.c3 { color: var(--c3); }
 
-  calc-history { display: flex; flex-direction: column; height: 190px; flex: none; }
+  dialog {
+    width: 320px; padding: 18px;
+    background-color: var(--card); color: var(--text);
+    border: 1px solid var(--card-line); border-radius: 8px;
+  }
+  dialog:modal { box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.4), 0 8px 32px rgba(0, 0, 0, 0.24); }
+  dialog h3 { margin: 0 0 6px; font-size: 17px; }
+  dialog p { margin: 0 0 14px; color: var(--muted); }
+  dialog button {
+    border: 1px solid var(--card-line); border-radius: 5px;
+    padding: 8px 12px; background-color: var(--key); color: var(--text);
+  }
+  dialog button:hover { background-color: var(--key-hover); }
+  dialog .choice {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+    box-sizing: border-box; width: 100%; text-align: start;
+  }
+  dialog .label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  dialog.art .choice, dialog:not(.art) .replace { display: none; }
+  dialog .replace { background-color: var(--accent); color: white; }
+  dialog .replace:hover { background-color: var(--accent-hover); }
+
+  calc-history {
+    display: flex;
+    flex-direction: column;
+    height: 144px;
+    min-height: 80px;
+  }
   calc-history .head {
     display: flex; align-items: center; gap: 6px;
     /* the same with or without its Clear button */
@@ -279,18 +334,18 @@
   }
   calc-history .head .spacer { flex: 1; }
   calc-history .head button {
-    border: none; border-radius: 6px; padding: 2px 8px;
+    border: none; border-radius: 4px; padding: 2px 8px;
     background-color: transparent; color: var(--muted);
     font-size: 11px; text-transform: none; letter-spacing: 0px;
   }
   calc-history .head button:hover { background-color: var(--key-hover); color: var(--text); }
-  calc-history .list { flex: 1; overflow-y: auto; padding: 0 6px 8px; }
+  calc-history .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
   calc-history .entry {
     display: flex; align-items: center; gap: 10px;
     width: 100%;
     box-sizing: border-box;
     padding: 6px 8px;
-    border: none; border-radius: 8px;
+    border: none; border-radius: 4px;
     background-color: transparent;
     color: var(--text);
     text-align: start;
@@ -298,7 +353,14 @@
     transition: background-color 110ms ease;
   }
   calc-history .entry:hover { background-color: var(--key-hover); }
-  calc-history .entry .e { flex: 1; color: var(--muted); }
+  calc-history .entry .e {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+  }
   calc-history .entry .v { font-weight: 600; }
   calc-history .empty { color: var(--muted); padding: 8px 10px; }
 </style>
@@ -311,100 +373,67 @@
       <calc-result aria-live="polite"></calc-result>
     </div>
     <calc-keypad class="card"></calc-keypad>
-  </div>
-  <div class="side">
-    <div class="graph card">
-      <plot-legend></plot-legend>
-      <plot-view id="plot" aria-label="Graph"></plot-view>
-    </div>
     <calc-history class="card"></calc-history>
   </div>
+  <div class="graph card">
+    <plot-legend></plot-legend>
+    <plot-view id="plot" aria-label="Graph"></plot-view>
+  </div>
+  <menu id="functions" popup role="dialog" aria-label="Functions and graph art">
+    <function-panel></function-panel>
+  </menu>
 </calc-app>
+
+<dialog id="replace" aria-labelledby="question">
+  <h3 id="question"></h3>
+  <p></p>
+  <button type="button" class="choice"><span class="swatch"></span><span class="label"></span></button>
+  <button type="button" class="choice"><span class="swatch"></span><span class="label"></span></button>
+  <button type="button" class="choice"><span class="swatch"></span><span class="label"></span></button>
+  <div class="actions">
+    <button role="cancel" autofocus>Cancel</button>
+    <button type="button" class="replace">Replace</button>
+  </div>
+</dialog>
 
 <script>
   // The signs the field shows; the Rust parser reads them as its ASCII
   // operators. Typed * / - turn into them as they're typed.
   const TIMES = "\u00d7", DIVIDE = "\u00f7", MINUS = "\u2212", ROOT = "\u221a", PI = "\u03c0";
 
-  // A key: [label, what it types, kind, tooltip]. The main block, 5 by 6,
-  // row by row; "ln" is the place the list of the other functions takes.
+  // Each key is [label, input, kind, tooltip]. The menu occupies one cell.
   const MAIN = [
     ["sin", "sin(", "fn", "Sine (radians)"], ["cos", "cos(", "fn", "Cosine"],
-    ["tan", "tan(", "fn", "Tangent"], ["ln", "ln(", "fn", "Natural logarithm"],
-    ["AC", "clear", "fn", "Clear (Esc)"],
+    ["tan", "tan(", "fn", "Tangent"], ["log\u2081\u2080", "log10(", "fn", "Decimal logarithm"],
+    ["f(x)\u2009\u25be", "more"],
     ["x", "x", "op", "The variable: = plots"], ["x\u02b8", "^", "fn", "Power (^)"],
     ["(", "(", "fn", ""], [")", ")", "fn", ""], ["back", "back", "fn", "Delete (Backspace)"],
     ["7", "7"], ["8", "8"], ["9", "9"], [ROOT, "sqrt(", "fn", "Square root"], [DIVIDE, DIVIDE, "op", "Divide (/)"],
     ["4", "4"], ["5", "5"], ["6", "6"], [PI, PI, "fn", "Pi"], [TIMES, TIMES, "op", "Multiply (*)"],
     ["1", "1"], ["2", "2"], ["3", "3"], ["%", "%", "fn", "Remainder (7 % 3) or percent (50%)"], [MINUS, MINUS, "op", "Subtract (-)"],
-    ["0", "0", "wide"], [".", "."], ["=", "=", "eq", "Calculate, plot or define (Enter)"], ["+", "+", "op", "Add (+)"],
+    ["0", "0"], [".", "."], ["AC", "clear", "fn", "Clear (Esc)"], ["=", "=", "eq", "Calculate, plot or define (Enter)"], ["+", "+", "op", "Add (+)"],
   ];
 
-  // The other functions, the most useful first: as many get keys as the
-  // window has room for, the rest are in the list. [label, types,
-  // tooltip, group]
   const EXTRA = [
-    ["x\u00b2", "^2", "Square", "Powers and roots"],
-    [",", ",", "Between a function's arguments", "Syntax"],
-    ["1/x", "1" + DIVIDE + "(", "Reciprocal", "Arithmetic"],
-    ["log", "log(", "Logarithm, base 10; log(x, b) for base b", "Logarithms"],
-    ["e\u02e3", "exp(", "e to the power", "Exponents"],
-    ["10\u02e3", "10^(", "10 to the power", "Exponents"],
-    ["|x|", "abs(", "Absolute value", "Numbers"],
-    ["n!", "!", "Factorial", "Combinatorics"],
-    ["e", "e", "Euler's number", "Constants"],
-    ["asin", "asin(", "Arcsine", "Trigonometry"],
-    ["acos", "acos(", "Arccosine", "Trigonometry"],
-    ["atan", "atan(", "Arctangent", "Trigonometry"],
-    ["sinh", "sinh(", "Hyperbolic sine", "Hyperbolic"],
-    ["cosh", "cosh(", "Hyperbolic cosine", "Hyperbolic"],
-    ["tanh", "tanh(", "Hyperbolic tangent", "Hyperbolic"],
-    ["\u221b", "cbrt(", "Cube root", "Powers and roots"],
-    ["log\u2082", "log2(", "Logarithm, base 2", "Logarithms"],
-    ["=", "=", "Define: a = 2, f(x) = x^2", "Syntax"],
-    ["<", "<", "Less than: 1 or 0", "Comparisons"],
-    [">", ">", "Greater than: 1 or 0", "Comparisons"],
-    ["?", "?", "If: c ? a : b", "Syntax"],
-    [":", ":", "Else: c ? a : b", "Syntax"],
-    ["mod", "mod(", "Remainder: mod(a, b)", "Arithmetic"],
-    ["min", "min(", "Smallest: min(a, b, ...)", "Numbers"],
-    ["max", "max(", "Largest: max(a, b, ...)", "Numbers"],
-    ["clamp", "clamp(", "clamp(x, low, high)", "Numbers"],
-    ["round", "round(", "Round", "Rounding"],
-    ["floor", "floor(", "Round down", "Rounding"],
-    ["ceil", "ceil(", "Round up", "Rounding"],
-    ["trunc", "trunc(", "Round toward zero", "Rounding"],
-    ["sign", "sign(", "Sign: -1, 0 or 1", "Numbers"],
-    ["fract", "fract(", "Fractional part", "Periodic"],
-    ["atan2", "atan2(", "Angle of (x, y): atan2(y, x)", "Trigonometry"],
-    ["hypot", "hypot(", "Hypotenuse: hypot(a, b)", "Numbers"],
-    ["pow", "pow(", "Power: pow(a, b)", "Powers and roots"],
-    ["\u03c4", "\u03c4", "Tau, 2 pi", "Constants"],
-    ["\u221e", "\u221e", "Infinity", "Constants"],
-    ["nCr", "nCr(", "Combinations: nCr(n, r)", "Combinatorics"],
-    ["nPr", "nPr(", "Permutations: nPr(n, r)", "Combinatorics"],
-    ["\u0393", "gamma(", "Gamma function", "Special"],
-    ["erf", "erf(", "Error function", "Special"],
-    ["erfc", "erfc(", "Complementary error function", "Special"],
-    ["ln\u0393", "lgamma(", "Log of the gamma function", "Special"],
-    ["asinh", "asinh(", "Inverse hyperbolic sine", "Hyperbolic"],
-    ["acosh", "acosh(", "Inverse hyperbolic cosine", "Hyperbolic"],
-    ["atanh", "atanh(", "Inverse hyperbolic tangent", "Hyperbolic"],
-    ["log10", "log10(", "Logarithm, base 10", "Logarithms"],
-    ["log1p", "log1p(", "ln(1 + x), exact near 0", "Logarithms"],
-    ["expm1", "expm1(", "exp(x) - 1, exact near 0", "Exponents"],
-    ["lerp", "lerp(", "lerp(a, b, t)", "Interpolation"],
-    ["step", "step(", "step(edge, x): 0, then 1", "Interpolation"],
-    ["smooth", "smoothstep(", "smoothstep(edge0, edge1, x)", "Interpolation"],
-    ["saw", "sawtooth(", "Sawtooth wave", "Periodic"],
-    ["square", "squarewave(", "Square wave", "Periodic"],
-    ["pw", "piecewise(", "piecewise(condition, value, ..., otherwise)", "Syntax"],
-    ["rand", "random(", "random() in [0, 1), random(a, b)", "Random"],
-    ["normal", "normal(", "normal(), normal(mean, deviation)", "Random"],
+    ["|x|", "abs("], ["1/x", "1" + DIVIDE + "("], ["\u02b8" + ROOT + "x", "root"], ["x!", "!"],
+    ["ln", "ln("], ["log", "log"], ["exp", "exp("], ["e", "e"],
+    ["asin", "asin("], ["acos", "acos("], ["atan", "atan("], ["round", "round("],
   ];
 
-  // the key's sizes, px; the grid's gap and padding
-  const KEY_W = 54, KEY_H = 42, GAP = 6, PAD = 10;
+  // Each thumbnail uses the full graph's expressions, with its own framing:
+  // half-width, half-height and vertical center in graph units.
+  const ART = [
+    ["Envelopes", ["3sin(x)", "-3sin(x)", "3sin(x)cos(8x)"], 6.5, 3.8],
+    ["Heart", ["cbrt(x^2)+sqrt(9-x^2)", "cbrt(x^2)-sqrt(9-x^2)"], 3, 4.1, 0.5],
+    ["Chirp", ["3sin(x^2)"], 4.6, 3.8],
+    ["Damped wave", ["4cos(5x)/(1+x^2/4)"], 6, 4.5],
+    ["Beats", ["2sin(3x)+2sin(4x)"], 7.5, 4.5],
+    ["Diverging waves", ["x*sin(x)", "x*cos(x)"], 7.5, 7.8],
+  ];
+
+  function prettySigns(text) {
+    return text.replaceAll("*", TIMES).replaceAll("/", DIVIDE).replaceAll("-", MINUS);
+  }
 
   class CalcStatus extends Element {
     mode = "Calculate";
@@ -433,74 +462,23 @@
   }
 
   class CalcKeypad extends Element {
-    cols = 5;        // the grid's size: the main block, and what's around it
-    rows = 6;
-    keyW = 0;        // the size its keys have, px
-    keyH = 0;
-
-    // The keys for a grid of `cols` x `rows`: the main block at the bottom
-    // right, the other functions in the rows above and the columns to its
-    // left, the most useful first; what's left goes in the list.
     render() {
-      const ec = this.cols - 5, er = this.rows - 6;
-      const slots = [];
-      for (let r = 1; r <= er; r++) for (let c = 1; c <= this.cols; c++) slots.push([r, c]);
-      for (let r = er + 1; r <= this.rows; r++) for (let c = 1; c <= ec; c++) slots.push([r, c]);
-      const shown = EXTRA.slice(0, slots.length);
-      const hidden = EXTRA.slice(slots.length);
-      const at = (r, c, span) => "grid-row: " + r + "; grid-column: " + c + (span ? " / span 2" : "");
-      const keys = shown.map(([label, types, tip], i) => (
-        <button class={"key x" + (label.length > 4 ? " small" : "")} key={"x" + types}
-                data-key={types} title={tip} style={at(...slots[i])}>{label}</button>
-      ));
-      let col = 0;
-      MAIN.forEach(([label, types, kind, tip], i) => {
-        const r = er + 1 + Math.floor(i / 5);
-        if (i % 5 === 0) col = 0;
-        const c = ec + 1 + col;
-        col += kind === "wide" ? 2 : 1;
-        if (types === "ln(" && hidden.length) {
-          keys.push(this.list(hidden, at(r, c)));
-          return;
-        }
-        keys.push(
+      return MAIN.map(([label, types, kind, tip]) => {
+        if (types === "more") return (
+          <button id="more" class="more" key="more" type="split" menu="functions"
+                  aria-label="Functions and graph art">{label}</button>
+        );
+        return (
           <button class={"key " + (kind || "")} key={types} data-key={types} title={tip || null}
-                  aria-label={types === "back" ? "Delete" : null} style={at(r, c, kind === "wide")}>
+                  aria-label={types === "back" ? "Delete" : null}>
             {types === "back" ? <img src="app:///backspace.png" width="20" height="20" alt="" /> : label}
           </button>
         );
       });
-      return keys;
-    }
-
-    // the native list of `hidden` and ln, by group
-    list(hidden, style) {
-      const all = [["ln", "ln(", "Natural logarithm", "Logarithms"], ...hidden];
-      const groups = [];
-      for (const f of all) {
-        let g = groups.find(g => g.name === f[3]);
-        if (!g) groups.push(g = { name: f[3], fns: [] });
-        g.fns.push(f);
-      }
-      return (
-        <select class="more" key="more" title="More functions" style={style} aria-label="More functions">
-          <option value="" selected>f(x)</option>
-          {groups.map(g => [
-            <option disabled>{"- " + g.name + " -"}</option>,
-            ...g.fns.map(([label, types, tip]) => <option value={types}>{"  " + label + "   " + tip}</option>),
-          ])}
-        </select>
-      );
     }
 
     ["on click at button.key"](event, button) {
       this.post(new Event("calc-key", { data: button.getAttribute("data-key") }));
-    }
-
-    ["on change at select.more"](event, select) {
-      const types = select.value;
-      select.value = "";
-      if (types) this.post(new Event("calc-key", { data: types }));
     }
 
     // a key pressed on the keyboard shows on its button for a moment
@@ -509,6 +487,55 @@
       if (!button) return;
       button.classList.add("pressed");
       setTimeout(() => button.classList.remove("pressed"), 120);
+    }
+  }
+
+  class FunctionPanel extends Element {
+    render() {
+      return [
+        <div class="grid">
+          {EXTRA.map(([label, key]) => (
+            <button type="button" data-key={key}
+                    aria-label={key === "root" ? "Root of degree y" : key === "log" ? "Logarithm to base y" : null}>
+              {label}{key === "log" ? <span class="base">y</span> : null}
+            </button>
+          ))}
+        </div>,
+        <div class="heading">ART</div>,
+        <div class="grid art">
+          {ART.map(([name, curves, range, height, center = 0], i) => (
+            <button type="button" data-art={String(i)} aria-label={name}>
+              <span class={name === "Heart" ? "thumbnail heart" : "thumbnail"} aria-hidden="true">
+                {curves.map((expr, j) => (
+                  <plot-preview class={"c" + (j + 1)} data-expr={expr} data-range={String(range)}
+                                data-height={String(height)} data-center={String(center)}></plot-preview>
+                ))}
+              </span>
+              {name}
+            </button>
+          ))}
+        </div>,
+      ];
+    }
+
+    ["on click at button"](event, button) {
+      this.closest(":popup").closePopup();
+      const art = button.getAttribute("data-art");
+      if (art != null) this.post(new Event("calc-art", { data: Number(art) }));
+      else this.post(new Event("calc-key", { data: button.getAttribute("data-key") }));
+    }
+
+    navigate(e) {
+      if (!e.key.startsWith("Arrow")) return;
+      e.preventDefault();
+      const buttons = Array.from(this.querySelectorAll("button"));
+      const at = buttons.findIndex(b => b.matches(":focus"));
+      // The row above Art has four keys, the first row of Art has three.
+      const columns = at < EXTRA.length ? 4 : 3;
+      let next = at + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
+      if (at < EXTRA.length && next >= EXTRA.length) next = Math.min(next, EXTRA.length + 2);
+      if (at >= EXTRA.length && next < EXTRA.length && e.key === "ArrowUp") next--;
+      buttons[at < 0 ? 0 : Math.max(0, Math.min(buttons.length - 1, next))].focus();
     }
   }
 
@@ -531,7 +558,7 @@
                   <span class="v">{it.plot ? "plotted" : it.value}</span>
                 </button>
               ))
-            : <div class="empty">Results, plotted functions and names appear here.</div>}
+            : <div class="empty">Your last three entries appear here.</div>}
         </div>,
       ];
     }
@@ -549,8 +576,8 @@
       if (!this.curves.length)
         return <span class="hint">Type a function of x, like sin(x), and press =</span>;
       return [
-        ...this.curves.map((c, i) => (
-          <span class={"chip c" + (i + 1)} key={c.expr}>
+        ...this.curves.map(c => (
+          <span class={"chip " + c.color} key={c.expr}>
             <span class="swatch"></span>{c.label}
           </span>
         )),
@@ -571,6 +598,7 @@
     fresh = false;    // a result is shown: an operator goes on from it
     history = [];
     nextId = 1;
+    showingArt = false;
 
     // the parts, found when needed: the components mount after this one
     get input() { return this.$("#expr"); }
@@ -583,45 +611,39 @@
     get expr() { return this.input.value; }
 
     attached() {
+      this.dialog = document.querySelector("#replace");
+      this.choices = Array.from(this.dialog.querySelectorAll(".choice"));
+      this.choices.forEach((button, i) => button.on("click", () => {
+        this.dialog.close();
+        this.commit(this.legend.curves[i].expr);
+      }));
+      this.dialog.querySelector(".replace").on("click", () => {
+        this.dialog.close();
+        this.showArt(this.pendingArt);
+      });
+      this.on("calc-art", e => {
+        this.input.focus();
+        if (!this.plot.count || this.showingArt) return this.showArt(e.data);
+        this.pendingArt = e.data;
+        this.ask("Replace the graph?", ART[e.data][0] + " will replace all current curves.", true);
+      });
       this.on("calc-key", e => this.press(e.data));
       this.on("calc-recall", e => this.recall(e.data));
       this.on("calc-copy", () => this.copy());
       this.on("plot-clear", () => {
+        this.showingArt = false;
         this.plot.clear();
         this.legend.componentUpdate({ curves: [] });
       });
       document.on("keydown", e => this.keydown(e));
       this.input.on("input", () => this.typed());
-      // the keypad gets the room the window has
-      new ResizeObserver(es => this.layout(es[0].contentRect)).observe(this);
       this.input.focus();
     }
 
-    // How many keys fit: the plot keeps half the width (380 px at least),
-    // the keypad takes the height under the display. Keys never grow.
-    layout(box) {
-      const graph = Math.max(380, box.width * 0.5);
-      const width = box.width - 14 - graph;
-      const display = this.$(".display").offsetHeight;
-      const height = box.height - display - 12;
-      const fit = (room, key) => Math.floor((room - 2 * PAD + GAP) / (key + GAP));
-      const cols = Math.min(11, Math.max(5, fit(width, KEY_W)));
-      // no row more than the functions need
-      const left = Math.max(0, EXTRA.length - (cols - 5) * 6);
-      const rows = Math.min(6 + Math.ceil(left / cols), 10, Math.max(6, fit(height, KEY_H)));
-      // a key's size: its own, or less where even the main block lacks room
-      const size = (room, n, key, least) =>
-        Math.max(least, Math.min(key, Math.floor((room - 2 * PAD + GAP) / n - GAP)));
-      const w = size(width, cols, KEY_W, 36), h = size(height, rows, KEY_H, 28);
-      const k = this.keypad;
-      if (k.cols === cols && k.rows === rows && k.keyW === w && k.keyH === h) return;
-      k.setAttribute("style",
-        "grid-template-columns: repeat(" + cols + ", " + w + "px); " +
-        "grid-template-rows: repeat(" + rows + ", " + h + "px)");
-      k.componentUpdate({ cols, rows, keyW: w, keyH: h });
-    }
-
     keydown(e) {
+      if (this.dialog.open) return;
+      if (this.$("#more:owns-popup")) return this.$("function-panel").navigate(e);
+      if (this.$("#more:focus") && (e.key === "Enter" || e.key === " ")) return;
       const input = this.input;
       if (e.ctrlKey || e.metaKey) {
         // the result, unless the field has a selection of its own
@@ -676,7 +698,21 @@
       if (key === "=") return this.defining() ? this.insert("=") : this.commit();
       if (key === "clear") return this.set("");
       if (key === "back") return this.back();
+      if (key === "root" || key === "log") return this.twoArgs(key);
       this.insert(key);
+    }
+
+    // Use the selection, the completed result or the expression before the
+    // caret as the first argument. The next key supplies the degree or base.
+    twoArgs(name) {
+      const field = this.input;
+      const end = this.fresh ? this.expr.length : field.selectionEnd;
+      const start = this.fresh || field.selectionStart === end ? 0 : field.selectionStart;
+      const arg = this.fresh ? this.result : this.expr.slice(start, end);
+      field.setSelectionRange(start, end);
+      this.fresh = false;
+      this.insert(name + "(" + arg + ",");
+      if (!arg) field.setSelectionRange(name.length + 1, name.length + 1);
     }
 
     // `text` at the caret, over the selection; after a result an operator
@@ -719,7 +755,7 @@
     typed() {
       const input = this.input;
       const text = this.expr;
-      const pretty = text.replaceAll("*", TIMES).replaceAll("/", DIVIDE).replaceAll("-", MINUS);
+      const pretty = prettySigns(text);
       if (pretty !== text) {
         // one sign for one: the selection stays where it was
         const a = input.selectionStart, b = input.selectionEnd;
@@ -752,12 +788,47 @@
       this.resultLine.componentUpdate({ line, kind: "" });
     }
 
-    commit() {
+    ask(title, message, art) {
+      this.dialog.classList.toggle("art", art);
+      this.dialog.querySelector("h3").textContent = title;
+      this.dialog.querySelector("p").textContent = message;
+      this.dialog.showModal();
+    }
+
+    showArt(index) {
+      this.plot.clear();
+      this.plot.home();
+      const curves = ART[index][1].map(text => {
+        const expr = prettySigns(text);
+        this.plot.plot(expr);
+        return { expr, label: "y = " + expr };
+      });
+      this.updateLegend(curves);
+      this.showingArt = true;
+    }
+
+    commit(replace) {
       const input = this.input;
       if (!this.expr) return;
       // the brackets left open close here, and show closed
       const open = this.expr.split("(").length - this.expr.split(")").length;
-      if (open > 0) input.value = this.expr + ")".repeat(open);
+      const text = this.expr + ")".repeat(Math.max(0, open));
+      // Ask before running a definition so cancelling keeps the session intact.
+      if (!replace && this.plot.count === this.choices.length) {
+        const preview = calc.evaluate(text);
+        const curve = preview.kind === "plot" ? text :
+          preview.kind === "function" && preview.params.length === 1 ? preview.name + "(x)" : "";
+        if (curve && !this.legend.curves.some(c => c.expr === curve)) {
+          this.legend.curves.forEach((c, i) => {
+            const button = this.choices[i];
+            button.setAttribute("class", "choice " + c.color);
+            button.querySelector(".label").textContent = c.label;
+          });
+          input.focus();
+          return this.ask("Replace a curve?", "The graph holds three curves. Choose one to replace with " + curve + ".", false);
+        }
+      }
+      if (open > 0) input.value = text;
       const r = calc.run(this.expr);
       const res = this.resultLine;
       const show = (line, kind) => res.componentUpdate({ line, kind, shown: res.shown + 1 });
@@ -773,7 +844,7 @@
         // a function of one argument is drawn: f(x); a name that's no
         // longer one takes its curve away
         if (r.kind === "function" && r.params.length === 1) {
-          this.addCurve(r.name + "(x)", this.expr, r.name);
+          this.addCurve(r.name + "(x)", this.expr, replace, r.name);
         } else {
           for (const c of this.legend.curves.filter(c => c.fn === r.name)) this.removeCurve(c.expr);
         }
@@ -783,7 +854,7 @@
       }
       if (r.kind === "plot") {
         try {
-          this.addCurve(this.expr, "y = " + this.expr);
+          this.addCurve(this.expr, "y = " + this.expr, replace);
         } catch (err) {
           return show(err.message, "error");
         }
@@ -796,12 +867,18 @@
       this.fresh = true;
     }
 
-    // a curve on the plot and in the legend, newest first; `fn`: the
-    // function it draws, when it's a definition's
-    addCurve(expr, label, fn) {
-      this.plot.plot(expr);
-      const curves = [{ expr, label, fn }, ...this.legend.curves.filter(c => c.expr !== expr)];
-      this.legend.componentUpdate({ curves: curves.slice(0, 3) });
+    // The plot owns the order and palette. A repeated expression keeps both.
+    updateLegend(curves) {
+      const colors = this.plot.curveClasses;
+      this.legend.componentUpdate({ curves: curves.map((c, i) => ({ ...c, color: colors[i] })) });
+    }
+
+    addCurve(expr, label, replace, fn) {
+      this.plot.plot(expr, replace);
+      this.showingArt = false;
+      this.updateLegend(this.plot.curves.map(text =>
+        text === expr ? { expr, label, fn } : this.legend.curves.find(c => c.expr === text)
+      ));
     }
 
     removeCurve(expr) {
@@ -819,7 +896,7 @@
 
     remember(item) {
       item.id = this.nextId++;
-      this.history = [item, ...this.history.filter(h => h.expr !== item.expr)].slice(0, 50);
+      this.history = [item, ...this.history.filter(h => h.expr !== item.expr)].slice(0, 3);
       this.historyList.componentUpdate({ items: this.history });
     }
 

@@ -122,4 +122,14 @@ pub fn expose() {
 /// the assets and `<plot-view>`.
 pub fn install(document: &mut Document) {
     plot::install(document);
+    // Both halves of f(x) open the same panel. The split button handles
+    // its arrow, Alt+Down and F4. A primary click also opens the menu.
+    document.on_window(rwg::events::EventKind::Click, |ctx, event| {
+        let owner = event.target;
+        if ctx.dom().get_attribute(owner, "id") == Some("more") {
+            ctx.post(move |doc| {
+                doc.open_popup(owner);
+            });
+        }
+    });
 }

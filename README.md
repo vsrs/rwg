@@ -4,6 +4,12 @@ RWG is a desktop UI engine written in Rust. It parses HTML, lays out
 content with CSS and paints native windows. Use Rust to handle interactions
 or add JavaScript and JSX with the embedded QuickJS runtime.
 
+![RWG calculator plotting a wave between two sine curves, then zooming, panning and tracing all three curves.](.github/assets/calculator.gif)
+
+The [graphing calculator](examples/calculator) uses HTML, CSS and JSX for
+the interface. Rust evaluates expressions and draws the interactive graph.
+To try this graph, choose **f(x) > Art > Envelopes**.
+
 [Documentation](https://rwg.rs/) | [Examples](https://rwg.rs/examples/) |
 [Rust API](https://rwg.rs/api/rwg/) | [Licensing](LICENSE.md)
 
