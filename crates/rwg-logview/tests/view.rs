@@ -1070,21 +1070,18 @@ fn dragging_above_the_view_scrolls_up() {
     h.scroll_to(rwg_logview::LineAnchor::Index(500));
     assert!(settle(&mut doc, |d| top_line(d) == Some(500)));
     let none = Modifiers::default();
-    let mut mm = rwg_engine::CrudeText;
     doc.pointer_moved(at(0.0, 5.0), none, 0);
     doc.pointer_down(at(0.0, 5.0), MouseButton::Left, none);
-    for _ in 0..5 {
-        doc.pointer_moved(Point::new(100.0, -40.0), none, 1);
-        doc.pump(&mut mm);
-    }
-    doc.pointer_up(Point::new(100.0, -40.0), MouseButton::Left, none);
-    doc.pump(&mut mm);
-    // the lines above come from the document's worker: under load they
-    // land a few pumps later
+    doc.pointer_moved(Point::new(100.0, -40.0), none, 1);
+    // The lines above arrive from the document worker. Keep dragging until
+    // the view has scrolled and a pointer move can select the newly visible row.
     assert!(
         settle(&mut doc, |d| top_line(d).is_some_and(|t| t < 500)),
         "scrolled up"
     );
+    let above = Point::new(100.0, -41.0);
+    doc.pointer_moved(above, none, 1);
+    doc.pointer_up(above, MouseButton::Left, none);
     let sel = h.selection().expect("selected");
     assert_eq!(sel.end, LogPosition::new(line_offset(505), 0));
     assert!(sel.start.line_offset < line_offset(500), "{sel:?}");
