@@ -84,9 +84,3 @@ invalidate cached article HTML and refresh dependent articles in dev mode.
 publishes `site/dist/` from `main` on push or manual dispatch. The Windows
 build includes Windows-specific API entries. Rustdoc reflects the host and
 enabled features of that build.
-
-In Settings > Pages, use GitHub Actions as the source, verify ownership
-of `rwg.rs`, then set it as the custom domain. Point the apex domain at
-GitHub Pages [using GitHub's DNS instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
-Enable Enforce HTTPS once the certificate is ready. Keep the site at the
-domain root. The workflow deploys a Pages artifact directly.
