@@ -16,7 +16,7 @@ impl Session {
         std::fs::write(fixtures.join("one.txt"), "native drop fixture").unwrap();
         let mut source = Command::new("powershell.exe")
             .args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(root.join("examples/drag-drop/file-source.ps1"))
+            .arg(root.join("xtask/win/file-source.ps1"))
             .arg("-FixtureDir")
             .arg(&fixtures)
             .stdout(Stdio::piped())

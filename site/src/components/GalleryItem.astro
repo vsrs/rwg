@@ -1,11 +1,8 @@
 ---
 // One of the repository's examples in the gallery: a screenshot of its
 // window on Windows (public/gallery/<name>.png), what it shows, and the
-// command that runs it. The screenshots are taken by hand with the
-// win-screenshot skill's winshot.ps1, a few seconds after the window
-// opens, then cropped: Windows 11's invisible resize border (9px at 125%
-// on the left, right and bottom) and the top pixel, the corners rounded,
-// so nothing behind the window shows.
+// command that runs it. The screenshots omit the invisible Windows 11
+// resize border and the desktop behind the rounded corners.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Code } from '@astrojs/starlight/components';

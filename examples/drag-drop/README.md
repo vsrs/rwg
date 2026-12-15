@@ -24,7 +24,7 @@ Prepare metadata once, materialize data in `read`, and release session
 resources in `finish`. See ADR-0301.
 
 Windows regression: `cargo run -p xtask -- gui-smoke` includes this example
-and an independent .NET OLE source (file-source.ps1). It sends a file and
+and an independent [.NET OLE source](../../xtask/win/file-source.ps1). It sends a file and
 directory, cancels, rejects outside the target and closes during hover.
 It also builds this example without default features and asserts a native
 None result with no delivered preview/drop events.
