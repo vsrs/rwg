@@ -1,9 +1,9 @@
 ---
 title: Licensing
-description: Choose a license for noncommercial use, evaluation or commercial use of RWG.
+description: Choose a license for noncommercial use, evaluation or commercial use of rwg.
 ---
 
-RWG is source-available software. It is free for permitted noncommercial use and evaluation. Commercial desktop licenses are perpetual and royalty-free.
+rwg is source-available software. It is free for permitted noncommercial use and evaluation. Commercial desktop licenses are perpetual and royalty-free.
 
 ## Choose your license
 
@@ -25,9 +25,9 @@ Commercial desktop licenses cover all supported desktop platforms, with no limit
 
 ## Updates and renewals
 
-All paid desktop licenses are perpetual and include 12 months of updates. You can continue to use any version of RWG released during your update period indefinitely, including for developing and distributing applications within the scope of your license.
+All paid desktop licenses are perpetual and include 12 months of updates. You can continue to use any version of rwg released during your update period indefinitely, including for developing and distributing applications within the scope of your license.
 
-Renewal is optional. It is only required if you want access to newer versions of RWG. A renewal includes another 12 months of updates.
+Renewal is optional. It is only required if you want access to newer versions of rwg. A renewal includes another 12 months of updates.
 
 ## Support
 
@@ -39,11 +39,11 @@ Enterprise licenses include private email support, with an agreed allocation of 
 
 The Community option is available under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0.txt).
 
-RWG may be used in open-source projects under the applicable RWG license. Publishing an application's source code or distributing it free of charge does not, by itself, qualify its use of RWG as noncommercial.
+rwg may be used in open-source projects under the applicable rwg license. Publishing an application's source code or distributing it free of charge does not, by itself, qualify its use of rwg as noncommercial.
 
 ## Try before you buy
 
-Evaluate RWG free of charge under the [PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0.txt) for **less than 32 consecutive calendar days**. Distribution of copies of RWG is not permitted under the trial license.
+Evaluate rwg free of charge under the [PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0.txt) for **less than 32 consecutive calendar days**. Distribution of copies of rwg is not permitted under the trial license.
 
 ## Embedded systems
 

@@ -1,6 +1,6 @@
 //! # rwg
 //!
-//! RWG is an HTML/CSS UI engine in Rust with native hosts for Windows
+//! rwg is an HTML/CSS UI engine in Rust with native hosts for Windows
 //! (`win`) and macOS (`mac`). Both features are enabled by default.
 //!
 //! The `rwg` crate re-exports the engine API. See the [installation
