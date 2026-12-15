@@ -1,10 +1,152 @@
 ---
 title: Runnable examples
-description: Open the documentation's pages and samples in a real window, the toggle-switch comparison and the repository's larger galleries.
+description: Browse native rwg windows, explore the source on GitHub and run each Rust example with Cargo.
 ---
 import GalleryItem from '../../components/GalleryItem.astro';
 
-The sample gallery uses native rwg renderings. Each sample opens in a real window. The supplied native host and the headless verifier load these same files; the examples are not browser simulations.
+Run these examples from the root of the [rwg repository](https://github.com/vsrs/rwg).
+Each title links to the source on GitHub. Select a screenshot to open the
+full-size Windows 11 capture.
+
+For a complete application, try the [graphing calculator](https://github.com/vsrs/rwg/tree/main/examples/calculator)
+or the [project launcher](https://github.com/vsrs/rwg/tree/main/examples/project-launcher).
+For individual HTML and CSS features, browse the [sample gallery](/samples/).
+
+## First steps
+
+<GalleryItem name="hello" title="Hello, rwg" alt="Three cards for layout, style and paint above a click counter and a scrollable list">
+Hover over a card, click the counter and scroll the list. The HTML, CSS and JavaScript live in a single file.
+</GalleryItem>
+
+<GalleryItem name="fit-window" title="Size a window to its content" alt="A compact sign-in form with user name and password fields">
+The sign-in form uses `size: fit-content` on `html`. Change a label or the padding and reopen the window to see how it fits the form.
+</GalleryItem>
+
+<GalleryItem name="theme" title="Light and dark controls" alt="Buttons, text fields, dropdowns, checkboxes and radio buttons in the light theme" darkAlt="The same controls in the dark theme">
+The controls follow the system theme. Append `-- light` or `-- dark` to the command below to choose a theme.
+</GalleryItem>
+
+<GalleryItem name="inputs" title="Form controls" alt="The inputs example: a page of text fields with their labels, under a card heading about live value and input events.">
+Text fields, password, checkboxes and radios, content buttons, `<select>`
+with its dropdown window, buttons and tooltips; every event lands in a log.
+</GalleryItem>
+
+<GalleryItem name="split-button" title="Split buttons" alt="Save and Settings split buttons beside right-to-left and disabled variants">
+Click the main part of a button to run its action. Use the arrow to open a menu or an editable settings panel.
+</GalleryItem>
+
+## Windows and dialogs
+
+<GalleryItem name="titlebar" bin="titlebar" title="Custom title bar" alt="The titlebar example: a dark title bar of plain markup with tabs One, Two, Three and window buttons, above a page explaining it.">
+A title bar of ordinary markup in `<title>`: drag regions, tabs, window
+buttons, Snap Layouts on the maximize button.
+</GalleryItem>
+
+<GalleryItem name="dialog" title="Modal dialogs" alt="A settings dialog with font size and theme controls over a dimmed window">
+Open Settings, then choose More to stack a second dialog. Press Escape to close one dialog at a time and watch focus return.
+</GalleryItem>
+
+<GalleryItem name="system-dialogs" title="System dialogs" alt="Buttons for selecting files and folders from Rust and JavaScript">
+Try the Rust and JavaScript file pickers. Compare synchronous calls with asynchronous ones and select one or several paths.
+</GalleryItem>
+
+<GalleryItem name="drag-drop" title="File drops" alt="A dashed drop zone for files and folders">
+Drag files or folders from the file manager into the drop zone. The app lists their names, paths and types without reading their contents.
+</GalleryItem>
+
+## Tables, trees and logs
+
+<GalleryItem name="table" title="Native tables" alt="A table with merged headers above a searchable grid of 100,000 records">
+Sort, filter and edit a table backed by a Rust worker. The example also shows merged rows and headers in a small HTML table.
+</GalleryItem>
+
+<GalleryItem name="tree" title="Native trees" alt="A project tree alongside a virtual tree of numbered folders">
+Expand a folder to load its children on demand. The virtual tree has 1,000 folders with 1,000 files each. Press F2 to rename a file.
+</GalleryItem>
+
+<GalleryItem name="logview" title="Log view" alt="The log view example: dark rows of timestamped log lines with coloured levels and links, line numbers, and Wrap, Line numbers, Follow and Top buttons.">
+200 000 lines in a `log-view`: wrapping, line numbers, follow mode, links.
+</GalleryItem>
+
+## Editors and layout
+
+<GalleryItem name="editor" title="Text editor" alt="The editor example: Rust code with syntax colours and line numbers on the left, Markdown notes highlighted by a script on the right, under a toolbar of Check, Fold and Chip.">
+Two `<textarea>` editors: a Rust highlighter written in Rust, a Markdown one
+in script; folding, marks and inline chips.
+</GalleryItem>
+
+<GalleryItem name="split-editor" title="Split editors" alt="Wrapping and non-wrapping text editors above a caret position readout">
+Place the caret in a long line and drag the divider. Compare how the two editors handle wrapping and track the caret in the panel below.
+</GalleryItem>
+
+<GalleryItem name="frameset" title="IDE layout" alt="The frameset example: explorer, editor, output and properties panes split by dividers, with a blue status bar.">
+Panes sized by `cols` / `rows`, with dividers you drag or move with the
+keyboard.
+</GalleryItem>
+
+<GalleryItem name="sticky" title="Sticky positioning" alt="A contact list, a table and a profile form with sticky controls">
+Scroll each panel to see a section heading, a table header or the form buttons stay in view.
+</GalleryItem>
+
+<GalleryItem name="fixed" title="Fixed positioning" alt="A navigation bar, a contents panel and a floating Up button around a scrolling page">
+Scroll the page and follow the section links. The toolbar, contents panel and Up button stay anchored to the window.
+</GalleryItem>
+
+<GalleryItem name="rtl" title="Right to left" alt="The rtl example: a Hebrew settings form laid out right to left, with fields, checkboxes, radios, a select and a textarea of mixed Hebrew and English text.">
+A settings form in Hebrew: mirrored layout, controls and scrollbars, text
+of mixed directions, an editor.
+</GalleryItem>
+
+For IME composition, run `cargo run -p rwg-example-ime`.
+
+## Components and assets
+
+<GalleryItem name="reactor" title="Components and JSX" alt="The reactor example: a click counter button, a keyed list of removable chips, and a stateless render saying Hello, Ada.">
+`render()` with JSX, `componentUpdate`, keyed lists - live, in a window.
+</GalleryItem>
+
+The headless `components` example also demonstrates parent-supplied labels
+and JSX content while preserving a counter's count and a panel's expanded
+state. Run `cargo run -p rwg-example-components -- --updates`; see
+[Component inputs and local state](/script/components/updates/).
+
+<GalleryItem name="external-assets" title="Shared JavaScript and CSS" alt="The first of two windows with a shared counter component">
+Two HTML pages share a stylesheet and a JSX component. Click Count in one window and check that the other keeps its own count. See [Shared JavaScript and CSS](/guides/external-assets/).
+</GalleryItem>
+
+<GalleryItem name="images" title="Images" alt="The images example: a tiled striped background and cards of images in their natural sizes, one sized by width only, and a missing one that paints nothing.">
+Images from the host's `app://` assets: tiled backgrounds, natural and
+given sizes, a missing image. These URLs belong to this example's asset bundle.
+</GalleryItem>
+
+## CSS and typography
+
+<GalleryItem name="anim" title="Animations" alt="The anim example: cards of hover buttons, a toggle with a slow transition, and a column of timing functions from linear to bounce-out.">
+CSS transitions and `@keyframes`, timing functions, show / hide with
+`@starting-style`.
+</GalleryItem>
+
+<GalleryItem name="borders" title="CSS borders" alt="A grid comparing border styles, widths and corner shapes">
+Compare ten CSS border styles with square and rounded corners, fractional widths and different styles on each side.
+</GalleryItem>
+
+<GalleryItem name="pseudo" title="CSS pseudo-elements" alt="Quotation marks, a required field marker and an underline on the active tab">
+Switch tabs and inspect how `::before` and `::after` add a selection marker, quotation marks and a required field indicator.
+</GalleryItem>
+
+<GalleryItem name="captions" title="Images and labels" alt="An avatar and status icon above account settings and control states">
+Compare how labels align with inline images, icons, checkboxes and radio buttons. The example uses pages from the sample gallery.
+</GalleryItem>
+
+<GalleryItem name="lists" title="Lists" alt="The lists example: cards of bullet lists, nested lists, decimal, letter and roman numbering, counting from a start and reversed, and inside markers.">
+List markers: bullets, numbering styles, `start` and `reversed`, markers
+inside and outside.
+</GalleryItem>
+
+<GalleryItem name="decorations" title="Text decoration" alt="The decorations example: underlined, overlined and struck-through text, and solid, double, dotted, dashed and wavy underlines.">
+Underline, overline and line-through, alone and together, in every line
+style.
+</GalleryItem>
 
 ## Open a sample
 
@@ -32,80 +174,9 @@ cargo test -p rwg-docs-toggle
 
 The [toggle-switch article](/native/toggle-switch/) includes all three implementations, shared CSS/markup and an actual native rendering. Try labels, keyboard input, animation reversal, reduced motion, disabled states and the common programmatic API.
 
-## Gallery of the repository's examples
-
-For shared external JS/CSS, run `cargo run -p rwg-example-external-assets`
-from the repository root. Two HTML pages reuse one JSX component and a
-stylesheet with a relative CSS import, with independent counters. See
-[Shared JavaScript and CSS](/guides/external-assets/).
-
-Larger examples live in the repository's `examples/`. Each opens a window
-on Windows; run them from the **repository root**, not from
-`site/examples`. The screenshots are of those windows.
-
-<GalleryItem name="inputs" title="Form controls" alt="The inputs example: a page of text fields with their labels, under a card heading about live value and input events.">
-Text fields, password, checkboxes and radios, content buttons, `<select>`
-with its dropdown window, buttons and tooltips; every event lands in a log.
-</GalleryItem>
-
-<GalleryItem name="reactor" title="Components and JSX" alt="The reactor example: a click counter button, a keyed list of removable chips, and a stateless render saying Hello, Ada.">
-`render()` with JSX, `componentUpdate`, keyed lists - live, in a window.
-</GalleryItem>
-
-The headless `components` example also demonstrates parent-supplied labels
-and JSX content while preserving a counter's count and a panel's expanded
-state. Run `cargo run -p rwg-example-components -- --updates`; see
-[Component inputs and local state](/script/components/updates/).
-
-<GalleryItem name="editor" title="Text editor" alt="The editor example: Rust code with syntax colours and line numbers on the left, Markdown notes highlighted by a script on the right, under a toolbar of Check, Fold and Chip.">
-Two `<textarea>` editors: a Rust highlighter written in Rust, a Markdown one
-in script; folding, marks and inline chips.
-</GalleryItem>
-
-<GalleryItem name="frameset" title="IDE layout" alt="The frameset example: explorer, editor, output and properties panes split by dividers, with a blue status bar.">
-Panes sized by `cols` / `rows`, with dividers you drag or move with the
-keyboard.
-</GalleryItem>
-
-<GalleryItem name="logview" title="Log view" alt="The log view example: dark rows of timestamped log lines with coloured levels and links, line numbers, and Wrap, Line numbers, Follow and Top buttons.">
-200 000 lines in a `log-view`: wrapping, line numbers, follow mode, links.
-</GalleryItem>
-
-<GalleryItem name="titlebar" title="Custom title bar" alt="The titlebar example: a dark title bar of plain markup with tabs One, Two, Three and window buttons, above a page explaining it.">
-A title bar of ordinary markup in `<title>`: drag regions, tabs, window
-buttons, Snap Layouts on the maximize button.
-</GalleryItem>
-
-<GalleryItem name="rtl" title="Right to left" alt="The rtl example: a Hebrew settings form laid out right to left, with fields, checkboxes, radios, a select and a textarea of mixed Hebrew and English text.">
-A settings form in Hebrew: mirrored layout, controls and scrollbars, text
-of mixed directions, an editor.
-</GalleryItem>
-
-<GalleryItem name="anim" title="Animations" alt="The anim example: cards of hover buttons, a toggle with a slow transition, and a column of timing functions from linear to bounce-out.">
-CSS transitions and `@keyframes`, timing functions, show / hide with
-`@starting-style`.
-</GalleryItem>
-
-<GalleryItem name="lists" title="Lists" alt="The lists example: cards of bullet lists, nested lists, decimal, letter and roman numbering, counting from a start and reversed, and inside markers.">
-List markers: bullets, numbering styles, `start` and `reversed`, markers
-inside and outside.
-</GalleryItem>
-
-<GalleryItem name="images" title="Images" alt="The images example: a tiled striped background and cards of images in their natural sizes, one sized by width only, and a missing one that paints nothing.">
-Images from the host's `app://` assets: tiled backgrounds, natural and
-given sizes, a missing image.
-</GalleryItem>
-
-<GalleryItem name="decorations" title="Text decoration" alt="The decorations example: underlined, overlined and struck-through text, and solid, double, dotted, dashed and wavy underlines.">
-Underline, overline and line-through, alone and together, in every line
-style.
-</GalleryItem>
-
-The image gallery supplies its own configured asset bundle; its image URLs are not global resources available to any document. `cargo run -p rwg-example-ime` (IME composition) and `cargo run -p rwg-example-hello` (the smallest window) are worth a look too.
+## Verify behavior
 
 Run `cargo test -p rwg-docs-verify --test native_guides` from `site/examples` to check the native bridge, background work, assets, behaviors and virtual parts. See [Select](/guides/select/) and [Typography](/guides/typography/) for the corresponding gallery walkthroughs.
-
-## Verify behavior
 
 ```sh
 cd site/examples

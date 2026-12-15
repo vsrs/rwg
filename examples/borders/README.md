@@ -1,5 +1,7 @@
 # CSS border gallery
 
+<img src="../../site/public/gallery/borders.png" width="800" alt="A grid comparing border styles, widths and corner shapes">
+
 Run `cargo run -p rwg-example-borders`, optionally with `-- --dark`.
 All borders come from CSS; there is no decorative canvas outline.
 

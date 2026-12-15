@@ -1,5 +1,7 @@
 # Native tables
 
+<img src="../../site/public/gallery/table.png" width="800" alt="A table with merged headers above a searchable grid of 100,000 records">
+
 Run `cargo run -p rwg-example-table`. This example enables table/grid and native
 accessibility, with no script feature. An ordinary DOM table demonstrates
 multirow headers and merged rows. A worker-backed table has 100000 records,

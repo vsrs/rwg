@@ -4,7 +4,7 @@ The custom title bar uses HTML inside `<title>` for tabs, drag regions
 and window buttons. On Windows 11, hover over the maximize button to
 open Snap Layouts.
 
-![A custom dark title bar with three tabs and window controls](../../site/public/gallery/titlebar.png)
+<img src="../../site/public/gallery/titlebar.png" width="800" alt="A custom dark title bar with three tabs and window controls">
 
 ## Run
 

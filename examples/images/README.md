@@ -3,7 +3,7 @@
 Load embedded images through `app://` URLs. Compare natural dimensions
 with CSS sizing and see how a small image tiles across a background.
 
-![A tiled orange stripe pattern above PNG, JPEG and GIF sizing examples](../../site/public/gallery/images.png)
+<img src="../../site/public/gallery/images.png" width="800" alt="A tiled orange stripe pattern above PNG, JPEG and GIF sizing examples">
 
 ## Run
 

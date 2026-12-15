@@ -3,7 +3,7 @@
 Compare underlines, overlines and strikethroughs with different colors,
 thicknesses and offsets. The samples also show how multiple lines combine.
 
-![Text samples with solid, double, dotted, dashed and wavy underlines](../../site/public/gallery/decorations.png)
+<img src="../../site/public/gallery/decorations.png" width="800" alt="Text samples with solid, double, dotted, dashed and wavy underlines">
 
 ## Run
 

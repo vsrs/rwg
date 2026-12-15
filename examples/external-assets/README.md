@@ -1,5 +1,7 @@
 # Shared external assets
 
+<img src="../../site/public/gallery/external-assets.png" width="718" alt="The first of two windows with a shared counter component">
+
 Run from the repository root:
 
 ```sh

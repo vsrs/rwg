@@ -1,5 +1,7 @@
 # Native file receiving
 
+<img src="../../site/public/gallery/drag-drop.png" width="766" alt="A dashed drop zone for files and folders">
+
 Applications enable rwg's opt-in `system-drag-drop` feature. This example
 forwards its own default `system-drag-drop` feature to the dependency.
 `cargo run -p rwg-example-drag-drop --no-default-features` runs the same
