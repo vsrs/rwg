@@ -36,3 +36,37 @@ with `RWG_BENCH_DIR`). The last checks the committed
 
 For native input checks, run `cargo run -p xtask -- gui-smoke` on an
 idle desktop. The driver opens test windows and sends real input.
+
+## Releasing to crates.io
+
+From the repository root on Windows or macOS, run either command to
+rehearse a release without uploading any packages.
+
+```sh
+cargo xtask release
+cargo xtask release --dry-run
+```
+
+Every run stages the four forks alongside the workspace crates so Cargo
+can resolve unpublished versions. It builds the README example from the
+resulting local registry, checks the optional macros and builds the other
+platform's AccessKit adapter. Keep internal version requirements exact.
+
+To publish, authenticate with crates.io, start with a clean checkout and
+pass the exact workspace version.
+
+```sh
+cargo xtask release --publish 0.1.0
+```
+
+After the rehearsal, xtask uses `curl` to check the crates.io index and
+publishes missing fork versions in this order.
+
+1. `rwg-rquickjs-sys`
+2. `rwg-rquickjs`
+3. `rwg-accesskit-windows`
+4. `rwg-accesskit-macos`
+
+Finally, `cargo publish --workspace` handles dependency order for the
+workspace members. Cargo skips the examples, `xtask` and `rwg-logview`
+because they set `publish = false`.

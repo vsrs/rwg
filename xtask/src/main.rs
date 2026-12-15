@@ -53,12 +53,19 @@ const TIME_FLOOR_NS: u64 = 1_000_000;
 mod gen_keys;
 #[cfg(windows)]
 mod gui_smoke;
+mod release;
 mod samples;
 
 fn main() {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("bench") => bench(args.collect()),
+        Some("release") => {
+            if let Err(error) = release::run(args.collect()) {
+                eprintln!("release failed: {error}");
+                std::process::exit(1);
+            }
+        }
         Some("check-targets") => std::process::exit(check_targets()),
         Some("check-features") => std::process::exit(check_features()),
         Some("check-shots") => std::process::exit(check_shots()),
@@ -77,7 +84,7 @@ fn main() {
         Some("gui-smoke") => std::process::exit(gui_smoke_mac(&repo_root())),
         other => {
             eprintln!(
-                "unknown task {other:?}; try `bench`, `check-features`, `check-samples`, `check-shots`, `check-targets`, `coverage`, `gen-keys` or `gui-smoke`"
+                "unknown task {other:?}; try `bench`, `check-features`, `check-samples`, `check-shots`, `check-targets`, `coverage`, `gen-keys`, `gui-smoke` or `release`"
             );
             std::process::exit(2);
         }

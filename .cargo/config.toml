@@ -3,3 +3,6 @@
 # targets ignore it.
 [env]
 MACOSX_DEPLOYMENT_TARGET = "13.0"
+
+[alias]
+xtask = "run --locked -p xtask --"
