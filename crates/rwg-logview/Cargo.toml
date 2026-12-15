@@ -1,5 +1,6 @@
 [package]
 name = "rwg-logview"
+publish = false
 description = "A virtualized, monospace log viewer component for rwg, fed by an external asynchronous text document"
 version.workspace = true
 edition.workspace = true

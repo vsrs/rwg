@@ -3,12 +3,14 @@ title: Log view
 description: The rwg-logview component - a virtualized viewer for huge, asynchronously produced text, with highlighting, selection, and virtual parts.
 ---
 
-`rwg-logview` is rwg's proof that a behavior scales: a log viewer for **huge, live documents** - gigabytes of text produced on another thread - that costs the DOM nothing. It ships as a separate crate and attaches as the `log-view` behavior.
+`rwg-logview` is a virtualized viewer for **huge, live documents**. It reads text from a separate thread and attaches to one DOM element as the `log-view` behavior.
 
-```toml
-[dependencies]
-rwg = "{{rwgVersion}}"
-rwg-logview = "{{rwgVersion}}"
+The [component](https://github.com/vsrs/rwg/tree/main/crates/rwg-logview) and
+[example](https://github.com/vsrs/rwg/tree/main/examples/logview) live in
+the repository. Run the example from the root of a checkout.
+
+```sh
+cargo run -p rwg-example-logview
 ```
 
 ## The model
