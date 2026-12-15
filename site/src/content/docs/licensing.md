@@ -10,16 +10,19 @@ rwg is source-available software. It is free for permitted noncommercial use and
 | | Community | Indie | Professional | Team | Enterprise |
 |---|---|---|---|---|---|
 | **Price** | Free | **$99** | **$249** | **$999** | [On request](mailto:licensing@rwg.rs) |
+| **Eligibility** | Non-commercial | Revenue &le; $10k/yr | No limit | No limit | No limit |
 | Commercial desktop use | No | Yes | Yes | Yes | Yes |
 | Developers | Unlimited | 1 | 1 | 5 | Flexible |
 | Products | Unlimited | 1 | Unlimited | Unlimited | Unlimited |
 | Full source code | Yes | Yes | Yes | Yes | Yes |
 | Perpetual license | Yes | Yes | Yes | Yes | Yes |
 | Updates | Unlimited | 12 months | 12 months | 12 months | 12 months |
-| Optional renewal | — | $59 | $149 | $599 | On request |
-| Royalty-free desktop distribution | — | Yes | Yes | Yes | Yes |
+| Optional renewal | - | $59 | $149 | $599 | On request |
+| Royalty-free desktop distribution | - | Yes | Yes | Yes | Yes |
 | Community support | Yes | Yes | Yes | Yes | Yes |
-| Private email support | — | — | — | — | Yes |
+| Private email support | - | - | - | Yes | Yes |
+| Priority SLA | - | - | - | - | Yes |
+
 
 Commercial desktop licenses cover all supported desktop platforms, with no limits on the number of copies distributed for licensed products.
 
