@@ -13,10 +13,6 @@ name = "assets"
 test = true
 
 [[example]]
-name = "calculator"
-test = true
-
-[[example]]
 name = "component-lifecycle"
 path = "examples/component_lifecycle.rs"
 test = true

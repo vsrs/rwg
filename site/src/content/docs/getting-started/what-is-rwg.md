@@ -87,7 +87,6 @@ Development of new platform ports is driven by funded projects and commercial pa
 
 - **[Getting started](/getting-started/installation/).** Install the toolchain, open your first window, and learn how an rwg project is structured.
 - **[Core concepts](/concepts/documents-and-host/).** Understand the engine's architecture: documents, the frame pipeline, layout, styling, events, scripting, and the Rust bridge. Read this before building a full application.
-- **[Tutorial](/tutorial/).** Build a complete calculator application step by step, starting with an empty window and ending with a polished, keyboard-driven desktop app.
 - **Reference: [HTML](/html/elements/) and [CSS](/css/applying/).** Detailed documentation of supported elements, forms, dialogs, popups, window chrome, selectors, properties, values, and at-rules.
 - **[Script](/script/dom-api/), [native integration](/native/application/), and [guides](/guides/debugging/).** References and task-oriented pages cover scripting, native services, and application development.
 
