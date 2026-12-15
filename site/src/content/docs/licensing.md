@@ -10,7 +10,7 @@ rwg is source-available software. It is free for permitted noncommercial use and
 | | Community | Indie | Professional | Team | Enterprise |
 |---|---|---|---|---|---|
 | **Price** | Free | **$99** | **$249** | **$999** | [On request](mailto:licensing@rwg.rs) |
-| **Eligibility** | Non-commercial | Revenue &le; $10k/yr | No limit | No limit | No limit |
+| **Eligibility** | As permitted by PolyForm | Revenue &le; $10k/yr | No limit | No limit | No limit |
 | Commercial desktop use | No | Yes | Yes | Yes | Yes |
 | Developers | Unlimited | 1 | 1 | 5 | Flexible |
 | Products | Unlimited | 1 | Unlimited | Unlimited | Unlimited |
@@ -23,8 +23,11 @@ rwg is source-available software. It is free for permitted noncommercial use and
 | Private email support | - | - | - | Yes | Yes |
 | Priority SLA | - | - | - | - | Yes |
 
+The Indie license covers one commercial product with annual gross revenue not exceeding $10,000. If the product exceeds this threshold, an upgrade to a Professional license is required. The original Indie license purchase price is credited toward the upgrade.
 
 Commercial desktop licenses cover all supported desktop platforms, with no limits on the number of copies distributed for licensed products.
+
+Commercial licenses are based on the number of developers using RWG. Each developer who directly uses RWG for application development must be covered by an appropriate license. No additional licenses are required for end users, automated builds, or CI/CD systems.
 
 ## Updates and renewals
 
@@ -36,7 +39,9 @@ Renewal is optional. It is only required if you want access to newer versions of
 
 Community support is available to all users through [GitHub](https://github.com/vsrs/rwg). Community support does not include private email assistance or guaranteed response times.
 
-Enterprise licenses include private email support, with an agreed allocation of technical support hours and response times. Integration assistance, architecture guidance, and issue investigation may be covered by these hours. Custom development and new features are agreed separately.
+Team licenses include private email support on a best-effort basis during the active update period, without guaranteed response times.
+
+Enterprise licenses include private email support, with an agreed allocation of technical support hours and guaranteed response times. Integration assistance, architecture guidance, and issue investigation may be covered by these hours.
 
 ## Noncommercial and open-source projects
 
