@@ -6,6 +6,10 @@ RWG is source-available software offered under multiple licensing options.
 You may use RWG under **one** of the following licenses, provided that you
 comply with all terms of the license you choose.
 
+The descriptions below are provided for convenience.
+In case of any discrepancy, the terms of the applicable
+license prevail.
+
 ## 1. Noncommercial Use — PolyForm Noncommercial License 1.0.0
 
 RWG is available for permitted noncommercial purposes under the
@@ -35,31 +39,51 @@ application development, requires another applicable license.
 
 ## 3. Commercial Use — RWG Commercial License
 
-For commercial use not permitted by one of the licenses above, a separate
-commercial license must be obtained from the copyright holder.
+A commercial license is required for commercial use not permitted
+under the licenses above.
 
-Commercial licenses are granted under a separate written agreement and may
-permit development, integration, and distribution of applications using RWG,
-including proprietary applications. The rights, number of authorized
-developers, updates, duration, and redistribution terms are defined by that
-agreement, not by this document.
+Commercial licenses allow the development, integration, and distribution
+of applications using RWG, including proprietary applications, subject to
+the applicable commercial license agreement.
 
-For commercial licensing information and purchases, visit https://rwg.rs.
-Commercial rights are granted only under a separately accepted commercial
-license agreement issued by the authorized RWG rights holder.
+### Desktop Applications
+
+Standard desktop commercial licenses cover applications intended to run
+on general-purpose computers, excluding use in embedded systems,
+dedicated devices, appliances, and hardware-integrated products.
+
+Commercial license options may differ in the number of authorized
+developers, permitted applications, update periods, and support terms.
+
+### Embedded Systems
+
+Commercial use of RWG in embedded systems, dedicated devices, appliances,
+and hardware-integrated products is not covered by standard desktop
+commercial licenses and requires an appropriate embedded commercial license.
+
+Embedded licensing may include production volume limits, per-device fees,
+royalties, or other applicable terms.
+
+### Commercial Licensing Information
+
+For commercial licensing information and purchases, visit
+https://rwg.rs/licensing/.
+
+Commercial rights are granted only under the applicable commercial
+license agreement. Public availability of the source code does not
+itself grant commercial rights.
 
 ## 4. Choosing a License
 
-The licensing options above are **alternatives**, not cumulative grants.
-If your intended activity is not permitted by the terms of a chosen license,
-you must obtain authorization under another applicable license **before**
-undertaking that activity.
+The licensing options above are alternatives. You may choose
+the license that best suits your intended use of RWG, provided
+that you comply with its terms.
 
-Making an application open-source or distributing it free of charge does not,
-by itself, make commercial use of RWG permissible.
+If your intended use is not covered by your chosen license,
+you must obtain an appropriate license before proceeding.
 
-No commercial rights are granted merely by the public availability of RWG's
-source code.
+Making an application open-source or distributing it free of charge
+does not, by itself, qualify its use of RWG as noncommercial.
 
 ## 5. Third-Party Components
 
@@ -77,9 +101,11 @@ The authoritative, unmodified PolyForm license texts are available at:
 - PolyForm Free Trial License 1.0.0:
   https://polyformproject.org/licenses/free-trial/1.0.0/
 
-When redistributing RWG under the PolyForm Noncommercial License, comply with
-its notice requirements, including preservation of applicable lines beginning
-with `Required Notice:`.
+When redistributing RWG under the PolyForm Noncommercial License, comply with its notice requirements, including preserving all applicable `Required Notice:` lines.
 
-RWG is **source-available**, not open-source software as defined by the Open
-Source Initiative (OSI), under these community licensing terms.
+RWG is **source-available software** and is not licensed
+under an OSI-approved open-source license.
+
+RWG may be used in open-source projects, provided that such use
+complies with the applicable RWG license. The licensing terms
+of RWG remain unchanged regardless of the application's license.

@@ -65,8 +65,7 @@ See [Contributing](CONTRIBUTING.md) for build and test commands.
 
 RWG is source-available. The [license terms](LICENSE.md) describe
 PolyForm Noncommercial 1.0.0, PolyForm Free Trial 1.0.0 for evaluation,
-and separate written commercial agreements. For commercial licensing,
-[contact the maintainer](mailto:vit@conrlab.com).
+and [commercial licensing](https://rwg.rs/licensing/).
 See [third-party notices](THIRD-PARTY-NOTICES.md) for bundled components.
 
 ## Acknowledgments

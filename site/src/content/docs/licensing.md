@@ -3,22 +3,54 @@ title: Licensing
 description: Choose a license for noncommercial use, evaluation or commercial use of RWG.
 ---
 
-RWG is source-available. The [repository license](https://github.com/vsrs/rwg/blob/main/LICENSE.md) describes three alternatives. Choose the one that covers your intended use before you start.
+RWG is source-available software. It is free for permitted noncommercial use and evaluation. Commercial desktop licenses are perpetual and royalty-free.
 
-## Noncommercial use
+## Choose your license
 
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0.txt) covers noncommercial purposes and the organizations listed in its terms. When you redistribute RWG under this license, include the terms or their URL and pass on the required notice.
+| | Community | Indie | Professional | Team | Enterprise |
+|---|---|---|---|---|---|
+| **Price** | Free | **$99** | **$249** | **$999** | [On request](mailto:licensing@rwg.rs) |
+| Commercial desktop use | No | Yes | Yes | Yes | Yes |
+| Developers | Unlimited | 1 | 1 | 5 | Flexible |
+| Products | Unlimited | 1 | Unlimited | Unlimited | Unlimited |
+| Full source code | Yes | Yes | Yes | Yes | Yes |
+| Perpetual license | Yes | Yes | Yes | Yes | Yes |
+| Updates | Unlimited | 12 months | 12 months | 12 months | 12 months |
+| Optional renewal | — | $59 | $149 | $599 | On request |
+| Royalty-free desktop distribution | — | Yes | Yes | Yes | Yes |
+| Community support | Yes | Yes | Yes | Yes | Yes |
+| Private email support | — | — | — | — | Yes |
 
-```text
-Required Notice: Copyright (c) 2026 vsrs (https://rwg.rs).
-```
+Commercial desktop licenses cover all supported desktop platforms, with no limits on the number of copies distributed for licensed products.
 
-## Evaluation
+## Updates and renewals
 
-[PolyForm Free Trial 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0.txt) allows you or your company to evaluate RWG for a specific application for **less than 32 consecutive calendar days**. Distribution of copies is prohibited under the trial.
+All paid desktop licenses are perpetual and include 12 months of updates. You can continue to use any version of RWG released during your update period indefinitely, including for developing and distributing applications within the scope of your license.
 
-## Commercial use
+Renewal is optional. It is only required if you want access to newer versions of RWG. A renewal includes another 12 months of updates.
 
-For commercial use outside those permissions, [contact the maintainer](mailto:{{contactEmail}}) for a separate written agreement. The agreement sets the terms for development, integration, updates and redistribution.
+## Support
 
-Third-party components retain their [own terms](https://github.com/vsrs/rwg/blob/main/THIRD-PARTY-NOTICES.md).
+Community support is available to all users through [GitHub](https://github.com/vsrs/rwg). Community support does not include private email assistance or guaranteed response times.
+
+Enterprise licenses include private email support, with an agreed allocation of technical support hours and response times. Integration assistance, architecture guidance, and issue investigation may be covered by these hours. Custom development and new features are agreed separately.
+
+## Noncommercial and open-source projects
+
+The Community option is available under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0.txt).
+
+RWG may be used in open-source projects under the applicable RWG license. Publishing an application's source code or distributing it free of charge does not, by itself, qualify its use of RWG as noncommercial.
+
+## Try before you buy
+
+Evaluate RWG free of charge under the [PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0.txt) for **less than 32 consecutive calendar days**. Distribution of copies of RWG is not permitted under the trial license.
+
+## Embedded systems
+
+Commercial use in embedded systems, dedicated devices, and appliances is not included in standard desktop licenses. An appropriate embedded commercial license is required.
+
+## Licensing inquiries
+
+For commercial licensing, enterprise support, or embedded licensing inquiries, contact [licensing@rwg.rs](mailto:licensing@rwg.rs).
+
+See [LICENSE.md](https://github.com/vsrs/rwg/blob/main/LICENSE.md) for full licensing information and [THIRD-PARTY-NOTICES.md](https://github.com/vsrs/rwg/blob/main/THIRD-PARTY-NOTICES.md) for third-party license terms.
