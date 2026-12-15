@@ -13,7 +13,7 @@ license prevail.
 ## 1. Noncommercial Use — PolyForm Noncommercial License 1.0.0
 
 RWG is available for permitted noncommercial purposes under the
-[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/).
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
 
 The full, unmodified license text is incorporated by reference at the URL above.
 
@@ -25,7 +25,7 @@ not be assumed to qualify as personal experimentation.
 ## 2. Evaluation — PolyForm Free Trial License 1.0.0
 
 RWG may be evaluated under the
-[PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0/).
+[PolyForm Free Trial License 1.0.0](https://polyformproject.org/licenses/free-trial/1.0.0).
 
 The full, unmodified license text is incorporated by reference at the URL above.
 
@@ -97,9 +97,9 @@ those authorized by its respective rights holders.
 The authoritative, unmodified PolyForm license texts are available at:
 
 - PolyForm Noncommercial License 1.0.0:
-  https://polyformproject.org/licenses/noncommercial/1.0.0/
+  https://polyformproject.org/licenses/noncommercial/1.0.0
 - PolyForm Free Trial License 1.0.0:
-  https://polyformproject.org/licenses/free-trial/1.0.0/
+  https://polyformproject.org/licenses/free-trial/1.0.0
 
 When redistributing RWG under the PolyForm Noncommercial License, comply with its notice requirements, including preserving all applicable `Required Notice:` lines.
 
