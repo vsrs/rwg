@@ -68,5 +68,17 @@ publishes missing fork versions in this order.
 4. `rwg-accesskit-macos`
 
 Finally, `cargo publish --workspace` handles dependency order for the
-workspace members. Cargo skips the examples, `xtask` and `rwg-logview`
-because they set `publish = false`.
+workspace members. The task passes `--exclude` for each version already
+available on crates.io and skips the workspace command if none remain.
+Cargo skips the examples, `xtask` and `rwg-logview` because they set
+`publish = false`.
+
+When crates.io rate-limits an upload, the task waits until the retry
+time reported by the registry (ten minutes if unavailable), plus five
+seconds. It then checks the index again and continues with the remaining
+packages. Keep the checkout clean and on the same commit while it waits.
+
+After an interruption, rerun the same `--publish VERSION` command from
+the original commit. It repeats the rehearsal and checks exact versions
+in the index. A yanked version or a failed index lookup stops the release.
+No local progress file is required.

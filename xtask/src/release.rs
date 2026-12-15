@@ -4,6 +4,7 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 use toml_edit::DocumentMut;
 use xshell::{Shell, cmd};
 
@@ -42,19 +43,31 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
         return Err("The packaged rwg version does not match the requested release".into());
     }
 
-    let steps = publish_steps(&sh, adapter, target, |name| {
-        let version = packages
-            .get(name)
-            .ok_or_else(|| format!("Missing fork {name}"))?;
-        published(&sh, name, version)
-    })?;
-    for step in steps {
-        if clean_head(&sh)? != head {
-            return Err("Checkout changed during release".into());
-        }
-        step.run()?;
-    }
-    Ok(())
+    publish_with_retry(
+        || {
+            publish_steps(&sh, adapter, target, &packages, |name, version| {
+                published(&sh, name, version)
+            })
+        },
+        |step| {
+            if clean_head(&sh)? != head {
+                return Err("Checkout changed during release".into());
+            }
+            eprintln!("$ {step}");
+            let output = step.ignore_status().output()?;
+            print!("{}", String::from_utf8_lossy(&output.stdout));
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            eprint!("{stderr}");
+            if output.status.success() {
+                Ok(None)
+            } else if let Some(wait) = retry_delay(&stderr, SystemTime::now()) {
+                Ok(Some(wait))
+            } else {
+                Err(format!("cargo publish failed ({})", output.status).into())
+            }
+        },
+        std::thread::sleep,
+    )
 }
 
 fn publish_requested(args: &[&str]) -> Result<bool> {
@@ -66,15 +79,86 @@ fn publish_requested(args: &[&str]) -> Result<bool> {
     }
 }
 
+// Cargo may upload several crates before a rate limit stops the workspace.
+// Rebuild the plan from the index after waiting, including on manual restarts.
+fn publish_with_retry<'a>(
+    mut plan: impl FnMut() -> Result<Vec<xshell::Cmd<'a>>>,
+    mut upload: impl FnMut(xshell::Cmd<'a>) -> Result<Option<Duration>>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<()> {
+    'retry: loop {
+        let steps = plan()?;
+        if steps.is_empty() {
+            println!("All requested versions are already on crates.io.");
+        }
+        for step in steps {
+            if let Some(wait) = upload(step)? {
+                eprintln!(
+                    "crates.io rate limit. Rechecking the index in {}s.",
+                    wait.as_secs()
+                );
+                sleep(wait);
+                continue 'retry;
+            }
+        }
+        return Ok(());
+    }
+}
+
+fn retry_delay(stderr: &str, now: SystemTime) -> Option<Duration> {
+    // Cargo can print the crates.io error detail without the HTTP status.
+    let error = stderr
+        .rsplit_once("\nerror: ")
+        .map_or(stderr, |(_, last)| last);
+    if !error.contains("429 Too Many Requests")
+        && !error.contains("status code 429")
+        && !error.contains("HTTP 429")
+        && !error.contains("HTTP/2 429")
+        && !error.contains("HTTP/1.1 429")
+        && !error.contains("You have published too many")
+    {
+        return None;
+    }
+    let after = error
+        .split_once("Please try again after ")
+        .and_then(|(_, rest)| rest.split_inclusive(" GMT").next())
+        .or_else(|| {
+            error.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                key.trim()
+                    .eq_ignore_ascii_case("retry-after")
+                    .then(|| value.trim())
+            })
+        });
+    let delay = after.and_then(|value| {
+        if let Ok(seconds) = value.parse::<u64>() {
+            return Some(Duration::from_secs(seconds));
+        }
+        let until = httpdate::parse_http_date(value).ok()?;
+        Some(until.duration_since(now).unwrap_or_default())
+    });
+    // New crate quota refills every ten minutes. Allow for clock skew
+    // and propagation to the sparse index, even on a stale retry date.
+    Some(
+        delay
+            .unwrap_or(Duration::from_secs(600))
+            .saturating_add(Duration::from_secs(5)),
+    )
+}
+
 fn publish_steps<'a>(
     sh: &'a Shell,
     adapter: &str,
     target: &str,
-    is_published: impl Fn(&str) -> Result<bool>,
+    packages: &BTreeMap<String, String>,
+    is_published: impl Fn(&str, &str) -> Result<bool>,
 ) -> Result<Vec<xshell::Cmd<'a>>> {
     let mut steps = Vec::new();
     for name in FORKS {
-        if is_published(name)? {
+        let version = packages
+            .get(name)
+            .ok_or_else(|| format!("Missing fork {name}"))?;
+        if is_published(name, version)? {
             continue;
         }
         let manifest = format!("crates/{name}/Cargo.toml");
@@ -85,14 +169,33 @@ fn publish_steps<'a>(
         };
         steps.push(cmd!(sh, "cargo publish --registry crates-io --target-dir target --manifest-path {manifest} {flags...}"));
     }
-    steps.push(cmd!(sh, "cargo publish --workspace --registry crates-io"));
+    let mut workspace = cmd!(sh, "cargo publish --workspace --registry crates-io");
+    let mut pending = false;
+    for (name, version) in packages {
+        if FORKS.contains(&name.as_str()) {
+            continue;
+        }
+        if is_published(name, version)? {
+            workspace = workspace.arg("--exclude").arg(name);
+        } else {
+            pending = true;
+        }
+    }
+    if pending {
+        steps.push(workspace);
+    }
     Ok(steps)
 }
 
-// All four names share the same sparse index prefix. Only 404 means a new
-// crate. Fail before uploading anything on network errors or yanked versions.
+fn index_path(name: &str) -> String {
+    match name {
+        "rwg" => "3/r/rwg".into(),
+        _ => format!("rw/g-/{name}"),
+    }
+}
+
 fn published(sh: &Shell, name: &str, version: &str) -> Result<bool> {
-    let url = format!("https://index.crates.io/rw/g-/{name}");
+    let url = format!("https://index.crates.io/{}", index_path(name));
     let status = r"\n%{http_code}";
     let response = cmd!(sh, "curl -q -sS --max-time 30 --write-out {status} {url}").read()?;
     check_index(&response, name, version)
@@ -101,10 +204,10 @@ fn published(sh: &Shell, name: &str, version: &str) -> Result<bool> {
 fn check_index(response: &str, name: &str, version: &str) -> Result<bool> {
     match response.rsplit_once('\n') {
         Some((_, "404")) => Ok(false),
-        Some((body, "200")) => {
+        Some((body, "200")) if !body.trim().is_empty() => {
             for line in body.lines() {
                 let entry: Value = serde_json::from_str(line)?;
-                if entry["vers"] == version {
+                if entry["vers"].as_str().ok_or("Missing registry version")? == version {
                     if entry["yanked"] != false {
                         return Err(format!("{name} {version} is yanked").into());
                     }
@@ -269,26 +372,42 @@ mod tests {
     }
 
     #[test]
-    fn only_skip_an_available_fork_version() -> Result<()> {
+    fn only_skip_an_available_version() -> Result<()> {
+        assert_eq!(index_path("rwg"), "3/r/rwg");
+        assert_eq!(index_path("rwg-layout"), "rw/g-/rwg-layout");
         let check = |response| check_index(response, "rwg-rquickjs", "0.14.0");
         assert!(!check("missing\n404")?);
         assert!(!check("{\"vers\":\"0.13.0\",\"yanked\":false}\n200")?);
         assert!(check("{\"vers\":\"0.14.0\",\"yanked\":false}\n200")?);
         assert!(check("{\"vers\":\"0.14.0\",\"yanked\":true}\n200").is_err());
         assert!(check("unavailable\n503").is_err());
+        assert!(check("\n200").is_err());
+        assert!(check("{}\n200").is_err());
         Ok(())
+    }
+
+    fn packages() -> BTreeMap<String, String> {
+        FORKS
+            .into_iter()
+            .chain(["rwg", "rwg-geom", "rwg-layout"])
+            .map(|name| (name.to_owned(), "0.1.0".to_owned()))
+            .collect()
     }
 
     #[test]
     fn forks_precede_a_single_workspace_publish() -> Result<()> {
         let sh = Shell::new()?;
         let plan = |skip: fn(&str) -> Result<bool>| -> Result<Vec<String>> {
-            Ok(
-                publish_steps(&sh, "rwg-accesskit-macos", "aarch64-apple-darwin", skip)?
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect(),
-            )
+            Ok(publish_steps(
+                &sh,
+                "rwg-accesskit-macos",
+                "aarch64-apple-darwin",
+                &packages(),
+                |name, _| skip(name),
+            )?
+            .iter()
+            .map(ToString::to_string)
+            .collect())
         };
         let steps = plan(|_| Ok(false))?;
         assert_eq!(steps.len(), 5);
@@ -298,8 +417,104 @@ mod tests {
         assert!(steps[3].contains("--target aarch64-apple-darwin"));
         assert_eq!(steps[4], "cargo publish --workspace --registry crates-io");
         assert_eq!(plan(|name| Ok(name == FORKS[0]))?, steps[1..]);
-        assert_eq!(plan(|_| Ok(true))?, steps[4..]);
+        assert_eq!(plan(|name| Ok(name != FORKS[3]))?, steps[3..4]);
+        assert!(plan(|_| Ok(true))?.is_empty());
+        assert_eq!(
+            plan(|name| Ok(name.starts_with("rwg-")))?,
+            [
+                "cargo publish --workspace --registry crates-io --exclude rwg-geom --exclude rwg-layout"
+            ]
+        );
         assert!(plan(|_| Err("index unavailable".into())).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rate_limit_delay_respects_registry_time_and_ignores_other_errors() {
+        let now = httpdate::parse_http_date("Tue, 15 Dec 2026 10:00:00 GMT").unwrap();
+        let detail = "You have published too many new crates in a short period of time. \
+            Please try again after Tue, 15 Dec 2026 10:02:30 GMT and see \
+            https://crates.io/docs/rate-limits for more details.";
+        assert_eq!(retry_delay(detail, now), Some(Duration::from_secs(155)));
+        assert_eq!(
+            retry_delay(detail, now + Duration::from_secs(300)),
+            Some(Duration::from_secs(5))
+        );
+        assert_eq!(
+            retry_delay("HTTP 429\nRetry-After: 30", now),
+            Some(Duration::from_secs(35))
+        );
+        assert_eq!(
+            retry_delay(
+                "HTTP/2 429\nretry-after: Tue, 15 Dec 2026 10:01:00 GMT",
+                now
+            ),
+            Some(Duration::from_secs(65))
+        );
+        assert_eq!(
+            retry_delay("429 Too Many Requests", now),
+            Some(Duration::from_secs(605))
+        );
+        assert_eq!(
+            retry_delay("warning: HTTP 429\nerror: 403 Forbidden", now),
+            None
+        );
+        assert_eq!(retry_delay("error: version already exists", now), None);
+    }
+
+    #[test]
+    fn retry_replans_after_fork_and_partial_workspace_uploads() -> Result<()> {
+        let sh = Shell::new()?;
+        let mut attempt = 0;
+        let mut commands = Vec::new();
+        let mut waits = Vec::new();
+        publish_with_retry(
+            || {
+                attempt += 1;
+                publish_steps(
+                    &sh,
+                    "rwg-accesskit-macos",
+                    "aarch64-apple-darwin",
+                    &packages(),
+                    |name, version| {
+                        assert_eq!(version, "0.1.0");
+                        Ok(match attempt {
+                            1 => false,
+                            2 => name == FORKS[0],
+                            3 => FORKS.contains(&name) || name == "rwg-geom",
+                            _ => panic!("unexpected retry"),
+                        })
+                    },
+                )
+            },
+            |cmd| {
+                commands.push(cmd.to_string());
+                Ok(matches!(commands.len(), 2 | 6).then_some(Duration::from_secs(45)))
+            },
+            |wait| waits.push(wait),
+        )?;
+        assert_eq!(waits, [Duration::from_secs(45); 2]);
+        assert_eq!(commands.len(), 7);
+        assert!(commands[0].contains(FORKS[0]));
+        assert!(commands[1].contains(FORKS[1]));
+        assert_eq!(commands[1], commands[2]);
+        assert_eq!(
+            commands[5],
+            "cargo publish --workspace --registry crates-io"
+        );
+        assert_eq!(commands[6], format!("{} --exclude rwg-geom", commands[5]));
+        Ok(())
+    }
+
+    #[test]
+    fn other_failures_stop_without_waiting() -> Result<()> {
+        let sh = Shell::new()?;
+        let result = publish_with_retry(
+            || Ok(vec![cmd!(sh, "cargo publish")]),
+            |_| Err("checkout changed".into()),
+            |_| panic!("unexpected sleep"),
+        );
+        assert_eq!(result.unwrap_err().to_string(), "checkout changed");
         Ok(())
     }
 }

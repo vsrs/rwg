@@ -13,6 +13,7 @@ name = "xtask"
 path = "src/main.rs"
 
 [dependencies]
+httpdate = "1"
 serde_json = "1"
 toml_edit = "0.25"
 url.workspace = true
