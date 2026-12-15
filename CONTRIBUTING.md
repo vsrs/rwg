@@ -48,7 +48,7 @@ cargo xtask release --dry-run
 ```
 
 Every run stages the four forks alongside the workspace crates so Cargo
-can resolve unpublished versions. It builds the README example from the
+can resolve unpublished versions. By default, it builds the README example from the
 resulting local registry, checks the optional macros and builds the other
 platform's AccessKit adapter. Keep internal version requirements exact.
 
@@ -78,10 +78,19 @@ time reported by the registry (ten minutes if unavailable), plus five
 seconds. It then checks the index again and continues with the remaining
 packages. Keep the checkout clean and on the same commit while it waits.
 
-After an interruption, rerun the same `--publish VERSION` command from
-the original commit. It repeats the rehearsal and checks exact versions
-in the index. A yanked version or a failed index lookup stops the release.
-No local progress file is required.
+After an interruption, rerun the same command from the original commit.
+If the full rehearsal already passed, you can skip the README build and
+the optional feature check on subsequent runs.
+
+```sh
+cargo xtask release --publish 0.1.0 --skip-consumer-build
+```
+
+`--skip-consumer-build` also works with `--dry-run`. Packaging, exact
+dependency checks and the cross-target AccessKit build still run.
+The task checks the index for each exact version and retries transient
+lookup failures up to three times. A yanked version or a failed lookup
+after retries stops the release. No local progress file is required.
 
 ## Contributor License Agreement
 

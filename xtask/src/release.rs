@@ -10,7 +10,7 @@ use xshell::{Shell, cmd};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-const USAGE: &str = "cargo xtask release [--dry-run | --publish VERSION]";
+const USAGE: &str = "cargo xtask release [--dry-run | --publish VERSION] [--skip-consumer-build]";
 // Only the bindings depend on another fork, so publish their sys crate first.
 const FORKS: [&str; 4] = [
     "rwg-rquickjs-sys",
@@ -22,10 +22,14 @@ const FORKS: [&str; 4] = [
 pub(super) fn run(args: Vec<String>) -> Result<()> {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     if matches!(args.as_slice(), ["--help" | "-h"]) {
-        println!("{USAGE}\nDefault: rehearse without uploading any packages.");
+        println!(
+            "{USAGE}\nDefault: rehearse without uploading any packages.\n\
+             --skip-consumer-build skips the README build and optional feature check.\n\
+             Packaging, version checks and the cross-target adapter build still run."
+        );
         return Ok(());
     }
-    let publish = publish_requested(&args)?;
+    let options = parse_options(&args)?;
     let (adapter, target) = match std::env::consts::OS {
         "windows" => ("rwg-accesskit-macos", "aarch64-apple-darwin"),
         "macos" => ("rwg-accesskit-windows", "x86_64-pc-windows-msvc"),
@@ -33,8 +37,8 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
     };
     let sh = Shell::new()?;
     sh.change_dir(super::repo_root());
-    let head = publish.then(|| clean_head(&sh)).transpose()?;
-    let packages = rehearse(&sh, adapter, target)?;
+    let head = options.publish.then(|| clean_head(&sh)).transpose()?;
+    let packages = rehearse(&sh, adapter, target, options.skip_consumer_build)?;
     let Some(head) = head else {
         println!("Verified {} packages. Nothing uploaded.", packages.len());
         return Ok(());
@@ -70,13 +74,26 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
     )
 }
 
-fn publish_requested(args: &[&str]) -> Result<bool> {
-    match args {
-        [] | ["--dry-run"] => Ok(false),
-        ["--publish", env!("CARGO_PKG_VERSION")] => Ok(true),
-        ["--publish", _] => Err("--publish requires the exact rwg version".into()),
-        _ => Err(USAGE.into()),
-    }
+struct Options {
+    publish: bool,
+    skip_consumer_build: bool,
+}
+
+fn parse_options(args: &[&str]) -> Result<Options> {
+    let (mode, skip_consumer_build) = match args {
+        ["--skip-consumer-build", rest @ ..] | [rest @ .., "--skip-consumer-build"] => (rest, true),
+        _ => (args, false),
+    };
+    let publish = match mode {
+        [] | ["--dry-run"] => false,
+        ["--publish", env!("CARGO_PKG_VERSION")] => true,
+        ["--publish", _] => return Err("--publish requires the exact rwg version".into()),
+        _ => return Err(USAGE.into()),
+    };
+    Ok(Options {
+        publish,
+        skip_consumer_build,
+    })
 }
 
 // Cargo may upload several crates before a rate limit stops the workspace.
@@ -196,9 +213,17 @@ fn index_path(name: &str) -> String {
 
 fn published(sh: &Shell, name: &str, version: &str) -> Result<bool> {
     let url = format!("https://index.crates.io/{}", index_path(name));
-    let status = r"\n%{http_code}";
-    let response = cmd!(sh, "curl -q -sS --max-time 30 --write-out {status} {url}").read()?;
-    check_index(&response, name, version)
+    // curl can rewind a file on retry. With a pipe, an earlier HTTP error
+    // body could be prepended to the successful index response.
+    let temp = sh.create_temp_dir()?;
+    let body = temp.path().join("entry");
+    let format = "%{http_code}";
+    let status = cmd!(
+        sh,
+        "curl -q -sS --retry 3 --max-time 30 --output {body} --write-out {format} {url}"
+    )
+    .read()?;
+    check_index(&format!("{}\n{status}", sh.read_file(body)?), name, version)
 }
 
 fn check_index(response: &str, name: &str, version: &str) -> Result<bool> {
@@ -220,7 +245,12 @@ fn check_index(response: &str, name: &str, version: &str) -> Result<bool> {
     }
 }
 
-fn rehearse(sh: &Shell, adapter: &str, target: &str) -> Result<BTreeMap<String, String>> {
+fn rehearse(
+    sh: &Shell,
+    adapter: &str,
+    target: &str,
+    skip_consumer_build: bool,
+) -> Result<BTreeMap<String, String>> {
     // xshell reuses directory names. A fresh URL avoids reusing cached sources.
     let temp = sh.create_temp_dir()?;
     let id = std::time::UNIX_EPOCH.elapsed()?.as_nanos();
@@ -252,7 +282,7 @@ fn rehearse(sh: &Shell, adapter: &str, target: &str) -> Result<BTreeMap<String, 
     .run()?;
     let registry = dir.join("target/package/tmp-registry");
     let packages = prepare_registry(sh, &registry)?;
-    check_consumer(sh, &dir, adapter, target)?;
+    check_consumer(sh, &dir, adapter, target, skip_consumer_build)?;
     Ok(packages)
 }
 
@@ -299,7 +329,13 @@ fn prepare_registry(sh: &Shell, registry: &Path) -> Result<BTreeMap<String, Stri
     Ok(packages)
 }
 
-fn check_consumer(sh: &Shell, dir: &Path, adapter: &str, target: &str) -> Result<()> {
+fn check_consumer(
+    sh: &Shell,
+    dir: &Path,
+    adapter: &str,
+    target: &str,
+    skip_consumer_build: bool,
+) -> Result<()> {
     let registry = dir.join("target/package/tmp-registry");
     let index = url::Url::from_file_path(&registry).map_err(|_| "Invalid registry path")?;
     let readme = sh.read_file(dir.join("crates/rwg/README.md"))?;
@@ -334,12 +370,16 @@ edition = "2024"
     )?;
     sh.write_file("src/main.rs", example)?;
     cmd!(sh, "cargo add rwg --registry rehearsal").run()?;
-    cmd!(sh, "cargo build --locked").run()?;
-    cmd!(
-        sh,
-        "cargo check --features rwg/js-macros,rwg/native-modules,rwg/rust-embed"
-    )
-    .run()?;
+    if skip_consumer_build {
+        eprintln!("Skipping the README build and optional feature check.");
+    } else {
+        cmd!(sh, "cargo build --locked").run()?;
+        cmd!(
+            sh,
+            "cargo check --features rwg/js-macros,rwg/native-modules,rwg/rust-embed"
+        )
+        .run()?;
+    }
     cmd!(sh, "cargo build -p {adapter} --target {target}").run()?;
     Ok(())
 }
@@ -362,12 +402,33 @@ mod tests {
     #[test]
     fn only_an_explicit_version_allows_uploads() -> Result<()> {
         let version = env!("CARGO_PKG_VERSION");
-        assert!(!publish_requested(&[])?);
-        assert!(!publish_requested(&["--dry-run"])?);
-        assert!(publish_requested(&["--publish", version])?);
-        assert!(publish_requested(&["--publish", "wrong"]).is_err());
-        assert!(publish_requested(&["--dry-run", "--publish", version]).is_err());
-        assert!(publish_requested(&["--publish", version, "--dry-run"]).is_err());
+        assert!(!parse_options(&[])?.publish);
+        assert!(!parse_options(&["--dry-run"])?.publish);
+        assert!(parse_options(&["--publish", version])?.publish);
+        assert!(parse_options(&["--publish", "wrong"]).is_err());
+        assert!(parse_options(&["--dry-run", "--publish", version]).is_err());
+        assert!(parse_options(&["--publish", version, "--dry-run"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn skipping_the_consumer_does_not_authorize_uploads() -> Result<()> {
+        let version = env!("CARGO_PKG_VERSION");
+        let skip = "--skip-consumer-build";
+        assert!(!parse_options(&[])?.skip_consumer_build);
+        assert!(!parse_options(&["--publish", version])?.skip_consumer_build);
+        for args in [&[skip][..], &[skip, "--dry-run"], &["--dry-run", skip]] {
+            let options = parse_options(args)?;
+            assert!(options.skip_consumer_build && !options.publish);
+        }
+        for args in [[skip, "--publish", version], ["--publish", version, skip]] {
+            let options = parse_options(&args)?;
+            assert!(options.skip_consumer_build && options.publish);
+        }
+        assert!(parse_options(&[skip, "--publish", "wrong"]).is_err());
+        assert!(parse_options(&[skip, skip]).is_err());
+        assert!(parse_options(&["--publish", skip]).is_err());
+        assert!(parse_options(&[skip, "--dry-run", "--publish", version]).is_err());
         Ok(())
     }
 
