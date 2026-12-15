@@ -82,3 +82,13 @@ After an interruption, rerun the same `--publish VERSION` command from
 the original commit. It repeats the rehearsal and checks exact versions
 in the index. A yanked version or a failed index lookup stops the release.
 No local progress file is required.
+
+## Contributor License Agreement
+
+RWG is distributed under both noncommercial and commercial
+licensing terms.
+
+Before your contribution can be accepted, you must agree to
+the [Contributor License Agreement](CLA.md).
+
+You retain copyright ownership of your contributions.
