@@ -1,0 +1,51 @@
+<video
+  id="calculator-demo"
+  aria-label="Graphing calculator demo on Windows. Enter formulas, resize the window, and zoom, pan and trace three curves."
+  width="1266"
+  height="974"
+  poster="/images/calculator-demo.webp"
+  src="/images/calculator-demo.mp4"
+  preload="none"
+  muted
+  playsinline
+  loop
+  controls
+>
+  <a href="/images/calculator-demo.mp4">Watch the graphing calculator demo (MP4)</a>
+</video>
+
+<script>
+  const video = document.querySelector<HTMLVideoElement>('#calculator-demo')!;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let visible = false;
+  let pausedByUser = false;
+
+  function updatePlayback() {
+    if (!visible || document.hidden || motion.matches) {
+      video.pause();
+    } else if (!pausedByUser) {
+      // The native controls remain available if the browser blocks autoplay.
+      video.play().catch(() => {});
+    }
+  }
+
+  video.addEventListener('pause', () => {
+    if (visible && !document.hidden && !motion.matches) pausedByUser = true;
+  });
+  video.addEventListener('play', () => { pausedByUser = false; });
+  motion.addEventListener('change', updatePlayback);
+  document.addEventListener('visibilitychange', updatePlayback);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    updatePlayback();
+  }).observe(video);
+</script>
+
+<style>
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+  }
+</style>

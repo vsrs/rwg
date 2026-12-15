@@ -102,11 +102,15 @@
   letter-spacing: -0.04em;
 }
 
-.home-example-intro > p:last-child {
+.home-example-intro > h2 ~ p {
   margin: 0;
   color: var(--sl-color-gray-3);
   font-size: 0.95rem;
   line-height: 1.7;
+}
+
+.home-example-intro > p + p {
+  margin-top: 0.8rem;
 }
 
 .home-kicker {
@@ -152,7 +156,28 @@
   text-align: end;
 }
 
+.home-calculator {
+  display: grid;
+  align-items: center;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-calculator > * {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.home-calculator h2 {
+  text-wrap: balance;
+}
+
 @media (min-width: 62rem) {
+  .home-calculator {
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+    gap: clamp(2rem, 4vw, 4rem);
+  }
+
   .home-example-grid {
     grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
     grid-template-rows: auto 1fr;

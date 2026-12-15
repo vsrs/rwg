@@ -6,6 +6,7 @@ hero: {}
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
+import CalculatorDemo from '../../components/CalculatorDemo.astro';
 
 <section class="home-cards" aria-label="Why rwg">
 <CardGrid>
@@ -74,4 +75,23 @@ fn main() {
       <figcaption>Running on Windows</figcaption>
     </figure>
   </div>
+</section>
+
+<section class="home-example home-calculator" aria-labelledby="calculator">
+  <div>
+    <div class="home-example-intro">
+      <p class="home-kicker">RWG IN ACTION</p>
+      <h2 id="calculator">And now for something slightly more complicated.</h2>
+      <p>An interactive graphing calculator. Rust evaluates expressions and draws the graphs. JavaScript handles the UI logic.</p>
+      <p>And the best part? This entire calculator was vibe-coded with just a few simple prompts. :)</p>
+      <p>LLMs already know HTML, CSS, and JavaScript remarkably well, so they feel right at home with rwg.</p>
+    </div>
+    <p><a href="https://github.com/vsrs/rwg/tree/main/examples/calculator">View source on GitHub</a></p>
+
+```sh wrap
+cargo run --bin calculator
+```
+
+  </div>
+  <CalculatorDemo />
 </section>
