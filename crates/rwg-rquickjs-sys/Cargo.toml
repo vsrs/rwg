@@ -13,6 +13,7 @@ version = "0.14.0"
 authors = ["Mees Delzenne <mees.delzenne@gmail.com>"]
 description = "rquickjs-sys 0.14 with native QuickJS-NG JSX parsing, for rwg"
 readme = "README.md"
+exclude = ["Cargo.toml.orig"]
 keywords = [
     "quickjs",
     "ecmascript",
@@ -22,7 +23,7 @@ keywords = [
 ]
 categories = ["external-ffi-bindings"]
 license = "MIT"
-repository = "https://github.com/DelSkayn/rquickjs.git"
+repository = "https://github.com/vsrs/rwg"
 
 [features]
 bindgen = ["bindgen-rs"]

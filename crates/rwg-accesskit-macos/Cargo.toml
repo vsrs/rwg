@@ -16,6 +16,7 @@ autotests = false
 autobenches = false
 description = "AccessKit's macOS adapter, safe with KVO on the view, for rwg"
 readme = "README.md"
+exclude = ["Cargo.toml.orig"]
 keywords = [
     "gui",
     "ui",
@@ -23,7 +24,7 @@ keywords = [
 ]
 categories = ["gui"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/AccessKit/accesskit"
+repository = "https://github.com/vsrs/rwg"
 
 [package.metadata.docs.rs]
 default-target = "x86_64-apple-darwin"

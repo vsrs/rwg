@@ -14,6 +14,7 @@ authors = [
 ]
 description = "rquickjs-core 0.14 over rwg-rquickjs-sys (QuickJS-NG with native JSX), for rwg"
 readme = "README.md"
+exclude = ["Cargo.toml.orig"]
 keywords = [
     "quickjs",
     "ecmascript",
@@ -23,7 +24,7 @@ keywords = [
 ]
 categories = ["api-bindings"]
 license = "MIT"
-repository = "https://github.com/DelSkayn/rquickjs.git"
+repository = "https://github.com/vsrs/rwg"
 
 [package.metadata.docs.rs]
 features = [
@@ -129,7 +130,7 @@ default-features = false
 [dependencies.rquickjs-sys]
 package = "rwg-rquickjs-sys"
 path = "../rwg-rquickjs-sys"
-version = "0.14.0"
+version = "=0.14.0"
 default-features = false
 
 [dev-dependencies.approx]

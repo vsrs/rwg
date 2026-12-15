@@ -9,8 +9,8 @@ description = "Arena-backed DOM tree, permissive HTML parser, and CSS selector-m
 
 [dependencies]
 rwg-value = { workspace = true }
-rwg-geom = { path = "../rwg-geom" }
-rwg-css = { path = "../rwg-css" }
+rwg-geom = { workspace = true }
+rwg-css = { workspace = true }
 slotmap = { workspace = true }
 rustc-hash = { workspace = true }
 smallvec = { workspace = true }

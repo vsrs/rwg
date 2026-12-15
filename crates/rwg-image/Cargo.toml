@@ -8,7 +8,7 @@ repository.workspace = true
 description = "Raster image decode: bytes -> rwg-gfx::DecodedImage. WIC on Windows, ImageIO on macOS, the `image` crate everywhere else or with `portable`."
 
 [dependencies]
-rwg-gfx = { path = "../rwg-gfx" }
+rwg-gfx = { workspace = true }
 
 # The `image` crate is the decoder where the OS has none rwg uses, and on
 # Windows and macOS only when `portable` forces it instead of the OS's.

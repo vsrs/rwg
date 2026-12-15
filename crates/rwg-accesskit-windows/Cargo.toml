@@ -10,6 +10,7 @@ version = "0.35.2"
 authors = ["The AccessKit contributors"]
 description = "AccessKit's Windows adapter, with access keys and keyboard shortcuts, for rwg"
 readme = "README.md"
+exclude = ["Cargo.toml.orig", ".cargo-ok", ".cargo_vcs_info.json"]
 keywords = [
     "gui",
     "ui",
@@ -17,7 +18,7 @@ keywords = [
 ]
 categories = ["gui"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/AccessKit/accesskit"
+repository = "https://github.com/vsrs/rwg"
 
 [lib]
 name = "rwg_accesskit_windows"

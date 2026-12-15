@@ -11,7 +11,7 @@ description = "Compile-time JavaScript inclusion for rwg."
 proc-macro = true
 
 [dependencies]
-rwg-js-compiler = { path = "../rwg-js-compiler" }
+rwg-js-compiler = { workspace = true }
 syn = { version = "2", features = ["parsing"] }
 quote = "1"
 proc-macro2 = "1"

@@ -8,5 +8,5 @@ repository.workspace = true
 description = "Backend-agnostic 2D drawing surface for the rwg engine: the Canvas trait + a recording canvas + display list."
 
 [dependencies]
-rwg-geom = { path = "../rwg-geom" }
+rwg-geom = { workspace = true }
 rwg-value = { workspace = true }

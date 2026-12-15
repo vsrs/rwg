@@ -10,20 +10,20 @@ description = "The rwg engine core: Document (DOM + style + layout + paint), the
 [dependencies]
 rwg-diagnostics = { workspace = true }
 rwg-value = { workspace = true }
-rwg-geom = { path = "../rwg-geom" }
-rwg-css = { path = "../rwg-css" }
-rwg-dom = { path = "../rwg-dom" }
-rwg-layout = { path = "../rwg-layout", default-features = false }
-rwg-gfx = { path = "../rwg-gfx" }
-rwg-paint = { path = "../rwg-paint", default-features = false }
-rwg-resources = { path = "../rwg-resources", default-features = false }
-rwg-image = { path = "../rwg-image" }
+rwg-geom = { workspace = true }
+rwg-css = { workspace = true }
+rwg-dom = { workspace = true }
+rwg-layout = { workspace = true }
+rwg-gfx = { workspace = true }
+rwg-paint = { workspace = true }
+rwg-resources = { workspace = true }
+rwg-image = { workspace = true }
 rwg-clipboard = { workspace = true }
 slotmap = { workspace = true }
 smallvec = { workspace = true }
 byteyarn = { workspace = true }
 unicode-segmentation = { workspace = true }
-rwg-script = { path = "../rwg-script", optional = true }
+rwg-script = { workspace = true, optional = true }
 # the accessibility tree's types (ADR-0201); the platform adapter is the
 # host's
 accesskit = { version = "0.25.2", optional = true }

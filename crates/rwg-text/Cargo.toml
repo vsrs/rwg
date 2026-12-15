@@ -8,16 +8,15 @@ repository.workspace = true
 description = "Text measurement & layout for the rwg engine. Windows backend: DirectWrite (shaping + metrics). Feature-swappable."
 
 [dependencies]
-rwg-geom = { path = "../rwg-geom" }
-rwg-gfx = { path = "../rwg-gfx" }
-rwg-css = { path = "../rwg-css" }
-rwg-layout = { path = "../rwg-layout", default-features = false }
+rwg-geom = { workspace = true }
+rwg-gfx = { workspace = true }
+rwg-css = { workspace = true }
+rwg-layout = { workspace = true }
 rwg-diagnostics = { workspace = true }
-
-unicode-segmentation = { workspace = true }
 
 # CoreText (ADR-0242)
 [target.'cfg(target_os = "macos")'.dependencies]
+unicode-segmentation = { workspace = true }
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
 objc2-core-text = "0.3"

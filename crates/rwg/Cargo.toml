@@ -5,29 +5,34 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 repository.workspace = true
-description = "rwg - an HTML/CSS UI engine in Rust. The application-facing crate: the engine API plus, with `win` / `mac`, the Windows / macOS host."
+homepage = "https://rwg.rs/"
+documentation = "https://rwg.rs/api/rwg/"
+readme = "README.md"
+keywords = ["gui", "desktop", "html", "css", "javascript"]
+categories = ["gui", "rendering"]
+description = "Desktop UI engine for Rust with HTML, CSS, optional JavaScript and native Windows and macOS hosts."
 
 [dependencies]
 rwg-diagnostics = { workspace = true }
 rwg-value = { workspace = true }
-rwg-geom = { path = "../rwg-geom" }
-rwg-css = { path = "../rwg-css" }
-rwg-dom = { path = "../rwg-dom" }
-rwg-layout = { path = "../rwg-layout", default-features = false }
-rwg-gfx = { path = "../rwg-gfx" }
-rwg-paint = { path = "../rwg-paint", default-features = false }
-rwg-engine = { path = "../rwg-engine", default-features = false }
+rwg-geom = { workspace = true }
+rwg-css = { workspace = true }
+rwg-dom = { workspace = true }
+rwg-layout = { workspace = true }
+rwg-gfx = { workspace = true }
+rwg-paint = { workspace = true }
+rwg-engine = { workspace = true }
 rwg-clipboard = { workspace = true }
-rwg-resources = { path = "../rwg-resources", default-features = false }
-rwg-js-macros = { path = "../rwg-js-macros", optional = true }
-rwg-script-macros = { path = "../rwg-script-macros", optional = true }
-rwg-embed-macros = { path = "../rwg-embed-macros", optional = true }
+rwg-resources = { workspace = true }
+rwg-js-macros = { workspace = true, optional = true }
+rwg-script-macros = { workspace = true, optional = true }
+rwg-embed-macros = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-rwg-win = { path = "../rwg-win", optional = true }
+rwg-win = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rwg-mac = { path = "../rwg-mac", optional = true }
+rwg-mac = { workspace = true, optional = true }
 
 [features]
 vsync = ["rwg-engine/vsync", "rwg-win?/vsync", "rwg-mac?/vsync"]

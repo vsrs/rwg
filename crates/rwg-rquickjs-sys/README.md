@@ -12,12 +12,12 @@ in [Precompiled JavaScript](https://rwg.rs/script/bytecode/).
 The idea of a QuickJS that parses JSX natively comes from c-smile's
 [quickjspp](https://github.com/c-smile/quickjspp).
 
-Its one user is [`rwg-rquickjs`](../rwg-rquickjs/README.md), rwg's copy of
+Its one user is [`rwg-rquickjs`](https://github.com/vsrs/rwg/tree/main/crates/rwg-rquickjs), rwg's copy of
 `rquickjs-core`, which depends on it by path under the key `rquickjs-sys`,
 so `rquickjs-core`'s code uses it unchanged. The library itself is
 `rwg_rquickjs_sys`. Why rwg copies
 both crates instead of patching the crates.io `rquickjs-sys` is in
-[`rwg-rquickjs`'s README](../rwg-rquickjs/README.md#why-a-copy-not-patchcrates-io).
+[`rwg-rquickjs`'s README](https://github.com/vsrs/rwg/tree/main/crates/rwg-rquickjs#why-a-copy-not-patchcrates-io).
 
 ## JSX semantics
 

@@ -8,12 +8,12 @@ repository.workspace = true
 description = "Layout for the rwg engine: taffy adapter for block/flex/grid over the DOM box tree."
 
 [dependencies]
-rwg-geom = { path = "../rwg-geom" }
-rwg-css = { path = "../rwg-css" }
-rwg-dom = { path = "../rwg-dom" }
+rwg-geom = { workspace = true }
+rwg-css = { workspace = true }
+rwg-dom = { workspace = true }
 # glyph-run types (ADR-0040): shaping output that layout carries through to
 # paint. rwg-gfx is a leaf crate (geom + value only) - no cycle.
-rwg-gfx = { path = "../rwg-gfx" }
+rwg-gfx = { workspace = true }
 smallvec = { workspace = true }
 taffy = { version = "0.14", default-features = false, features = ["std", "flexbox", "block_layout", "content_size", "calc"] }
 

@@ -7,15 +7,14 @@ compilation/policy wrappers described in [ES modules](https://rwg.rs/script/modu
 Typed script bytecode and deferred module reading/URL binding are described in
 [Precompiled JavaScript](https://rwg.rs/script/bytecode/).
 What also differs is where
-its QuickJS comes from: [`rwg-rquickjs-sys`](../rwg-rquickjs-sys/README.md),
+its QuickJS comes from: [`rwg-rquickjs-sys`](https://github.com/vsrs/rwg/tree/main/crates/rwg-rquickjs-sys),
 rwg's copy of `rquickjs-sys`, with a native JSX parser added to QuickJS-NG.
 
 `rwg-script` depends on it as
 
 ```toml
 [dependencies.rwg-rquickjs]
-path = "../rwg-rquickjs"
-version = "0.14"
+workspace = true
 features = ["loader"]
 ```
 
@@ -42,7 +41,7 @@ and `rwg-script`'s prelude defines `__rwg_jsx` to build the virtual nodes its
 components render and patch (ADR-0035). Through this crate, any
 `Ctx::eval` - a page's `<script>`, `eval_script`, a loaded module - accepts
 JSX. The syntax and its limits are in
-[`rwg-rquickjs-sys`'s README](../rwg-rquickjs-sys/README.md#jsx-semantics);
+[`rwg-rquickjs-sys`'s README](https://github.com/vsrs/rwg/tree/main/crates/rwg-rquickjs-sys#jsx-semantics);
 the idea of a QuickJS that parses JSX natively comes from c-smile's
 [quickjspp](https://github.com/c-smile/quickjspp).
 

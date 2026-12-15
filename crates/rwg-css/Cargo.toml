@@ -9,7 +9,7 @@ description = "CSS tokenizer, selector engine, value parser and cascade for the 
 
 [dependencies]
 rwg-value = { workspace = true }
-rwg-geom = { path = "../rwg-geom" }
+rwg-geom = { workspace = true }
 rwg-diagnostics = { workspace = true }
 byteyarn = { workspace = true }
 smallvec = { workspace = true }
