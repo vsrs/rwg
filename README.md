@@ -1,10 +1,10 @@
-# RWG
+# rwg
 
-RWG is a desktop UI engine written in Rust. It parses HTML, lays out
+rwg is a desktop UI engine written in Rust. It parses HTML, lays out
 content with CSS and paints native windows. Use Rust to handle interactions
 or add JavaScript and JSX with the embedded QuickJS runtime.
 
-![RWG calculator plotting a wave between two sine curves, then zooming, panning and tracing all three curves.](.github/assets/calculator.gif)
+![rwg calculator plotting a wave between two sine curves, then zooming, panning and tracing all three curves.](.github/assets/calculator.gif)
 
 The [graphing calculator](examples/calculator) uses HTML, CSS and JSX for
 the interface. Rust evaluates expressions and draws the interactive graph.
@@ -37,7 +37,7 @@ CoreText on macOS. The portable engine also runs headless on Linux.
 | [Trees](examples/tree) | `rwg-example-tree` |
 | [Calculator](examples/calculator) | `rwg-example-calculator` |
 
-## Use RWG in an application
+## Use rwg in an application
 
 ```sh
 cargo add rwg
@@ -63,13 +63,13 @@ See [Contributing](CONTRIBUTING.md) for build and test commands.
 
 ## Licensing
 
-RWG is source-available. The [license terms](LICENSE.md) describe
+rwg is source-available. The [license terms](LICENSE.md) describe
 PolyForm Noncommercial 1.0.0, PolyForm Free Trial 1.0.0 for evaluation,
 and [commercial licensing](https://rwg.rs/licensing/).
 See [third-party notices](THIRD-PARTY-NOTICES.md) for bundled components.
 
 ## Acknowledgments
 
-RWG draws design inspiration from [HTMLayout](https://terrainformatica.com/htmlayout/)
+rwg draws design inspiration from [HTMLayout](https://terrainformatica.com/htmlayout/)
 and [Sciter](https://sciter.com/) by [c-smile](https://github.com/c-smile).
-RWG is an independent Rust implementation with its own API.
+rwg is an independent Rust implementation with its own API.

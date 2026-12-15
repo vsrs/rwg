@@ -1,11 +1,11 @@
-# RWG
+# rwg
 
-Build desktop applications in Rust with HTML and CSS. RWG lays out and
+Build desktop applications in Rust with HTML and CSS. rwg lays out and
 paints the interface in a native window without a browser or WebView.
 Handle events in Rust or use the optional QuickJS runtime for JavaScript
 and JSX.
 
-![The RWG calculator plotting, zooming and tracing three curves](https://raw.githubusercontent.com/vsrs/rwg/main/.github/assets/calculator.gif)
+![The rwg calculator plotting, zooming and tracing three curves](https://raw.githubusercontent.com/vsrs/rwg/main/.github/assets/calculator.gif)
 
 [Calculator source](https://github.com/vsrs/rwg/tree/main/examples/calculator)
 | [Examples](https://rwg.rs/examples/)
@@ -32,6 +32,6 @@ to choose which parts of the engine to include in your application.
 
 ## Licensing
 
-RWG is source-available. See the [license terms](https://github.com/vsrs/rwg/blob/main/LICENSE.md)
+rwg is source-available. See the [license terms](https://github.com/vsrs/rwg/blob/main/LICENSE.md)
 for PolyForm Noncommercial 1.0.0, PolyForm Free Trial 1.0.0 and
 [commercial licensing](https://rwg.rs/licensing/).
