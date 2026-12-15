@@ -1,5 +1,19 @@
 # Window title examples
 
+The custom title bar uses HTML inside `<title>` for tabs, drag regions
+and window buttons. On Windows 11, hover over the maximize button to
+open Snap Layouts.
+
+![A custom dark title bar with three tabs and window controls](../../site/public/gallery/titlebar.png)
+
+## Run
+
+```sh
+cargo run -p rwg-example-titlebar --bin titlebar
+```
+
+## System title bar and themes
+
 `cargo run -p rwg-example-titlebar --bin titlebar-theme` opens a system
 caption over Mica on Windows or titlebar material on macOS. Light/Dark/Auto
 buttons change a root attribute through JS; CSS sets `color-scheme`.
