@@ -19,6 +19,16 @@ export default defineConfig({
       description:
         'Learn rwg: desktop interfaces with HTML, CSS, and JavaScript, powered by Rust.',
       favicon: '/favicon.svg',
+      head: [
+        {
+          tag: 'script',
+          attrs: {
+            type: 'module',
+            src: 'https://static.cloudflareinsights.com/beacon.min.js',
+            'data-cf-beacon': '{"token": "fa8c50d4b0c94649ad8de9c361cbb6e0"}',
+          },
+        },
+      ],
       social: [
         { icon: 'github', label: 'rwg on GitHub', href: 'https://github.com/vsrs/rwg' },
       ],
