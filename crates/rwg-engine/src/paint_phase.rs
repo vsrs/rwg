@@ -364,7 +364,8 @@ impl DocInner {
         let Some(span) = list
             .spans()
             .iter()
-            .find(|s| s.owner == PAGE_SCROLLBAR_SPAN)
+            // Only the pinned title is painted after the page scrollbar.
+            .rfind(|s| s.owner == PAGE_SCROLLBAR_SPAN)
             .copied()
         else {
             return false;

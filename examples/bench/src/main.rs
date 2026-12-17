@@ -5,6 +5,7 @@
 //!   cargo run -p rwg-bench --release             # 1k and 10k nodes, table
 //!   cargo run -p rwg-bench --release -- --json    # machine-readable
 //!   cargo run -p rwg-bench --release -- 5000      # custom node count(s)
+//!   cargo run -p rwg-bench --release -- --splice-only --json
 //!
 //! Metrics per scenario: median restyle / layout / paint (from
 //! `Document::pump_timed`), allocation count + bytes per iteration (counting
@@ -23,6 +24,7 @@ mod cssom;
 mod dataset;
 mod modules;
 mod prelude;
+mod splice;
 #[cfg(feature = "table")]
 mod table;
 mod teardown;
@@ -1383,6 +1385,17 @@ fn print_table(samples: &[Sample]) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
+    if args.iter().any(|a| a == "--splice-only") {
+        let samples = splice::run();
+        if json {
+            for sample in samples {
+                println!("{}", sample.to_json());
+            }
+        } else {
+            print_table(&samples);
+        }
+        return;
+    }
     #[cfg(feature = "vtree")]
     if args.iter().any(|a| a == "--tree-only") {
         let mut samples = Vec::new();

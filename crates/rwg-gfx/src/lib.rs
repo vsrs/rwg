@@ -960,11 +960,71 @@ impl DisplayList {
         new_spans: &[NodeSpan],
     ) {
         let (start, end) = (range.start, range.end);
-        let old_len = end - start;
-        let new_len = new.len();
+        let delta = new.len() as i64 - range.len() as i64;
         self.cmds.splice(range, new.iter().cloned());
-        let delta = new_len as i64 - old_len as i64;
-        let shift = |v: u32| (v as i64 + delta) as u32;
+        let old = self
+            .subtree_spans(start, end, new_spans)
+            .unwrap_or_else(|| {
+                let at = self.remove_ambiguous_spans(start, end, new_spans);
+                at..at
+            });
+        if delta != 0 {
+            let shift = |v: u32| (v as i64 + delta) as u32;
+            // A preceding sibling can end at the insertion point of an
+            // empty box. Shifting that sibling would break post-order.
+            for s in &mut self.spans[old.end..] {
+                if s.start as usize >= end {
+                    s.start = shift(s.start);
+                }
+                // Ancestors keep their start but grow or shrink with the subtree.
+                if s.end as usize >= end {
+                    s.end = shift(s.end);
+                }
+            }
+        }
+        let base = start as u32;
+        self.spans.splice(
+            old,
+            new_spans.iter().map(|ns| NodeSpan {
+                owner: ns.owner,
+                start: ns.start + base,
+                end: ns.end + base,
+            }),
+        );
+    }
+
+    // Recording closes boxes in post-order, so ends are nondecreasing. Skip
+    // the prefix, then stop at the owner (a parent may cover the same range).
+    // Empty boxes on either boundary need the owner checks below (ADR-0065).
+    fn subtree_spans(
+        &self,
+        start: usize,
+        end: usize,
+        new_spans: &[NodeSpan],
+    ) -> Option<std::ops::Range<usize>> {
+        let root = new_spans.last()?.owner;
+        let first = self.spans.partition_point(|s| s.end as usize <= start);
+        if start == end || (first > 0 && self.spans[first - 1].start as usize == start) {
+            return None;
+        }
+        for (i, s) in self.spans.iter().enumerate().skip(first) {
+            if (s.start as usize) < start || s.end as usize > end || s.start as usize == end {
+                break;
+            }
+            if s.owner == root {
+                return (s.start as usize == start && s.end as usize == end)
+                    .then_some(first..i + 1);
+            }
+        }
+        None
+    }
+
+    fn remove_ambiguous_spans(
+        &mut self,
+        start: usize,
+        end: usize,
+        new_spans: &[NodeSpan],
+    ) -> usize {
         // In post-order a subtree's spans are one contiguous run: remember
         // where it was, so the re-emitted spans (post-order too) go back in
         // the same place and the list stays in post-order without a sort.
@@ -999,27 +1059,7 @@ impl DisplayList {
             }
             keep
         });
-        for s in &mut self.spans {
-            if s.start as usize >= end {
-                s.start = shift(s.start);
-                s.end = shift(s.end);
-            } else if s.end as usize >= end {
-                // an ancestor that contained the spliced range
-                s.end = shift(s.end);
-            }
-        }
-        let base = start as u32;
-        let at = first_removed
-            .unwrap_or(self.spans.len())
-            .min(self.spans.len());
-        self.spans.splice(
-            at..at,
-            new_spans.iter().map(|ns| NodeSpan {
-                owner: ns.owner,
-                start: ns.start + base,
-                end: ns.end + base,
-            }),
-        );
+        first_removed.unwrap_or(self.spans.len())
     }
     /// Take ownership of the command vec (e.g. for tests / transforms).
     pub fn into_cmds(self) -> Vec<DrawCmd> {
@@ -1787,6 +1827,97 @@ mod tests {
             stops: Vec::new(),
         };
         assert_eq!(r.geometry(rect), (Point::new(10.0, 120.0), 50.0, 10.0));
+    }
+
+    #[test]
+    fn repeated_splices_match_fresh_recordings() {
+        fn record(whole: bool, at: usize, widths: &[usize], empty_edges: bool) -> DisplayList {
+            let mut c = RecordingCanvas::new(size(100., 100.));
+            let fill =
+                |c: &mut RecordingCanvas| c.fill_rect(Rect::new(0., 0., 1., 1.), Color::WHITE);
+            if whole {
+                c.enter_node(1);
+            }
+            for i in 0..5 {
+                if i == at {
+                    if whole {
+                        c.enter_node(2); // same range as the target
+                    }
+                    c.enter_node(3);
+                    for (j, &width) in widths.iter().enumerate() {
+                        c.enter_node(10 + j as u64);
+                        for _ in 0..width {
+                            fill(&mut c);
+                        }
+                        c.leave_node();
+                    }
+                    c.leave_node();
+                    if whole {
+                        c.leave_node();
+                    }
+                } else if whole {
+                    c.enter_node(20 + i as u64);
+                    if !empty_edges || i.abs_diff(at) != 1 {
+                        fill(&mut c);
+                    }
+                    c.leave_node();
+                }
+            }
+            if whole {
+                c.leave_node();
+            }
+            c.finish()
+        }
+
+        for at in [0, 2, 4] {
+            for empty_edges in [false, true] {
+                let mut list = record(true, at, &[1, 2], empty_edges);
+                // Redistribute the same commands, change span count, grow and
+                // shrink. Empty edge children share offsets with neighbours.
+                for widths in [
+                    &[2, 1][..],
+                    &[3],
+                    &[1, 2, 1],
+                    &[1],
+                    &[1, 0, 2],
+                    &[0, 1, 2],
+                    &[1, 2, 0],
+                    &[1, 1, 1],
+                ] {
+                    let root = list.spans().iter().find(|s| s.owner == 3).unwrap();
+                    let range = root.start as usize..root.end as usize;
+                    let sub = record(false, at, widths, empty_edges);
+                    list.splice_subtree(range, sub.cmds(), sub.spans());
+                    assert_eq!(list, record(true, at, widths, empty_edges));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn growing_an_empty_span_keeps_the_prefix_in_post_order() {
+        let record = |populated: bool, whole: bool| {
+            let mut c = RecordingCanvas::new(size(10., 10.));
+            let r = Rect::new(0., 0., 1., 1.);
+            if whole {
+                c.enter_node(1);
+                c.fill_rect(r, Color::WHITE);
+                c.leave_node();
+            }
+            c.enter_node(2);
+            if populated {
+                c.enter_node(3);
+                c.fill_rect(r, Color::BLACK);
+                c.leave_node();
+                c.fill_rect(r, Color::WHITE);
+            }
+            c.leave_node();
+            c.finish()
+        };
+        let mut list = record(false, true);
+        let sub = record(true, false);
+        list.splice_subtree(1..1, sub.cmds(), sub.spans());
+        assert_eq!(list, record(true, true));
     }
 
     #[test]
