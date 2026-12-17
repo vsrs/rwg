@@ -450,6 +450,52 @@ impl Canvas for Renderer {
         }
     }
 
+    fn glyph_bounds(&self, origin: Point, runs: &[GlyphRun]) -> Option<Rect> {
+        use windows::Win32::Graphics::DirectWrite::{DWRITE_FONT_METRICS1, IDWriteFontFace2};
+
+        // The font-wide box covers overhangs that advances alone miss.
+        // Color layers can use other faces. Leave them to DirectWrite.
+        let mut bounds = Rect::ZERO;
+        let mut pen = origin.x;
+        for run in runs {
+            let face = run.face.0.downcast_ref::<IDWriteFontFace>()?;
+            let face = face.cast::<IDWriteFontFace2>().ok()?;
+            let mut metrics = DWRITE_FONT_METRICS1::default();
+            // SAFETY: the queried face is live and metrics is a writable local.
+            unsafe {
+                if face.IsColorFont().as_bool() {
+                    return None;
+                }
+                face.GetMetrics(&mut metrics);
+            }
+            if metrics.Base.designUnitsPerEm == 0
+                || metrics.glyphBoxLeft >= metrics.glyphBoxRight
+                || metrics.glyphBoxBottom >= metrics.glyphBoxTop
+            {
+                return None;
+            }
+            let scale = run.em / f32::from(metrics.Base.designUnitsPerEm);
+            let (mut left, mut right) = (0.0f32, 0.0f32);
+            let (mut top, mut bottom) = (0.0f32, 0.0f32);
+            let mut x = 0.;
+            for g in &run.glyphs {
+                left = left.min(x + g.dx);
+                right = right.max(x + g.dx);
+                top = top.min(-g.dy);
+                bottom = bottom.max(-g.dy);
+                x += g.advance;
+            }
+            bounds = bounds.union(Rect::from_ltrb(
+                pen + left + f32::from(metrics.glyphBoxLeft) * scale,
+                origin.y + top - f32::from(metrics.glyphBoxTop) * scale,
+                pen + right + f32::from(metrics.glyphBoxRight) * scale,
+                origin.y + bottom - f32::from(metrics.glyphBoxBottom) * scale,
+            ));
+            pen += x;
+        }
+        Some(bounds)
+    }
+
     fn draw_glyphs(&mut self, origin: Point, runs: &[GlyphRun], color: Color) {
         // ADR-0040: paint the runs shaping already produced - no re-shape.
         // `origin` is the baseline-left point; runs lay out left to right.

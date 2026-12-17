@@ -564,7 +564,7 @@ impl Renderer {
     /// are excluded from frame statistics. Only D2DERR_RECREATE_TARGET
     /// requires the caller to rebuild the renderer and retry.
     ///
-    /// `clip` (physical px, client coords - pass `WM_PAINT`'s `rcPaint`) bounds
+    /// `clip` (client DIPs, converted from `WM_PAINT`'s `rcPaint`) bounds
     /// the redraw: the render target is created `RETAIN_CONTENTS`, so pixels
     /// outside `clip` keep last frame's contents and only primitives touching
     /// `clip` rasterize. `None` redraws the whole surface. This is the backend
@@ -667,7 +667,14 @@ impl Renderer {
                 None => self.rt.Clear(None),
             }
         }
-        list.replay(self);
+        if let Some(rect) = clip {
+            // Keep the exact native clip. Expand only the CPU rejection
+            // test for edge antialiasing and glyph rasterization.
+            let damage = rect.inflate(Edges::all(2.0 / self.dpi_scale));
+            list.replay_clipped(self, damage);
+        } else {
+            list.replay(self);
+        }
         if clip.is_some() {
             // SAFETY: D2D/DWrite call on this renderer's own objects, arguments live for the call
             // (module docs, "Safety"); pops the clip pushed above

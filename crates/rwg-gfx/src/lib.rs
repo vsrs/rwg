@@ -490,6 +490,12 @@ pub trait Canvas {
     /// emits it when a real shaper produced the glyphs.
     fn draw_glyphs(&mut self, _origin: Point, _runs: &[GlyphRun], _color: Color) {}
 
+    /// Conservative ink bounds in local coordinates for clipped replay.
+    /// Return None to draw the runs unconditionally when bounds are unknown.
+    fn glyph_bounds(&self, _origin: Point, _runs: &[GlyphRun]) -> Option<Rect> {
+        None
+    }
+
     /// `text-decoration`'s underline / overline / line-through (ADR-0048),
     /// pre-resolved to one straight segment. Always emitted alongside
     /// `draw_glyphs` for a decorated run - never as part of `draw_text`,
@@ -868,6 +874,20 @@ pub struct DisplayList {
     spans: Vec<NodeSpan>,
 }
 
+// Reject only proven separation. Keep invalid geometry on the normal
+// rendering path. Most lists have only the page translation.
+fn touches_damage(m: Affine, r: Rect, damage: Rect) -> bool {
+    let b = if m.a == 1. && m.d == 1. && m.b == 0. && m.c == 0. {
+        r.translate(Point::new(m.tx, m.ty))
+    } else {
+        m.transform_rect_bounds(r)
+    };
+    !(b.right() < damage.x
+        || b.x > damage.right()
+        || b.bottom() < damage.y
+        || b.y > damage.bottom())
+}
+
 impl DisplayList {
     pub fn new() -> Self {
         Self::default()
@@ -1073,6 +1093,57 @@ impl DisplayList {
     /// nothing is cloned, so this is cheap to run every frame.
     pub fn replay(&self, c: &mut dyn Canvas) {
         for cmd in &self.cmds {
+            Self::replay_one(cmd, c);
+        }
+    }
+
+    /// Replay into an already clipped canvas. `damage` is an outer bound
+    /// in display-list coordinates, including the backend's antialias fringe.
+    /// This skips work outside that bound without installing a clip itself.
+    pub fn replay_clipped(&self, c: &mut dyn Canvas, damage: Rect) {
+        let mut matrix = Affine::IDENTITY;
+        let mut visible = true;
+        let mut stack = [(matrix, visible); DAMAGE_DEPTH];
+        let mut depth = 0;
+        for (i, cmd) in self.cmds.iter().enumerate() {
+            if cmd.is_push() {
+                let Some(slot) = stack.get_mut(depth) else {
+                    // The backend already holds the open scopes. Finish in
+                    // order, including their pops, without further culling.
+                    for rest in &self.cmds[i..] {
+                        Self::replay_one(rest, c);
+                    }
+                    return;
+                };
+                *slot = (matrix, visible);
+                depth += 1;
+            }
+            match cmd {
+                DrawCmd::PushTransform(t) => matrix = t.then(matrix),
+                DrawCmd::PushClip { rect, .. } => {
+                    visible &= touches_damage(matrix, *rect, damage);
+                }
+                DrawCmd::PushOpacity(_) => {}
+                DrawCmd::PopTransform | DrawCmd::PopClip | DrawCmd::PopOpacity => {
+                    depth = depth.saturating_sub(1);
+                    (matrix, visible) = stack[depth];
+                }
+                _ if !visible => continue,
+                _ => {
+                    // Damage estimates for glyphs and shadows can be too
+                    // small for font overhangs or backend blur kernels.
+                    let bounds = match cmd {
+                        DrawCmd::Glyphs { origin, runs, .. } => c.glyph_bounds(*origin, runs),
+                        DrawCmd::BoxShadow { .. } | DrawCmd::BackgroundShadow { .. } => None,
+                        _ => cmd.ink(),
+                    };
+                    if let Some(rect) = bounds
+                        && !touches_damage(matrix, rect, damage)
+                    {
+                        continue;
+                    }
+                }
+            }
             Self::replay_one(cmd, c);
         }
     }
@@ -1620,6 +1691,51 @@ mod tests {
 
     fn fill(c: &mut RecordingCanvas, x: f32, w: f32) {
         c.fill_rect(Rect::new(x, 10.0, w, 20.0), Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn clipped_replay_preserves_scopes_and_unbounded_draws() {
+        let scene = |c: &mut RecordingCanvas, all: bool| {
+            if all {
+                fill(c, 200., 5.);
+            }
+            c.push_transform(Affine::translate(50., 0.));
+            c.push_opacity(0.5);
+            c.push_transform(Affine::scale(2., 1.));
+            fill(c, 5., 6.); // 60..72
+            c.push_clip_rect(Rect::new(100., 0., 10., 50.), Corners::ZERO);
+            if all {
+                fill(c, 5., 6.); // inside damage, outside this clip
+            }
+            c.pop_clip();
+            c.pop_transform();
+            fill(c, 12., 3.);
+            c.pop_opacity();
+            c.pop_transform();
+            c.begin_background();
+            fill(c, 60., 10.);
+            c.end_background();
+            c.draw_glyphs(Point::new(300., 200.), &[], Color::BLACK);
+        };
+        let original = list(|c| scene(c, true));
+        let clipped = list(|c| original.replay_clipped(c, Rect::new(63., 12., 1., 1.)));
+        assert_eq!(clipped, list(|c| scene(c, false)));
+    }
+
+    #[test]
+    fn clipped_replay_finishes_deep_lists_without_losing_pops() {
+        let original = list(|c| {
+            for _ in 0..=DAMAGE_DEPTH {
+                c.push_transform(Affine::translate(1., 0.));
+            }
+            fill(c, 100., 5.);
+            for _ in 0..=DAMAGE_DEPTH {
+                c.pop_transform();
+            }
+            fill(c, 0., 5.);
+        });
+        let replayed = list(|c| original.replay_clipped(c, Rect::new(1., 12., 1., 1.)));
+        assert_eq!(replayed, original);
     }
 
     /// ADR-0259: a box that grew damages its old and new extent; what

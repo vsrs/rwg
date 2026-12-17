@@ -1244,6 +1244,89 @@ fn render_entry_point_paints_a_full_redraw_with_no_clip() {
 }
 
 #[test]
+fn clipped_replay_matches_unculled_d2d_pixels() {
+    let size = Size::new(200., 120.);
+    let mut doc = rwg_engine::Document::new();
+    doc.set_viewport(size);
+    doc.load_html("<style>body{margin:0;font:italic 18px Segoe UI}</style>Test");
+    doc.pump(&mut rwg_text::DWriteText::new().unwrap());
+    let mut runs = doc
+        .display_list()
+        .cmds()
+        .iter()
+        .find_map(|cmd| match cmd {
+            rwg_gfx::DrawCmd::Glyphs { runs, .. } => Some(runs.clone()),
+            _ => None,
+        })
+        .unwrap();
+    runs[0].glyphs[0].dx = 90.;
+    runs[0].glyphs[0].dy = 40.;
+    let mut c = rwg_gfx::RecordingCanvas::new(size);
+    c.fill_rect(Rect::new(2., 3., 12., 20.), Color::BLACK);
+    c.push_transform(Affine::translate(42., 28.));
+    c.push_clip_rect(Rect::new(0., 0., 100., 80.), Corners::ZERO);
+    c.push_opacity(0.7);
+    c.push_transform(Affine::rotate(0.24));
+    c.fill_rect(Rect::new(-8., 10., 88., 56.), Color::rgb(120, 40, 90));
+    c.pop_transform();
+    c.pop_opacity();
+    c.pop_clip();
+    c.pop_transform();
+    c.box_shadow(
+        Rect::new(155., 40., 25., 35.),
+        Corners::ZERO,
+        Color::BLACK,
+        Point::new(-4., 1.),
+        12.,
+        2.,
+        false,
+    );
+    c.draw_glyphs(Point::new(10., 64.), &runs, Color::BLACK);
+    let list = c.finish();
+    for scale in [1., 1.25, 2.] {
+        let (mut r, bitmap) = Renderer::new_offscreen_scaled(size, scale).unwrap();
+        let bounds = r.glyph_bounds(Point::new(10., 64.), &runs).unwrap();
+        assert!(bounds.contains(Point::new(100., 24.)));
+        let stride = (size.w * scale) as u32 * 4;
+        let pixels = || {
+            let mut buf = vec![0; stride as usize * (size.h * scale) as usize];
+            // SAFETY: the buffer covers every row of this WIC bitmap.
+            unsafe { bitmap.CopyPixels(std::ptr::null(), stride, &mut buf) }.unwrap();
+            buf
+        };
+        for clip in [
+            Rect::new(4., 4., 2., 20.),
+            Rect::new(99., 10., 14., 18.),
+            Rect::new(38., 36., 36., 40.),
+            Rect::new(140., 44., 9., 16.),
+            Rect::new(0., 60., 200., 28.),
+        ] {
+            let reset = |r: &mut Renderer| {
+                r.render(Some(Color::BLACK), &DisplayList::new(), None, None, None)
+                    .unwrap();
+            };
+            reset(&mut r);
+            // Same native clip and clear as render(), replaying every command.
+            // SAFETY: balanced calls on this renderer's own target.
+            unsafe {
+                r.rt.BeginDraw();
+                r.rt.PushAxisAlignedClip(&rectf(clip), D2D1_ANTIALIAS_MODE_ALIASED);
+                r.rt.Clear(Some(&colf(Color::WHITE)));
+                list.replay(&mut r);
+                r.rt.PopAxisAlignedClip();
+                r.rt.EndDraw(None, None).unwrap();
+            }
+            let expected = pixels();
+            reset(&mut r);
+            r.render(Some(Color::WHITE), &list, Some(clip), None, None)
+                .unwrap();
+            let actual = pixels();
+            assert!(actual == expected, "scale {scale}, clip {clip:?}");
+        }
+    }
+}
+
+#[test]
 fn render_entry_point_with_a_damage_clip_still_paints_correctly() {
     // a clip strictly inside the surface takes the PushAxisAlignedClip
     // branch (the "covers the whole surface, skip it" filter must not

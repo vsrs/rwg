@@ -47,3 +47,69 @@ fn glyph_replay_timing() {
     }
     eprintln!("glyph replay: {best:.3} ms");
 }
+
+// A retained table. One label and four fills per cell, ten columns.
+// The viewport is fixed as more rows are recorded below the fold.
+fn table(commands: usize) -> DisplayList {
+    let size = Size::new(1200., 800.);
+    let mut doc = rwg_engine::Document::new();
+    doc.set_viewport(size);
+    doc.load_html("<style>body{font:13px Segoe UI}</style>Inventory 42");
+    doc.pump(&mut rwg_text::DWriteText::new().expect("DirectWrite"));
+    let runs = doc
+        .display_list()
+        .cmds()
+        .iter()
+        .find_map(|cmd| match cmd {
+            rwg_gfx::DrawCmd::Glyphs { runs, .. } => Some(runs),
+            _ => None,
+        })
+        .expect("shaped label");
+    let mut c = rwg_gfx::RecordingCanvas::new(size);
+    for cell in 0..commands / 5 {
+        let x = (cell % 10) as f32 * 120.;
+        let y = (cell / 10) as f32 * 28.;
+        c.fill_rect(Rect::new(x, y, 120., 28.), Color::WHITE);
+        c.fill_rect(Rect::new(x, y, 119., 1.), Color::rgb(180, 190, 210));
+        c.fill_rect(Rect::new(x, y, 1., 28.), Color::rgb(180, 190, 210));
+        c.fill_rect(Rect::new(x + 4., y + 8., 4., 12.), Color::rgb(40, 100, 160));
+        c.draw_glyphs(Point::new(x + 12., y + 19.), runs, Color::BLACK);
+    }
+    let list = c.finish();
+    assert_eq!(list.len(), commands);
+    list
+}
+
+/// Time the window render entry point on a CPU-backed WIC target, including
+/// the actual damage clip, clear and EndDraw. Run with --ignored --nocapture.
+#[test]
+#[ignore]
+fn damage_replay_timing() {
+    let (mut r, _bitmap) = Renderer::new_offscreen(1200, 800).unwrap();
+    for n in [1000, 10_000, 100_000] {
+        let list = table(n);
+        for (case, clip) in [
+            ("full", None),
+            ("caret", Some(Rect::new(376., 284., 2., 20.))),
+            ("button", Some(Rect::new(360., 280., 120., 32.))),
+            ("row", Some(Rect::new(0., 280., 1200., 28.))),
+            ("panel", Some(Rect::new(120., 100., 400., 600.))),
+        ] {
+            let mut draw = || {
+                r.render(Some(Color::WHITE), &list, clip, None, None)
+                    .unwrap()
+            };
+            for _ in 0..3 {
+                draw();
+            }
+            let mut times = [0; 11];
+            for time in &mut times {
+                let t = std::time::Instant::now();
+                draw();
+                *time = t.elapsed().as_nanos();
+            }
+            times.sort_unstable();
+            eprintln!("damage_replay {n} {case} {} ns", times[5]);
+        }
+    }
+}
