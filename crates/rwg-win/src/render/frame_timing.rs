@@ -134,6 +134,32 @@ fn measure(
 
 #[test]
 #[ignore]
+fn inner_frame_timing() {
+    let (mut r, _bitmap) = Renderer::new_offscreen(1200, 900).unwrap();
+    let mut text = DWriteText::new().unwrap();
+    let mut doc = Document::new();
+    doc.set_viewport(Size::new(1200., 900.));
+    let mut html = String::from("<style>body{margin:0}div{background:#eee}</style>");
+    html.push_str(&"<div>the quick brown fox jumps over the lazy dog</div>".repeat(5000));
+    doc.load_html(&html);
+    doc.pump(&mut text);
+    let row = doc.query("div").unwrap();
+    r.render(Some(Color::WHITE), doc.display_list(), None, None, None)
+        .unwrap();
+    measure("inner", &mut doc, &mut text, &mut r, |d, i| {
+        d.set_inner_html(
+            row,
+            if i % 2 == 0 {
+                "<i>changed</i> body text"
+            } else {
+                "original body text here"
+            },
+        );
+    });
+}
+
+#[test]
+#[ignore]
 fn retained_frame_timing() {
     const ROWS: usize = 100_000;
     let size = Size::new(1200., 800.);

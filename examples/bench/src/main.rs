@@ -6,6 +6,7 @@
 //!   cargo run -p rwg-bench --release -- --json    # machine-readable
 //!   cargo run -p rwg-bench --release -- 5000      # custom node count(s)
 //!   cargo run -p rwg-bench --release -- --splice-only --json
+//!   cargo run -p rwg-bench --release -- --inner-only --json
 //!
 //! Metrics per scenario: median restyle / layout / paint (from
 //! `Document::pump_timed`), allocation count + bytes per iteration (counting
@@ -1382,11 +1383,55 @@ fn print_table(samples: &[Sample]) {
     println!("\n(build with --release; debug numbers are ~10x)");
 }
 
+// Separate the first structural edit from repeated inline replacements.
+// Drop the source string before sampling the document's live heap.
+fn inner_samples() -> Vec<Sample> {
+    let mut samples = Vec::with_capacity(6);
+    for n in [1_000, 10_000, 100_000] {
+        let rows = (n - 3) / 13;
+        let start = live_heap();
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(1200., 900.));
+        doc.load_html(&make_html(rows));
+        doc.pump(&mut CrudeText);
+        let mid = doc.query(&format!("#card-{}", rows / 2)).unwrap();
+        let mut alt = false;
+        for (scenario, warmup, iters) in [("inner_first", 0, 1), ("set_inner_html_mid", 4, 9)] {
+            let mut sample = bench_pump(
+                rows * 13 + 3,
+                scenario,
+                warmup,
+                iters,
+                |d| {
+                    alt = !alt;
+                    d.set_inner_html(
+                        mid,
+                        if alt {
+                            include_str!("html/changed-body.html")
+                        } else {
+                            "original body text here"
+                        },
+                    );
+                },
+                &mut doc,
+            );
+            sample.resident_bytes = Some(live_heap().saturating_sub(start));
+            samples.push(sample);
+        }
+    }
+    samples
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
-    if args.iter().any(|a| a == "--splice-only") {
-        let samples = splice::run();
+    let inner = args.iter().any(|a| a == "--inner-only");
+    if inner || args.iter().any(|a| a == "--splice-only") {
+        let samples = if inner {
+            inner_samples()
+        } else {
+            splice::run()
+        };
         if json {
             for sample in samples {
                 println!("{}", sample.to_json());
