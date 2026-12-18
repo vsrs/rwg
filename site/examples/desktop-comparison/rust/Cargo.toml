@@ -1,0 +1,16 @@
+[package]
+name = "yards-rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license-file = "../../../../LICENSE.md"
+
+[dependencies]
+rwg = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+rwg-text.workspace = true
+image.workspace = true

@@ -1,0 +1,53 @@
+<!doctype html>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f2f5f8; --card: #ffffff; --ink: #1b2b40; --muted: #54667b;
+  --line: #dce3eb; --hover: #edf3fa; --active: #deedff; --accent: #155eb2;
+}
+:root:dark {
+  --bg: #101721; --card: #1b2635; --ink: #edf3fa; --muted: #afc0d5;
+  --line: #334459; --hover: #24354b; --active: #203f63; --accent: #91c6ff;
+}
+* { box-sizing: border-box; }
+/* The window builder's fallback is an outer size in physical pixels. */
+html { width: 960px; height: 640px; }
+body { height: 100%; margin: 0; }
+body { display: flex; padding: 14px; gap: 12px; background: var(--bg);
+       color: var(--ink); font-family: "Segoe UI"; font-size: 14px; }
+nav, main, aside { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+                   display: flex; flex-direction: column; min-height: 0; }
+nav { width: 200px; flex-shrink: 0; }
+aside { width: 250px; flex-shrink: 0; padding: 18px; }
+main { flex: 1; min-width: 0; }
+header { display: flex; align-items: center; justify-content: space-between;
+         padding: 0 14px; height: 66px; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+h1, h2, p { margin: 0; }
+h1 { font-size: 18px; font-weight: 600; }
+h2 { font-size: 22px; margin: 6px 0; }
+small { color: var(--muted); font-size: 12px; }
+#filter { width: 240px; height: 32px; }
+#projects, #yards { overflow: auto; min-height: 0; flex: 1; }
+nav button, main button { width: 100%; height: 38px; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 14px; border: 0; border-radius: 0;
+  background: var(--card); color: var(--ink); font-size: 14px; }
+button[hidden] { display: none; }
+button:hover { background: var(--hover); }
+button[aria-pressed="true"] { background: var(--active); color: var(--accent); font-weight: 600; }
+button[aria-pressed="true"] small { color: var(--accent); }
+aside small { margin-top: 24px; }
+aside p { margin-top: 6px; }
+#refresh { margin-top: 18px; background: var(--accent); color: var(--card); height: 35px; border: 0; border-radius: 6px; }
+#refresh:hover { opacity: 0.85; }
+footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); }
+</style>
+<body>
+<nav><header><h1>Yards</h1></header>
+<div id="yards"><button id="y0" aria-pressed="true"><span>All projects</span><small>100</small></button>YARDS</div></nav>
+<main><header><h1 id="scope">All projects</h1><input id="filter" type="text" aria-label="Filter projects" placeholder="Filter projects (Ctrl+F)"></header>
+<div id="projects">PROJECTS</div></main>
+<aside><h1>Project details</h1><small>Selected project</small><h2 id="name">project-001</h2>
+<p id="yard">yard-01</p><small>Status</small><p>NOT_CREATED</p>
+<footer>Snapshot <span id="count">0</span> / local fixture</footer>
+<button id="refresh">Refresh</button></aside>
+</body>
