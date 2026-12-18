@@ -6,13 +6,20 @@ interface Props {
 }
 const { view } = Astro.props;
 const mib = 1024 * 1024;
+interface Build {
+  name: string;
+  bytes: number;
+  ws: number;
+  range: string;
+  runtime?: { id: string; marker: string };
+}
 
 // Windows rows of the 2026-12-08 desktop series. Sizes from workflow
 // 47979545560, binary-sizes.json, verified across r1, r2 and r3.
-const desktop = [
-  { name: 'Qt Widgets', note: '*', bytes: 80384, ws: 18.41, range: '18.41 - 46.65' },
-  { name: 'GTK4 + libadwaita', note: '**', bytes: 3028992, ws: 37.31, range: '34.27 - 38.20' },
-  { name: 'Tauri', bytes: 8587264, ws: 127.37, range: '127.13 - 128.97' },
+const desktop: Build[] = [
+  { name: 'Qt Widgets', runtime: { id: 'qt', marker: '*' }, bytes: 80384, ws: 18.41, range: '18.41 - 46.65' },
+  { name: 'GTK4 + libadwaita', runtime: { id: 'gtk', marker: '**' }, bytes: 3028992, ws: 37.31, range: '34.27 - 38.20' },
+  { name: 'Tauri', runtime: { id: 'webview2', marker: '***' }, bytes: 8587264, ws: 127.37, range: '127.13 - 128.97' },
   { name: 'GPUI bare', bytes: 12666368, ws: 14.23, range: '13.34 - 14.80' },
   { name: 'Slint', bytes: 13481472, ws: 10.07, range: '10.02 - 10.10' },
   { name: 'egui / eframe', bytes: 14607872, ws: 30.92, range: '30.48 - 32.94' },
@@ -20,12 +27,11 @@ const desktop = [
   { name: 'GPUI fast', bytes: 29612544, ws: 33.75, range: '33.73 - 34.05' },
 ];
 
-function local(driver: 'rust' | 'js', name: string) {
+function local(driver: 'rust' | 'js', name: string): Build {
   const runs = report.runs.filter(row => row.driver === driver);
   const values = runs.map(row => row.private_mib);
   return {
     name,
-    note: '',
     bytes: runs[0].exe_bytes,
     ws: report.medians[driver].private_mib,
     range: Math.min(...values).toFixed(2) + ' - ' + Math.max(...values).toFixed(2),
@@ -48,33 +54,36 @@ const titles = {
 ---
 <div class="data not-content" tabindex="0" role="region" aria-label={titles[view]}>
   <table aria-label={titles[view]}>
-    {view === 'sizes' && <>
+    {view !== 'runs' && <>
       <thead>
-        <tr><th scope="col">Build</th><th scope="col">EXE</th><th scope="col">Private WS</th><th scope="col">WS range</th></tr>
+        <tr>
+          <th scope="col">Build</th><th scope="col">EXE (MiB)</th>
+          {view === 'sizes' ? <>
+            <th scope="col">Private WS</th><th scope="col">WS range</th>
+          </> : <>
+            <th scope="col">/ rwg Rust</th><th scope="col">/ rwg JavaScript</th>
+          </>}
+        </tr>
       </thead>
       {groups.map(group =>
         <tbody class:list={{ local: group.local }}>
-          <tr><th class="group" scope="rowgroup" colspan="4">{group.label}</th></tr>
+          {view === 'sizes' && <tr><th class="group" scope="rowgroup" colspan="4">{group.label}</th></tr>}
           {group.rows.map(row => <tr>
-            <th scope="row">{row.name}</th>
-            <td class="metric" style={{'--value': row.bytes / largestExe}}>{(row.bytes / mib).toFixed(2)}</td>
-            <td class="metric" style={{'--value': row.ws / largestWs}}>{row.ws.toFixed(2)}</td>
-            <td>{row.range}</td>
-          </tr>)}
-        </tbody>
-      )}
-    </>}
-    {view === 'ratios' && <>
-      <thead><tr>
-        <th scope="col">Build</th><th scope="col">EXE (MiB)</th>
-        <th scope="col">/ rwg Rust</th><th scope="col">/ rwg JavaScript</th>
-      </tr></thead>
-      {groups.map(group =>
-        <tbody class:list={{ local: group.local }}>
-          {group.rows.map(row => <tr>
-            <th scope="row">{row.name}{row.note && <sup>{row.note}</sup>}</th>
-            <td>{(row.bytes / mib).toFixed(2)}</td>
-            <td>{ratio(row.bytes, rust.bytes)}</td><td>{ratio(row.bytes, js.bytes)}</td>
+            <th scope="row">
+              {row.name}
+              {row.runtime && <sup>
+                <a href={`#runtime-${row.runtime.id}`} aria-label={`${row.name} runtime size`}>{row.runtime.marker}</a>
+              </sup>}
+            </th>
+            <td class:list={{ metric: view === 'sizes' }} style={{'--value': row.bytes / largestExe}}>
+              {(row.bytes / mib).toFixed(2)}
+            </td>
+            {view === 'sizes' ? <>
+              <td class="metric" style={{'--value': row.ws / largestWs}}>{row.ws.toFixed(2)}</td>
+              <td>{row.range}</td>
+            </> : <>
+              <td>{ratio(row.bytes, rust.bytes)}</td><td>{ratio(row.bytes, js.bytes)}</td>
+            </>}
           </tr>)}
         </tbody>
       )}
@@ -97,6 +106,7 @@ const titles = {
   table { width: 100%; border-collapse: collapse; font-size: .91rem; line-height: 1.4; }
   td, th { padding: .58rem .55rem; border-bottom: 1px solid var(--sl-color-hairline-light); white-space: nowrap; }
   th { text-align: left; font-weight: 500; }
+  sup a { color: var(--sl-color-accent-high); padding-inline: .18rem; }
   td, thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
   thead th { font-weight: 650; color: var(--sl-color-white); }
   .group { font-size: .82rem; padding-block: .48rem; background: var(--sl-color-gray-6); white-space: normal; }

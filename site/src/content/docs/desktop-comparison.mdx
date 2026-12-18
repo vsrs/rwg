@@ -26,12 +26,47 @@ runs, which also exercised system themes and the clipboard before sampling.
 
 ## Executable size and idle memory
 
-All numbers are in MiB (1,048,576 bytes). **Private WS** counts resident
+The table uses MiB (1,048,576 bytes). **EXE** excludes external runtimes.
+**Private WS** counts resident
 pages unique to the application and its helper processes. The memory figure is
 the median of three run medians. The range shows the lowest and highest
 run medians. The bars use a separate linear scale for each column.
 
 <DesktopResults view="sizes" />
+
+<sup id="runtime-qt">*</sup> **Qt Widgets** requires the Qt runtime.
+Qt libraries and other files add **49.10 MiB** to the 0.08 MiB EXE.
+The [deployed directory](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/binary-sizes.json) totals **49.18 MiB**.
+
+<sup id="runtime-gtk">**</sup> **GTK4 + libadwaita** requires the GTK runtime
+and libadwaita. Bundling the 62 imported DLLs adds **45.62 MiB** to the
+2.89 MiB EXE, for **48.51 MiB** before themes, icons and other resources.
+
+<sup id="runtime-webview2">***</sup> **Tauri** requires Microsoft WebView2.
+With the [shared runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
+already installed, the app needs **no extra runtime copy**.
+[Bundling a fixed version](https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options)
+adds about **180 MB** to the installer.
+
+<details>
+<summary>How the GTK runtime size was calculated</summary>
+
+The upstream run recorded the [EXE imports](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/gtk-pe.txt)
+and [MSYS2 package versions](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/msys2-packages.txt).
+The DLL total was calculated separately from the matching
+[UCRT64 packages](https://repo.msys2.org/mingw/ucrt64/) for GTK 4.24.2-1
+and libadwaita 1.10.0-2.
+
+Start with the DLLs imported by the EXE. For each DLL found in
+`ucrt64/bin`, follow its own imports with `dumpbin /dependents`.
+Count each filename once and sum the uncompressed file sizes.
+The result is 47,836,793 bytes. This excludes Windows system libraries,
+plugins loaded dynamically and non-DLL resources.
+
+```text file="examples/desktop-comparison/gtk-runtime.txt"
+```
+
+</details>
 
 Both rwg builds stayed below 10 MiB of private memory in these runs.
 Slint had the lowest median in the hosted group at 10.07 MiB. The gap
@@ -94,14 +129,8 @@ before rounding. A ratio below 1 means a smaller EXE.
 
 <DesktopResults view="ratios" />
 
-<sup>*</sup> **Qt Widgets** requires Qt libraries. These and other deployment
-files add **49.10 MiB** to the 80,384-byte EXE, bringing the full directory
-to **49.18 MiB**.
-
-<sup>**</sup> **GTK4 + libadwaita** requires the GTK runtime and libadwaita.
-The EXE size excludes these dependencies.
-
-Tauri uses WebView2 on Windows.
+The asterisks link to the additional runtime sizes for
+[Qt](#runtime-qt), [GTK](#runtime-gtk) and [WebView2](#runtime-webview2).
 rwg links the HTML and CSS into the EXE and uses the Windows graphics
 and text APIs. Build flags, enabled features and linking choices all
 affect the ratios.
