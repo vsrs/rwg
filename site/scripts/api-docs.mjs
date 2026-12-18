@@ -6,7 +6,8 @@
 // crates and nothing a developer's `cargo doc` left behind.
 import { execFileSync } from 'node:child_process';
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { extname, resolve } from 'node:path';
+import { extname, relative, resolve, sep } from 'node:path';
+import { pageUrl, redirectUrl, sitemapXml } from './canonical.mjs';
 
 const site = resolve(import.meta.dirname, '..');
 const repo = resolve(site, '..');
@@ -43,20 +44,28 @@ async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   return (await Promise.all(entries.map(e => e.isDirectory() ? walk(resolve(dir, e.name)) : [resolve(dir, e.name)]))).flat();
 }
-for (const file of (await walk(out)).filter(f => extname(f) === '.html')) {
-  const html = await readFile(file, 'utf8');
-  const bare = html.replace(/<a class="src[^"]*" href="[^"]*">Source<\/a>/g, '');
-  if (bare !== html) await writeFile(file, bare);
-}
 // rustdoc has no index page of its own on stable: /api/ opens the facade
 await writeFile(resolve(out, 'index.html'), `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>rwg Rust API</title>
-<meta http-equiv="refresh" content="0; url=rwg/index.html">
+<meta http-equiv="refresh" content="0; url=rwg/">
 </head>
-<body><a href="rwg/index.html">The rwg Rust API</a></body>
+<body><a href="rwg/">The rwg Rust API</a></body>
 </html>
 `);
+const urls = [];
+for (const file of (await walk(out)).filter(f => extname(f) === '.html')) {
+  const html = await readFile(file, 'utf8');
+  const url = pageUrl('api/' + relative(out, file).split(sep).join('/'));
+  const redirect = redirectUrl(html.slice(0, html.indexOf('</head>')), url);
+  if (!redirect) urls.push(url);
+  const canonical = (redirect ?? url).replaceAll('&', '&amp;');
+  const page = html
+    .replace(/<a class="src[^"]*" href="[^"]*">Source<\/a>/g, '')
+    .replace('</head>', `<link rel="canonical" href="${canonical}"><link rel="sitemap" href="/sitemap-api.xml"></head>`);
+  await writeFile(file, page);
+}
+await writeFile(resolve(site, 'public/sitemap-api.xml'), sitemapXml(urls));
 console.log('Rust API reference copied to public/api');

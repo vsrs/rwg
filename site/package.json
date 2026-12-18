@@ -9,7 +9,7 @@
   "scripts": {
     "api": "node scripts/api-docs.mjs",
     "shots": "cargo run --manifest-path examples/Cargo.toml -p rwg-docs-capture -- --all",
-    "test": "node --test plugins/remark-code-imports.test.mjs",
+    "test": "node --test plugins/remark-code-imports.test.mjs scripts/canonical.test.mjs",
     "dev": "astro dev --host 127.0.0.1",
     "check": "astro check",
     "build": "npm run api && astro build && node scripts/check-links.mjs",

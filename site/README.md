@@ -18,10 +18,20 @@ npm run dev       # local preview on 127.0.0.1
 
 ```sh
 npm run check     # types and content
-npm run build     # Rust API, static site into dist/ and internal links
-npm test          # Markdown source imports and dependency tracking
+npm run build     # Rust API, static site, internal links and sitemaps
+npm test          # Markdown imports, dependency tracking and canonical URLs
+npm run verify    # npm test, npm run check and npm run build
 cargo test --manifest-path examples/Cargo.toml --workspace --all-targets
 ```
+
+Starlight generates canonical links for the docs. The build exposes its
+URL list as `/sitemap.xml` and keeps the original `/sitemap-index.xml`
+and `/sitemap-0.xml` available. `npm run api` adds canonical links to
+rustdoc and writes `/sitemap-api.xml`. Redirects point to their target's
+canonical URL. Both sitemaps exclude redirects and the error page.
+
+The build checks both lists against the HTML in `dist/` and checks that
+`robots.txt` advertises both sitemaps.
 
 ## Examples
 

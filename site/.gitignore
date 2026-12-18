@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /public/api/
+/public/sitemap-api.xml
 .astro/
 .cache/
 examples/target/

@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { siteOrigin } from '../site.config.mjs';
+import { checkSitemap, pageUrl, redirectUrl } from './canonical.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const html = [];
@@ -15,10 +17,45 @@ const html = [];
   }
 })(root);
 
+function checkLink(head, rel, expected, file) {
+  const links = [...head.matchAll(/<link\b[^>]*>/gi)]
+    .map(([tag]) => tag)
+    .filter(tag => tag.match(/\brel="([^"]+)"/i)?.[1] === rel);
+  const href = links[0]?.match(/\bhref="([^"]+)"/i)?.[1].replaceAll('&amp;', '&');
+  if (links.length !== 1 || href !== expected) {
+    throw new Error(`${file}: expected one ${rel} link to ${expected}, found ${links.join(' ')}`);
+  }
+}
+
 const ids = new Map();
+const docs = new Set();
+const api = new Set();
+const redirects = new Map();
 for (const file of html) {
   const src = fs.readFileSync(file, 'utf8');
   ids.set(file, new Set([...src.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])));
+  const relative = path.relative(root, file).split(path.sep).join('/');
+  const head = src.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1];
+  if (!head) throw new Error(`${relative}: missing head`);
+  const isApi = relative.startsWith('api/');
+  const url = pageUrl(relative === '404.html' ? '404/' : relative);
+  const redirect = redirectUrl(head, url);
+  checkLink(head, 'canonical', redirect ?? url, relative);
+  checkLink(head, 'sitemap', isApi ? '/sitemap-api.xml' : '/sitemap.xml', relative);
+  if (redirect) redirects.set(url, redirect);
+  else if (relative !== '404.html') (isApi ? api : docs).add(url);
+}
+
+for (const [url, target] of redirects) {
+  if (!api.has(target)) throw new Error(`${url}: redirect to non-canonical API page ${target}`);
+}
+const robots = fs.readFileSync(path.join(root, 'robots.txt'), 'utf8').split(/\r?\n/);
+for (const [name, pages] of [['sitemap.xml', docs], ['sitemap-api.xml', api]]) {
+  checkSitemap(name, fs.readFileSync(path.join(root, name), 'utf8'), pages);
+  if (!robots.includes(`Sitemap: ${siteOrigin}/${name}`)) {
+    throw new Error(`robots.txt: missing ${name}`);
+  }
+  console.log(`${name} ok (${pages.size} canonical URLs)`);
 }
 
 const skip = /^\/(pagefind|_astro)\//;

@@ -1,3 +1,5 @@
+export const siteOrigin = 'https://rwg.rs';
+
 // Single source for values used across the docs pages.
 // Pages reference them as {{rwgVersion}} / {{contactEmail}} placeholders,
 // substituted at build time (see plugins/remark-placeholders.mjs).

@@ -1,15 +1,17 @@
+import { copyFile } from 'node:fs/promises';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import { siteConfig } from './site.config.mjs';
+import { siteConfig, siteOrigin } from './site.config.mjs';
 import { remarkPlaceholders } from './plugins/remark-placeholders.mjs';
 import { remarkCodeImports } from './plugins/remark-code-imports.mjs';
 
 // rwg.rs - the rwg documentation site: a learning track plus a reference.
 // Section numbers live in the sidebar labels, not in the URLs.
 export default defineConfig({
-  site: 'https://rwg.rs',
+  site: siteOrigin,
   output: 'static',
   trailingSlash: 'always',
+  build: { format: 'directory' },
   markdown: {
     remarkPlugins: [remarkCodeImports, [remarkPlaceholders, siteConfig]],
   },
@@ -20,6 +22,7 @@ export default defineConfig({
         'Learn rwg: desktop interfaces with HTML, CSS, and JavaScript, powered by Rust.',
       favicon: '/favicon.svg',
       head: [
+        { tag: 'link', attrs: { rel: 'sitemap', href: '/sitemap.xml' } },
         {
           tag: 'script',
           attrs: {
@@ -160,5 +163,15 @@ export default defineConfig({
         { label: 'Licensing', slug: 'licensing' },
       ],
     }),
+    {
+      name: 'rwg-docs-sitemap',
+      hooks: {
+        // Starlight writes one URL set plus an index. Keep both old URLs
+        // working and expose the URL set directly at /sitemap.xml.
+        'astro:build:done': async ({ dir }) => {
+          await copyFile(new URL('sitemap-0.xml', dir), new URL('sitemap.xml', dir));
+        },
+      },
+    },
   ],
 });
