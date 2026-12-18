@@ -662,9 +662,13 @@ impl Renderer {
                 None => self.rt.Clear(None),
             }
         }
-        if let Some(rect) = clip {
-            // Keep the exact native clip. Expand only the CPU rejection
-            // test for edge antialiasing and glyph rasterization.
+        // A full redraw (including page scroll) still has a finite target.
+        // At the replay index threshold, prune offscreen blocks even when
+        // no native damage clip is needed (ADR-0348).
+        let replay_bounds = clip
+            .or_else(|| (list.len() >= 1024).then(|| Rect::new(0., 0., self.size.w, self.size.h)));
+        if let Some(rect) = replay_bounds {
+            // Expand only the CPU test for antialiasing and glyph rasterization.
             let damage = rect.inflate(Edges::all(2.0 / self.dpi_scale));
             list.replay_clipped(self, damage);
         } else {

@@ -162,8 +162,12 @@ fn retained_frame_timing() {
     eprintln!(
         "frame columns: input_ns restyle_ns layout_ns paint_ns pump_ns render_ns total_ns allocs bytes live_delta"
     );
+    let before = heap().live;
+    let start = Instant::now();
     r.render(Some(Color::WHITE), list, None, None, None)
         .unwrap();
+    let first = start.elapsed().as_nanos();
+    eprintln!("first_full_ns {first} retained {}", heap().live - before);
     for (name, at) in [("hover_top", 0), ("hover_end", ROWS - 40)] {
         doc.scroll_to(page, 0., at as f32 * 20., false);
         doc.pump(&mut text);

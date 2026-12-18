@@ -1267,7 +1267,7 @@ fn clipped_replay_matches_unculled_d2d_pixels() {
     for row in 0..400 {
         let rect = Rect::new(0., row as f32 * 14., 200., 14.);
         c.push_clip_rect(rect, Corners::ZERO);
-        c.fill_rect(rect, Color::rgb(190, 210, 230));
+        c.fill_rect(rect, Color::rgb(row as u8, 210, 230));
         c.pop_clip();
     }
     c.pop_transform();
@@ -1333,6 +1333,30 @@ fn clipped_replay_matches_unculled_d2d_pixels() {
                 .unwrap();
             let actual = pixels();
             assert!(actual == expected, "scale {scale}, clip {clip:?}");
+        }
+
+        // Full paints arrive both without damage and with the entire client
+        // invalidated. Start cold, then move cached rows into and out of view.
+        let mut scrolled = list.clone();
+        let viewport = Rect::new(0., 0., size.w, size.h);
+        for (dy, clip) in [(0., None), (-5400.5, Some(viewport)), (-13.75, None)] {
+            assert!(scrolled.set_cmd(
+                0,
+                rwg_gfx::DrawCmd::PushTransform(Affine::translate(1., dy)),
+            ));
+            // SAFETY: balanced calls on this renderer's own target.
+            unsafe {
+                r.rt.BeginDraw();
+                r.rt.Clear(Some(&colf(Color::WHITE)));
+                scrolled.replay(&mut r);
+                r.rt.EndDraw(None, None).unwrap();
+            }
+            let expected = pixels();
+            r.render(Some(Color::BLACK), &DisplayList::new(), None, None, None)
+                .unwrap();
+            r.render(Some(Color::WHITE), &scrolled, clip, None, None)
+                .unwrap();
+            assert!(pixels() == expected, "scale {scale}, scroll {dy}");
         }
     }
 }

@@ -153,6 +153,41 @@ fn damage_replay_timing() {
     }
 }
 
+// Compare the cost of building bounds and of reusing them. Keep one
+// large scene entirely inside the target to expose culling overhead.
+#[test]
+#[ignore]
+fn full_replay_timing() {
+    let (mut r, _bitmap) = Renderer::new_offscreen(1200, 800).unwrap();
+    let mut dense = rwg_gfx::RecordingCanvas::new(Size::new(1200., 800.));
+    for i in 0..10_000 {
+        let x = (i % 100) as f32 * 12.;
+        let y = (i / 100) as f32 * 8.;
+        dense.fill_rect(Rect::new(x, y, 11., 7.), Color::BLACK);
+    }
+    for (name, list) in [
+        ("dense", dense.finish()),
+        ("short", table(1000, false)),
+        ("flat", table(100_000, false)),
+        ("nested", table(100_000, true)),
+    ] {
+        let mut first = [0; 11];
+        let mut warm = [0; 11];
+        for i in 0..11 {
+            let fresh = list.clone();
+            for samples in [&mut first, &mut warm] {
+                let t = std::time::Instant::now();
+                r.render(Some(Color::WHITE), &fresh, None, None, None)
+                    .unwrap();
+                samples[i] = t.elapsed().as_nanos();
+            }
+        }
+        first.sort_unstable();
+        warm.sort_unstable();
+        eprintln!("full_replay_ns {name} {} {}", first[5], warm[5]);
+    }
+}
+
 // Include the first partial draw and the cost of updating retained commands.
 // Each clipped row contains ten independently replaceable cell subtrees.
 #[test]
