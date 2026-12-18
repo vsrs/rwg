@@ -69,6 +69,7 @@ export default defineConfig({
           items: [
             { label: '3.1 Runnable examples', slug: 'examples' },
             { label: '3.2 Sample gallery', slug: 'samples' },
+            { label: '3.3 Desktop GUI comparison', slug: 'desktop-comparison' },
           ],
         },
         {

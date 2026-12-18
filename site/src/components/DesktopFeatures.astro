@@ -1,0 +1,84 @@
+---
+// Windows column of each toolkit in HeyVasily's December 2026 matrix.
+// The article links the detailed upstream notes and the rwg host docs.
+const toolkits = ['rwg', 'egui', 'GTK4', 'GPUI', 'Slint', 'Qt', 'Tauri'];
+const groups = [
+  {
+    label: 'Windows and appearance',
+    rows: [
+      ['Platform-style controls', 'Part', 'No', 'Part', 'No', 'Part', 'Yes', 'Part'],
+      ['Light and dark themes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'App'],
+      ['Translucent materials', 'Yes', 'Pkg', 'No', 'Yes', 'Pkg', 'App', 'Yes'],
+      ['Multiple windows', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes'],
+      ['Native menu bar', 'App', 'Pkg', 'Part', 'Part', 'Yes', 'Yes', 'Yes'],
+      ['Background-only app', 'App', 'Yes', 'App', '?', 'Part', 'Part', 'Yes'],
+    ],
+  },
+  {
+    label: 'Input and data',
+    rows: [
+      ['Text clipboard', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes'],
+      ['Accessibility bridge', 'Yes', 'Yes', 'Part', 'Yes', 'Yes', 'Yes', 'Yes'],
+      ['IME and dead keys', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes'],
+      ['RTL and bidi text', 'Yes', 'No', 'Yes', 'Part', 'Part', 'Yes', 'Yes'],
+      ['Native file dialogs', 'Yes', 'Pkg', 'Yes', 'Yes', 'Pkg', 'Yes', 'Plug'],
+      ['Cross-app drag and drop', 'Part', 'Part', 'Yes', 'Part', 'Part', 'Yes', 'Part'],
+      ['OS credential storage', 'App', 'Pkg', 'Pkg', 'Yes', 'Pkg', 'Pkg', 'Pkg'],
+    ],
+  },
+  {
+    label: 'Shell integration',
+    rows: [
+      ['Tray icon', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
+      ['Tray clicks and menus', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
+      ['Desktop notifications', 'App', 'Pkg', '?', 'Yes', 'Pkg', 'Part', 'Plug'],
+      ['Taskbar badge', 'App', 'App', 'App', '?', 'App', 'Yes', 'Part'],
+      ['Taskbar progress', 'App', 'App', 'App', '?', 'App', 'App', 'Yes'],
+      ['Request attention', 'App', 'Yes', 'App', 'Yes', 'Part', 'Yes', 'Yes'],
+      ['Jump lists', 'App', 'App', 'App', 'Yes', 'App', 'App', 'App'],
+      ['Global shortcuts', 'App', 'Pkg', 'Pkg', '?', 'Pkg', 'Pkg', 'Plug'],
+    ],
+  },
+  {
+    label: 'Application lifecycle and distribution',
+    rows: [
+      ['Launch at login', 'App', 'Pkg', 'Pkg', '?', 'Pkg', 'App', 'Plug'],
+      ['Single instance', 'App', 'Pkg', 'Yes', '?', 'Pkg', 'Pkg', 'Plug'],
+      ['URL and file handlers', 'App', 'App', 'Part', '?', 'App', 'Part', 'Plug'],
+      ['Installers and updates', 'App', 'Pkg', 'Part', '?', 'Pkg', 'Part', 'Yes'],
+    ],
+  },
+];
+---
+<div class="matrix not-content" role="region" aria-label="Windows toolkit support" tabindex="0">
+  <table aria-label="Native features and OS integration on Windows">
+    <thead><tr>
+      <th scope="col">Feature</th>
+      {toolkits.map(name => <th scope="col">{name}</th>)}
+    </tr></thead>
+    {groups.map(group =>
+      <tbody>
+        <tr><th scope="rowgroup" colspan={toolkits.length + 1}>{group.label}</th></tr>
+        {group.rows.map(([feature, ...cells]) =>
+          <tr>
+            <th scope="row">{feature}</th>
+            {cells.map(value => <td data-value={value}>{value}</td>)}
+          </tr>
+        )}
+      </tbody>
+    )}
+  </table>
+</div>
+
+<style>
+  .matrix { margin-block: 1rem; overflow-x: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .83rem; line-height: 1.4; }
+  td, th { text-align: center; padding: .48rem .38rem; border-bottom: 1px solid var(--sl-color-hairline-light); }
+  th:first-child { text-align: left; }
+  th[scope="row"] { font-weight: 500; min-width: 9rem; }
+  th[scope="row"], th[scope="col"]:first-child { position: sticky; left: 0; background: var(--sl-color-bg); }
+  th[scope="rowgroup"] { background: var(--sl-color-gray-6); }
+  th:nth-child(2), td:nth-child(2) { background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); }
+  td[data-value="Yes"] { font-weight: 700; }
+  td[data-value="?"] { color: var(--sl-color-gray-3); }
+</style>

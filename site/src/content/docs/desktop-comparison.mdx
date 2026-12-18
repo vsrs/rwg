@@ -1,0 +1,253 @@
+---
+title: Desktop GUI comparison
+description: Compare Windows executable size, idle memory and native integration for rwg, egui, GTK4, GPUI, Slint, Qt and Tauri. Build and measure both rwg examples.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import DesktopResults from '../../components/DesktopResults.astro';
+import DesktopFeatures from '../../components/DesktopFeatures.astro';
+import report from '../../../examples/desktop-comparison/windows.json';
+
+How small can a desktop app be with a searchable list, keyboard shortcuts and
+a details panel? On Windows, the rwg version fits in a **1.94 MiB executable**
+with Rust callbacks. The same interface with a JavaScript controller and
+an embedded QuickJS runtime takes **3.08 MiB**. Their median private working
+sets at idle were **{report.medians.rust.private_mib.toFixed(2)} MiB** and
+**{report.medians.js.private_mib.toFixed(2)} MiB** respectively.
+
+We built both versions of the project browser from
+[HeyVasily's Rust desktop comparison](https://github.com/HeyVasily/rust-desktop-comparison).
+The original project supplies the other eight builds, their measurements and
+the probe we used for rwg. The closest comparison is between the two rwg
+builds, which ran on the same machine.
+
+## Executable size and idle memory
+
+All numbers are in MiB (1,048,576 bytes). **Private WS** counts resident
+pages unique to the application and its helper processes. The memory figure is
+the median of three run medians. The range shows the lowest and highest
+run medians. The bars use a separate linear scale for each column.
+
+<DesktopResults view="sizes" />
+
+Both rwg builds stayed below 10 MiB of private memory in these runs.
+Slint had the lowest median in the hosted group at 10.07 MiB. The gap
+between these groups is small enough that the test environment matters.
+
+- **Local, December 18, 2026.** Windows 11 x64, Rust 1.100.0, Direct2D
+  and DirectWrite. The UI-only probe measured a visible window after
+  startup. We exercised the controls in separate sessions.
+- **Hosted, December 8, 2026.** Windows Server 2022 x64, Rust 1.100.1
+  for the Rust builds. The integrated probe switched system themes and
+  checked the external clipboard before sampling. GPUI and egui ran on
+  Microsoft Basic Render Driver. Slint selected software rendering.
+  See the [run report and renderer evidence](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-results.md).
+
+Use the hosted group for context. A memory ranking across all ten builds
+would require the same machine, renderer conditions and acceptance steps.
+For example, the upstream reduced egui control measured 27.62 MiB with a
+12.77 MiB EXE. Its different feature set and startup checks make it a
+separate diagnostic.
+
+### What changes when you enable JavaScript?
+
+Both rwg builds use the same HTML, CSS, data and native renderer. Neither
+starts a browser or a WebView. The [Rust build](/concepts/scripting/#building-without-javascript)
+leaves out the scripting engine. The JS build loads the controller into
+QuickJS and registers the event handlers before the measurement.
+
+The JavaScript controller adds **1.14 MiB** to the EXE, from **2,032,128** to **3,228,672 bytes**.
+The difference in median private memory was
+**{Math.round((report.medians.js.private_mib - report.medians.rust.private_mib) * 1024)} KiB**.
+That includes the change in controller implementation. It is specific
+to this application.
+
+<details>
+<summary>Inspect the six rwg runs in launch order</summary>
+
+<DesktopResults view="runs" />
+
+Total working set includes shared pages such as mapped system libraries.
+Its median was {report.medians.rust.ws_mib.toFixed(2)} MiB for Rust and
+{report.medians.js.ws_mib.toFixed(2)} MiB for JavaScript.
+The [measurement record](https://github.com/vsrs/rwg/blob/ceaa17e6c0f140cb9f7ad933cec1e07565b5601c/site/examples/desktop-comparison/windows.json)
+includes executable hashes and CPU observations. CPU is expressed as
+a percentage of one logical core. A zero reading means that the counter
+recorded no increment during the observation window.
+
+An earlier three-pair run before moving the examples into the site tree
+gave the same EXE sizes and private medians of 8.79 and 9.45 MiB. We
+discarded an interrupted attempt after the move because another window
+covered the client and the selection and window position changed.
+
+</details>
+
+### How much larger is each executable?
+
+Divide the [upstream executable size in bytes](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/binary-sizes.json)
+by the size of the rwg build named in each column. For example, the Slint EXE
+is **6.63x** the size of the Rust version and **4.18x** the size of the
+JavaScript version. Values below 1 mean a smaller EXE.
+
+<DesktopResults view="ratios" />
+
+An EXE is only one part of a distribution. The C++17 Qt Widgets build
+has the smallest EXE at 80,384 bytes. Its deployed directory is
+49.18 MiB. GTK4 needs the GTK runtime and Tauri uses WebView2 on Windows.
+rwg links the HTML and CSS into the EXE and uses the Windows graphics
+and text APIs. Build flags, enabled features and linking choices all
+affect the ratios.
+
+## The same interface with two controllers
+
+The window has a 960 x 640 logical client. Ten yards contain ten projects
+each. All 100 project buttons exist in the document from startup. The
+filter hides rows while keeping the selected project's details visible.
+Refresh increments a local snapshot counter without network or disk I/O.
+
+<Tabs>
+  <TabItem label="Rust / light">
+    <a href="/images/desktop-comparison/yards-rust-light.png">
+      <img src="/images/desktop-comparison/yards-rust-light.png" alt="Light Yards window with All projects selected, an empty filter and the project-001 details" width="960" height="640" loading="lazy" />
+    </a>
+  </TabItem>
+  <TabItem label="JavaScript / dark">
+    <a href="/images/desktop-comparison/yards-js-dark.png">
+      <img src="/images/desktop-comparison/yards-js-dark.png" alt="Dark Yards window showing the ten yards, scrollable project list and Refresh button" width="960" height="640" loading="lazy" />
+    </a>
+  </TabItem>
+</Tabs>
+
+Both controllers support both themes. The Windows snapshot tests rendered
+identical pixels for Rust and JS within each theme. The shared input tests
+select every project, scroll the list, filter and replace text, copy and
+paste Unicode using an isolated clipboard, and check repeated refreshes.
+
+<details>
+<summary>Read the controllers and shared HTML</summary>
+
+<Tabs>
+  <TabItem label="Rust">
+
+```rust file="examples/desktop-comparison/rust/src/controller.rs"
+```
+
+  </TabItem>
+  <TabItem label="JavaScript">
+
+```js file="examples/desktop-comparison/js/src/controller.js"
+```
+
+  </TabItem>
+  <TabItem label="HTML and CSS">
+
+```html file="examples/desktop-comparison/shared/page.html"
+```
+
+  </TabItem>
+</Tabs>
+
+The shared Rust code fills the `YARDS` and `PROJECTS` placeholders and
+reports the state of the rendered document to the probe.
+
+</details>
+
+## Native features and OS integration
+
+This table extends the [upstream feature survey](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/features.md)
+with rwg on Windows. The rows describe toolkit capabilities, including
+optional features. Only a subset is enabled in the measured applications.
+The GPUI column covers the family. The size table separates core elements,
+the component library and the same component app on the fast fork.
+
+**Yes** means built in, **Part** limited support and **No** unavailable.
+**Plug** means an official plugin, **Pkg** a third-party package and
+**App** code supplied by the application or its platform layer.
+**?** marks an unverified entry.
+
+<DesktopFeatures />
+
+rwg draws its own controls with platform styles. The Windows host supports
+[window materials](/html/window-chrome/), [text input](/concepts/keyboard-and-ime/)
+and [UI Automation](/guides/accessibility/). The example enables
+accessibility, bidirectional text, RTL and vsync. Both builds omit the
+optional [native pickers](/html/dialogs/#system-file-and-folder-dialogs)
+and [incoming drops](/native/drag-and-drop/). Ctrl+F is a window shortcut.
+A system-wide hotkey or a tray icon needs additional host code.
+
+For Linux, the upstream survey lists X11 and Wayland support for all six
+toolkits. rwg currently has [native hosts for Windows and macOS](/getting-started/platforms/).
+
+## Reproduce the measurements
+
+### Build the applications
+
+Use an interactive Windows desktop with the [MSVC build tools](/getting-started/installation/)
+and Python 3.13. The recorded machine ran Windows 11 build 26300 at
+125% scaling, giving a 1200 x 800 physical client. The
+[example workspace](https://github.com/vsrs/rwg/tree/ceaa17e6c0f140cb9f7ad933cec1e07565b5601c/site/examples/desktop-comparison)
+includes a lockfile and both applications.
+
+```powershell
+git clone https://github.com/vsrs/rwg.git
+Set-Location rwg
+git checkout ceaa17e6c0f140cb9f7ad933cec1e07565b5601c
+powershell.exe -NoProfile -File site/examples/desktop-comparison/build.ps1 -Test
+Get-ChildItem target/release/yards-*.exe | Select-Object Name, Length
+```
+
+The script runs the input and snapshot tests and builds each package
+separately. Building the entire example workspace together would enable
+scripting for both via Cargo feature unification. The script checks
+the dependency trees and saves them in `target/desktop-comparison/build`.
+The release profile uses `opt-level = "z"`, LTO, one codegen unit,
+stripped symbols and abort on panic.
+
+Run each EXE in turn. Choose **yard-04**, select **project-034**, then
+return to **All projects** and scroll. Press **Ctrl+F** and type `099`.
+The list shows only project-099 while the details still show project-034.
+Use **Ctrl+F**, **Backspace**, then **Tab** to clear the filter and leave
+the field. Click **Refresh** twice and check that Snapshot reads 2.
+Close the window before measuring.
+
+### Measure visible idle memory
+
+In the same PowerShell session, install the probe dependencies and fetch
+the two scripts from the [pinned upstream revision](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/tools/native_probe.py).
+The local runner verifies their SHA-256 hashes before execution.
+
+```powershell
+python -m pip install psutil==7.2.2 Pillow==12.1.1
+$ErrorActionPreference='Stop'
+$rev = 'de1603be20929b3b9d1545b1d401ba1da6e4e77d'
+$probe = "target/desktop-comparison/probe-$rev"
+New-Item -ItemType Directory -Force -Path $probe | Out-Null
+foreach ($file in 'native_probe.py','desktop_probe.py') {
+    Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/HeyVasily/rust-desktop-comparison/$rev/tools/$file" -OutFile "$probe/$file"
+}
+python site/examples/desktop-comparison/measure.py $probe
+```
+
+Leave the windows visible and untouched for about 17 minutes. Each
+launch runs a short diagnostic, settles for 30 seconds, then records
+120 one-second intervals. The runner alternates launch order and checks
+the window size, initial state and client captures. Use `--quick` to
+run only the diagnostic. Inspect the screenshots and `summary.json` in
+the new directory under `target/shots/desktop-comparison`.
+
+### Repeat the hosted comparison
+
+The upstream project measured [commit 7d36996](https://github.com/HeyVasily/rust-desktop-comparison/tree/7d36996).
+Both probe files at that commit have the same hashes as the ones above.
+On a fork at that revision, use the [Native desktop comparison workflow](https://github.com/HeyVasily/rust-desktop-comparison/blob/7d36996/.github/workflows/native-comparison.yml).
+Set `platforms` to `windows`, `framework` to `all` and `repetitions` to
+`3`. Enable `comparison`, `appearance` and `reduced_control`. Check the
+reported runner image, successful acceptance and completed samples in
+each repetition before combining results. The [runner guide](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/github-runners.md)
+explains the artifacts.
+
+For local experiments, follow the [original methodology](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/methodology.md)
+and [desktop integration instructions](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-integration.md)
+for that profile. Run those checks in a disposable desktop
+session because they change OS appearance and overwrite the clipboard.
+The rwg runner selects `legacy-ui-only` and leaves both settings alone.
