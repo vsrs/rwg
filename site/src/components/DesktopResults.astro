@@ -10,8 +10,8 @@ const mib = 1024 * 1024;
 // Windows rows of the 2026-12-08 desktop series. Sizes from workflow
 // 47979545560, binary-sizes.json, verified across r1, r2 and r3.
 const desktop = [
-  { name: 'Qt Widgets', bytes: 80384, ws: 18.41, range: '18.41 - 46.65' },
-  { name: 'GTK4 + libadwaita', bytes: 3028992, ws: 37.31, range: '34.27 - 38.20' },
+  { name: 'Qt Widgets', note: '*', bytes: 80384, ws: 18.41, range: '18.41 - 46.65' },
+  { name: 'GTK4 + libadwaita', note: '**', bytes: 3028992, ws: 37.31, range: '34.27 - 38.20' },
   { name: 'Tauri', bytes: 8587264, ws: 127.37, range: '127.13 - 128.97' },
   { name: 'GPUI bare', bytes: 12666368, ws: 14.23, range: '13.34 - 14.80' },
   { name: 'Slint', bytes: 13481472, ws: 10.07, range: '10.02 - 10.10' },
@@ -25,6 +25,7 @@ function local(driver: 'rust' | 'js', name: string) {
   const values = runs.map(row => row.private_mib);
   return {
     name,
+    note: '',
     bytes: runs[0].exe_bytes,
     ws: report.medians[driver].private_mib,
     range: Math.min(...values).toFixed(2) + ' - ' + Math.max(...values).toFixed(2),
@@ -41,7 +42,7 @@ const largestWs = Math.max(...desktop.map(row => row.ws));
 const ratio = (bytes: number, ref: number) => (bytes / ref).toFixed(2) + 'x';
 const titles = {
   sizes: 'Windows executable size and private working set in MiB',
-  ratios: 'Executable size divided by the size of each rwg executable',
+  ratios: 'Executable size in MiB and relative to each rwg executable',
   runs: 'Individual rwg runs in launch order, memory in MiB and CPU as a percentage of one core',
 };
 ---
@@ -64,11 +65,19 @@ const titles = {
       )}
     </>}
     {view === 'ratios' && <>
-      <thead><tr><th scope="col">Build</th><th scope="col">/ rwg Rust</th><th scope="col">/ rwg JavaScript</th></tr></thead>
-      <tbody>{desktop.map(row => <tr>
-        <th scope="row">{row.name}</th>
-        <td>{ratio(row.bytes, rust.bytes)}</td><td>{ratio(row.bytes, js.bytes)}</td>
-      </tr>)}</tbody>
+      <thead><tr>
+        <th scope="col">Build</th><th scope="col">EXE (MiB)</th>
+        <th scope="col">/ rwg Rust</th><th scope="col">/ rwg JavaScript</th>
+      </tr></thead>
+      {groups.map(group =>
+        <tbody class:list={{ local: group.local }}>
+          {group.rows.map(row => <tr>
+            <th scope="row">{row.name}{row.note && <sup>{row.note}</sup>}</th>
+            <td>{(row.bytes / mib).toFixed(2)}</td>
+            <td>{ratio(row.bytes, rust.bytes)}</td><td>{ratio(row.bytes, js.bytes)}</td>
+          </tr>)}
+        </tbody>
+      )}
     </>}
     {view === 'runs' && <>
       <thead><tr>

@@ -84,16 +84,21 @@ covered the client and the selection and window position changed.
 
 ### How much larger is each executable?
 
-Divide the [upstream executable size in bytes](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/binary-sizes.json)
-by the size of the rwg build named in each column. For example, the Slint EXE
-is **6.63x** the size of the Rust version and **4.18x** the size of the
-JavaScript version. Values below 1 mean a smaller EXE.
+The Slint EXE is **12.86 MiB**, or **6.63x** the size of rwg Rust and
+**4.18x** the size of rwg JavaScript. The ratios use the
+[original byte counts](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/binary-sizes.json)
+before rounding. A ratio below 1 means a smaller EXE.
 
 <DesktopResults view="ratios" />
 
-An EXE is only one part of a distribution. The C++17 Qt Widgets build
-has the smallest EXE at 80,384 bytes. Its deployed directory is
-49.18 MiB. GTK4 needs the GTK runtime and Tauri uses WebView2 on Windows.
+<sup>*</sup> **Qt Widgets** requires Qt libraries. These and other deployment
+files add **49.10 MiB** to the 80,384-byte EXE, bringing the full directory
+to **49.18 MiB**.
+
+<sup>**</sup> **GTK4 + libadwaita** requires the GTK runtime and libadwaita.
+The EXE size excludes these dependencies.
+
+Tauri uses WebView2 on Windows.
 rwg links the HTML and CSS into the EXE and uses the Windows graphics
 and text APIs. Build flags, enabled features and linking choices all
 affect the ratios.
