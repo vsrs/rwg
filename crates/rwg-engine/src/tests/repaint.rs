@@ -169,6 +169,80 @@ fn hit_test_follows_z_index_and_positioned_paint_order() {
 }
 
 #[test]
+fn wide_hit_test_tracks_clipped_scroll_and_transformed_descendants() {
+    let mut doc = hit_doc(&format!(
+        "<style>body{{margin:0}}#list{{height:80px;overflow:auto}}\
+         .row{{height:10px;width:50px}}#child{{height:10px;width:10px}}\
+         #child.moved{{transform:translateX(120px)}}</style>\
+         <div id=list>{}<div class=row><div id=child></div></div>{}</div>",
+        "<div class=row></div>".repeat(128),
+        "<div class=row></div>".repeat(130)
+    ));
+    let list = doc.query("#list").unwrap();
+    let rows = doc.query_all(".row");
+    let child = doc.query("#child").unwrap();
+    assert_eq!(doc.hit_test(Point::new(5., 0.)), Some(rows[0]));
+    for i in [127, 128, 251] {
+        doc.scroll_to(list, 0., i as f32 * 10., false);
+        doc.pump(&mut m());
+        assert_eq!(doc.hit_test(Point::new(25., 0.)), Some(rows[i]));
+        assert_eq!(doc.hit_test(Point::new(25., 79.)), Some(rows[i + 7]));
+        if let Some(&next) = rows.get(i + 8) {
+            assert_ne!(doc.hit_test(Point::new(25., 80.)), Some(next));
+        }
+    }
+    doc.scroll_to(list, 0., 1280., false);
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(Point::new(5., 5.)), Some(child));
+    doc.set_attribute(child, "class", "moved");
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(Point::new(125., 5.)), Some(child));
+    assert_eq!(doc.hit_test(Point::new(5., 5.)), Some(rows[128]));
+}
+
+#[test]
+fn wide_hit_test_respects_layer_changes_ties_and_pending_edits() {
+    let mut doc = hit_doc(&format!(
+        "<style>body{{margin:0}}.layer{{position:absolute;top:0;left:0;\
+         height:40px;width:40px;z-index:-1}}#a.high{{z-index:5}}\
+         #b.pass{{pointer-events:none}}#flow{{height:40px}}</style>\
+         <div class=layer id=a></div>{}<div class=layer id=b></div><div id=flow></div>",
+        "<div></div>".repeat(256)
+    ));
+    let a = doc.query("#a").unwrap();
+    let b = doc.query("#b").unwrap();
+    let body = doc.body();
+    let p = Point::new(10., 10.);
+    assert_eq!(doc.hit_test(p), Some(b));
+    doc.set_attribute(a, "class", "layer high");
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(p), Some(a));
+    doc.set_attribute(a, "class", "layer");
+    doc.set_attribute(b, "class", "layer pass");
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(p), Some(a));
+    doc.set_attribute(b, "class", "layer");
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(p), Some(b));
+    doc.inner.borrow_mut().el_append_child(body, a);
+    assert_eq!(doc.hit_test(p), Some(a));
+    doc.pump(&mut m());
+    assert_eq!(doc.hit_test(p), Some(a));
+    doc.remove(a);
+    assert_eq!(doc.hit_test(p), Some(b));
+}
+
+#[test]
+fn wide_hit_test_falls_back_for_many_overlapping_layers() {
+    let doc = hit_doc(&format!(
+        "<style>div{{position:absolute;top:0;left:0;height:20px;width:20px}}\
+         #top{{z-index:1}}</style><div id=top></div>{}",
+        "<div></div>".repeat(256)
+    ));
+    assert_eq!(id_at(&doc, 5., 5.).as_deref(), Some("top"));
+}
+
+#[test]
 fn hit_test_follows_transform() {
     let doc = hit_doc(
         "<style>body{margin:0} #t{width:50px;height:50px;transform:translateX(200px)}\

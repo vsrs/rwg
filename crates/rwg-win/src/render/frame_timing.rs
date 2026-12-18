@@ -175,6 +175,27 @@ fn retained_frame_timing() {
             Point::new(10., b.y + 10.)
         });
         let initial = heap().live;
+        // Measure the first query separately (including lazy bounds at the
+        // top), then the same two targets as pointer_moved, without dispatch.
+        let mut hits = [0; 21];
+        for i in 0..25 {
+            let start = Instant::now();
+            let hit = doc.hit_test(pts[i % 2]);
+            let ns = start.elapsed().as_nanos();
+            assert_eq!(hit, Some(rows[at + 2 + i % 2]));
+            if i == 0 {
+                eprintln!("first_hit_ns {name} {ns}");
+            }
+            if i >= 4 {
+                hits[i - 4] = ns;
+            }
+        }
+        hits.sort_unstable();
+        eprintln!(
+            "hit_ns {name} {} retained {}",
+            hits[10],
+            heap().live - initial
+        );
         measure(name, &mut doc, &mut text, &mut r, |d, i| {
             d.pointer_moved(pts[i % 2], Default::default(), 0);
         });

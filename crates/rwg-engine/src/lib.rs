@@ -316,7 +316,7 @@ pub struct DocInner {
     /// own box), mapped through the element's own `transform`. Built lazily
     /// on the first hit-test after an invalidation (`None`): relayout, a full
     /// restyle, or a subtree restyle that changed a `transform`.
-    hit_bounds: RefCell<Option<NodeMap<Rect>>>,
+    hit_bounds: RefCell<Option<hit::HitBounds>>,
     /// Where restyled boxes painted *outside* their border box before the
     /// restyle (`rwg_paint::ink_overflow` of the old style: shadow, focus
     /// ring), in document coordinates. `repaint_incremental` adds these to
@@ -875,6 +875,7 @@ impl DocInner {
         self.title_fallback = None;
         self.label_widths.clear();
         self.layout_cache.get_mut().reset();
+        *self.hit_bounds.get_mut() = None;
         self.dom = Dom::new();
         #[cfg(feature = "table")]
         self.tables.clear();

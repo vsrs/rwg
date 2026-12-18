@@ -5,6 +5,83 @@
 use super::*;
 use rwg_value::names::ident;
 
+const GROUP_SIZE: usize = 128;
+
+pub(super) struct HitBounds {
+    rects: NodeMap<Rect>,
+    groups: NodeMap<Vec<HitGroup>>,
+    structure: u64,
+    inputs: u64,
+}
+
+/// A contiguous run in the sibling chain. Store the actual extrema so
+/// rounding a width back to a right edge cannot reject a valid hit.
+struct HitGroup {
+    last: NodeId,
+    len: usize,
+    min: Point,
+    max: Point,
+}
+
+impl HitGroup {
+    fn push(groups: &mut Vec<Self>, dom: &Dom, child: NodeId, rect: Option<Rect>) {
+        // Pseudos and filtered children can break the raw sibling chain.
+        if let Some(g) = groups.last_mut()
+            && g.len < GROUP_SIZE
+            && dom.node(child).prev_sibling == Some(g.last)
+        {
+            g.last = child;
+            g.len += 1;
+        } else {
+            groups.push(Self {
+                last: child,
+                len: 1,
+                min: Point::new(f32::INFINITY, f32::INFINITY),
+                max: Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY),
+            });
+        }
+        if let Some(r) = rect {
+            let g = groups.last_mut().unwrap();
+            g.min.x = g.min.x.min(r.x);
+            g.min.y = g.min.y.min(r.y);
+            g.max.x = g.max.x.max(r.right());
+            g.max.y = g.max.y.max(r.bottom());
+        }
+    }
+
+    fn contains(&self, p: Point) -> bool {
+        p.y >= self.min.y && p.y < self.max.y && p.x >= self.min.x && p.x < self.max.x
+    }
+}
+
+impl HitBounds {
+    /// Gather a few overlapping boxes in reverse document order. On heavy
+    /// overlap use the ordinary traversal instead of buffering all siblings.
+    fn candidates(&self, dom: &Dom, id: NodeId, p: Point) -> Option<SmallVec<[NodeId; 8]>> {
+        let groups = self.groups.get(&id)?;
+        // DOM edits may precede the next pump. A same-parent reorder can
+        // preserve layout inputs, while e.g. closing details changes only inputs.
+        if self.structure != dom.structure_epoch() || self.inputs != dom.layout_inputs_epoch() {
+            return None;
+        }
+        let mut hits = SmallVec::new();
+        for g in groups.iter().rev().filter(|g| g.contains(p)) {
+            let mut child = Some(g.last);
+            for _ in 0..g.len {
+                let c = child?;
+                if self.rects.get(&c).is_some_and(|r| r.contains(p)) {
+                    if hits.len() == hits.capacity() {
+                        return None;
+                    }
+                    hits.push(c);
+                }
+                child = dom.node(c).prev_sibling;
+            }
+        }
+        Some(hits)
+    }
+}
+
 impl DocInner {
     pub(crate) fn scroll_at(&self, id: NodeId) -> Point {
         self.scroll.get(&id).copied().unwrap_or(Point::ZERO)
@@ -176,7 +253,8 @@ impl DocInner {
     /// reverse document order - each box's `transform` undone before testing
     /// it and its subtree, `visibility: hidden` subtrees skipped like paint
     /// skips them. Subtrees whose hit bounds (`hit_bounds`) miss the point
-    /// are never entered. Query cost still depends on sibling scans,
+    /// are never entered. For wide parents, exclude whole groups by their
+    /// bounds before testing paint order (ADR-0347). Cost depends on scans,
     /// overlapping candidate subtrees and inline fragments; layered siblings
     /// also require a collected, sorted list. There is no depth-only bound.
     /// The first query after invalidation additionally builds all hit bounds
@@ -185,13 +263,13 @@ impl DocInner {
         self.ensure_hit_bounds();
         let bounds = self.hit_bounds.borrow();
         let bounds = bounds.as_ref().expect("just built");
-        if !bounds.get(&id).is_some_and(|b| b.contains(p)) {
+        if !bounds.rects.get(&id).is_some_and(|b| b.contains(p)) {
             return None;
         }
         self.hit_in(bounds, id, p)
     }
 
-    pub(crate) fn hit_in(&self, bounds: &NodeMap<Rect>, id: NodeId, p: Point) -> Option<NodeId> {
+    fn hit_in(&self, bounds: &HitBounds, id: NodeId, p: Point) -> Option<NodeId> {
         // `transform` moves the box and everything in it: test in its own
         // (untransformed) space. A singular matrix collapses it - unhittable.
         let p = match self.transform_of(id) {
@@ -236,7 +314,7 @@ impl DocInner {
             {
                 return None;
             }
-            if !bounds.get(&c).is_some_and(|b| b.contains(cp)) {
+            if !bounds.rects.get(&c).is_some_and(|b| b.contains(cp)) {
                 return None;
             }
             self.hit_in(bounds, c, cp)
@@ -268,7 +346,16 @@ impl DocInner {
                     .get(&c)
                     .is_some_and(|cs| rwg_paint::paints_layered(cs))
         };
-        if self.dom.box_children(id).any(layered) {
+        if let Some(mut candidates) = bounds.candidates(&self.dom, id, cp) {
+            // Stable ties retain reverse DOM order. Even negative layers
+            // paint above in-flow boxes. Read the current style on every hit.
+            candidates.sort_by_key(|&c| {
+                std::cmp::Reverse(layered(c).then(|| self.styles[&c].rare().z_index.unwrap_or(0)))
+            });
+            if let Some(hit) = candidates.into_iter().find_map(visit) {
+                return Some(hit);
+            }
+        } else if self.dom.box_children(id).any(layered) {
             let mut layers: Vec<(i32, usize, NodeId)> = self
                 .dom
                 .box_children(id)
@@ -374,7 +461,9 @@ impl DocInner {
     }
 
     /// Build `hit_bounds` if an invalidation dropped it: one post-order pass
-    /// over the tree (see the field's docs). The cached map and temporary
+    /// over the tree (see the field's docs). Wide parents also record child
+    /// bounds in content coordinates, including inside clips, so scrolling
+    /// only changes the query point. The cached map and temporary
     /// traversal stack can grow with the document's node count.
     pub(crate) fn ensure_hit_bounds(&self) {
         if self.hit_bounds.borrow().is_some() {
@@ -382,14 +471,20 @@ impl DocInner {
         }
         let mut out: NodeMap<Rect> =
             NodeMap::with_capacity_and_hasher(self.styles.len() + 8, Default::default());
+        let mut groups = NodeMap::default();
         let mut stack: Vec<(NodeId, bool)> = vec![(self.root, false)];
         while let Some((n, children_done)) = stack.pop() {
             if !children_done {
                 stack.push((n, true));
+                let start = stack.len();
                 for c in self.dom.box_children(n) {
                     if self.dom.node(c).is_element() {
                         stack.push((c, false));
                     }
+                }
+                let count = stack.len() - start;
+                if count >= 2 * GROUP_SIZE {
+                    groups.insert(n, Vec::with_capacity(count.div_ceil(GROUP_SIZE)));
                 }
                 continue;
             }
@@ -397,10 +492,15 @@ impl DocInner {
             let clips = self.styles.get(&n).is_some_and(|cs| {
                 cs.overflow_x.is_scroll_frame() || cs.overflow_y.is_scroll_frame()
             });
-            if !clips {
+            let mut runs = groups.get_mut(&n);
+            if !clips || runs.is_some() {
                 for c in self.dom.box_children(n) {
-                    if let Some(cb) = out.get(&c) {
-                        b = Some(b.map_or(*cb, |r| r.union(*cb)));
+                    let rect = out.get(&c).copied();
+                    if let Some(g) = &mut runs {
+                        HitGroup::push(g, &self.dom, c, rect);
+                    }
+                    if !clips && let Some(cb) = rect {
+                        b = Some(b.map_or(cb, |r| r.union(cb)));
                     }
                 }
             }
@@ -412,7 +512,12 @@ impl DocInner {
                 out.insert(n, r);
             }
         }
-        *self.hit_bounds.borrow_mut() = Some(out);
+        *self.hit_bounds.borrow_mut() = Some(HitBounds {
+            rects: out,
+            groups,
+            structure: self.dom.structure_epoch(),
+            inputs: self.dom.layout_inputs_epoch(),
+        });
     }
 }
 

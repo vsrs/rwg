@@ -450,7 +450,6 @@ impl Dom {
     }
 
     /// Child-list revision, including permutations which keep layout inputs.
-    #[cfg(feature = "tree")]
     pub fn structure_epoch(&self) -> u64 {
         self.structure
     }
