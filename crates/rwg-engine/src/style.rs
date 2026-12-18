@@ -1131,10 +1131,8 @@ impl DocInner {
     ///
     /// The usual frame dirties a few nodes (a `:hover` pair, an edited
     /// attribute): those come from [`Dom::dirty_nodes`], each checked for a
-    /// flagged ancestor - O(dirty x depth), independent of document size
-    /// (ADR-0069). A mass mutation falls back to one pre-order DFS carrying
-    /// a "covered by a dirty ancestor" bit - O(nodes), no membership tests
-    /// (review2 P2.1).
+    /// flagged ancestor before ordering the roots (ADR-0069). A mass
+    /// mutation takes one pre-order walk, skipping covered subtrees.
     pub(crate) fn restyle_roots(&self) -> Vec<NodeId> {
         let dirty = NodeFlags::RESTYLE_SELF | NodeFlags::RESTYLE_SUBTREE;
         let recorded = self.dom.dirty_nodes();
@@ -1149,7 +1147,23 @@ impl DocInner {
                 .copied()
                 .filter(|&n| flagged(n) && !self.dom.ancestors(n).any(flagged))
                 .collect();
-            if roots.len() > 1 {
+            // Sorting many scattered siblings by walking the links for
+            // each comparison can cross the same long list repeatedly.
+            if roots.len() > 4
+                && let Some(parent) = self.dom.parent(roots[0])
+                && roots
+                    .iter()
+                    .all(|&n| self.dom.parent(n) == Some(parent) && !self.dom.is_pseudo(n))
+            {
+                let count = roots.len();
+                roots.clear();
+                roots.extend(
+                    self.dom
+                        .children(parent)
+                        .filter(|&n| flagged(n))
+                        .take(count),
+                );
+            } else if roots.len() > 1 {
                 roots.sort_by(|&a, &b| self.dom.cmp_document_order(a, b));
                 // a node cleared with `clear_flags` and dirtied again is
                 // recorded twice
@@ -1158,20 +1172,20 @@ impl DocInner {
             return roots;
         }
         let mut roots = Vec::new();
-        // stack of (node, some ancestor is already a root); pre-sized past the
-        // usual max sibling breadth so a single dirty node costs ~1 alloc
-        let mut stack: Vec<(NodeId, bool)> = Vec::with_capacity(64);
-        stack.push((self.root, false));
-        while let Some((n, covered)) = stack.pop() {
-            let flagged = self.dom.node(n).flags.intersects(dirty);
-            if flagged && !covered {
+        // Follow sibling links instead of stacking a wide parent's entire
+        // child list. A marked root covers every descendant (ADR-0349).
+        let mut next = Some(self.root);
+        while let Some(n) = next {
+            let node = self.dom.node(n);
+            if node.flags.intersects(dirty) {
                 roots.push(n);
+            } else if let Some(first) = node.first_child {
+                next = Some(first);
+                continue;
             }
-            let covered = covered || flagged;
-            // push children reversed so they pop front-to-back (pre-order)
-            for c in self.dom.children_rev(n) {
-                stack.push((c, covered));
-            }
+            next = node
+                .next_sibling
+                .or_else(|| self.dom.ancestors(n).find_map(|p| self.dom.next_sibling(p)));
         }
         roots
     }

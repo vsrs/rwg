@@ -614,40 +614,45 @@ impl Dom {
     // --- attributes ---------------------------------------------------
 
     pub fn set_attribute(&mut self, id: NodeId, name: &str, value: &str) {
-        let name_l = name.to_ascii_lowercase();
-        let mut ident = false;
-        let mut changed = false;
-        if let Some(el) = self.nodes[id].as_element_mut() {
-            match el.attributes.iter_mut().find(|(k, _)| *k == name_l) {
-                Some(slot) => {
-                    changed = &*slot.1 != value;
-                    slot.1 = Yarn::copy(value);
-                }
-                None => {
-                    changed = true;
-                    el.attributes
-                        .push((Yarn::from_string(name_l.clone()), Yarn::copy(value)));
-                }
-            }
-            if name_l == ident::ID || name_l == ident::CLASS {
-                el.recompute_id_class();
-                ident = true;
-            }
-        }
-        if changed && !matches!(name_l.as_str(), ident::ID | ident::CLASS | ident::STYLE) {
-            self.layout_inputs = self.layout_inputs.wrapping_add(1);
-        }
-        self.mark_attr_restyle(id, ident);
+        self.update_attribute(id, name, Some(value), true);
     }
 
     pub fn remove_attribute(&mut self, id: NodeId, name: &str) {
+        self.update_attribute(id, name, None, true);
+    }
+
+    /// Set an attribute, or remove it for `None`. A host that knows a class
+    /// or ID edit cannot affect siblings or their parent can pass `false` to
+    /// restyle just the edited subtree. The ordinary setters assume sibling
+    /// combinators may be present.
+    pub fn update_attribute(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        value: Option<&str>,
+        restyle_siblings: bool,
+    ) {
         let name_l = name.to_ascii_lowercase();
         let mut ident = false;
         let mut changed = false;
         if let Some(el) = self.nodes[id].as_element_mut() {
-            let count = el.attributes.len();
-            el.attributes.retain(|(k, _)| *k != name_l);
-            changed = el.attributes.len() != count;
+            if let Some(value) = value {
+                match el.attributes.iter_mut().find(|(k, _)| *k == name_l) {
+                    Some(slot) => {
+                        changed = &*slot.1 != value;
+                        slot.1 = Yarn::copy(value);
+                    }
+                    None => {
+                        changed = true;
+                        el.attributes
+                            .push((Yarn::from_string(name_l.clone()), Yarn::copy(value)));
+                    }
+                }
+            } else {
+                let count = el.attributes.len();
+                el.attributes.retain(|(k, _)| *k != name_l);
+                changed = el.attributes.len() != count;
+            }
             if name_l == ident::ID || name_l == ident::CLASS {
                 el.recompute_id_class();
                 ident = true;
@@ -656,14 +661,7 @@ impl Dom {
         if changed && !matches!(name_l.as_str(), ident::ID | ident::CLASS | ident::STYLE) {
             self.layout_inputs = self.layout_inputs.wrapping_add(1);
         }
-        self.mark_attr_restyle(id, ident);
-    }
-
-    /// A plain attribute change restyles `id`'s subtree; an `id` / `class`
-    /// change also feeds sibling-combinator rules (`.a + .b`, `.a ~ .b`), so it
-    /// restyles the **parent's** subtree - `id` and every following sibling.
-    fn mark_attr_restyle(&mut self, id: NodeId, ident: bool) {
-        let target = if ident {
+        let target = if ident && restyle_siblings {
             self.nodes[id].parent.unwrap_or(id)
         } else {
             id

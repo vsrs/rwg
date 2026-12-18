@@ -224,6 +224,10 @@ pub(crate) fn behavior_rules() -> Vec<Rc<BehaviorRule>> {
     with(|h| h.behavior_rules.borrow().clone())
 }
 
+pub(crate) fn has_behavior_rules() -> bool {
+    with(|h| !h.behavior_rules.borrow().is_empty())
+}
+
 /// The selector of the host's rule `id`, for `Document::behaviors_of`.
 pub(crate) fn behavior_rule_source(id: u32) -> Option<String> {
     with(|h| {

@@ -810,6 +810,86 @@ fn class_change_restyles_a_following_sibling_via_combinator() {
 }
 
 #[test]
+fn class_and_id_edits_restyle_only_the_affected_subtree() {
+    let mut doc = hit_doc(
+        "<style>section{color:black} .hot,#picked{color:red}</style>\
+         <div></div><section><span>child</span></section><div></div>",
+    );
+    let root = doc.query("section").unwrap();
+    let child = doc.query("span").unwrap();
+    for (attr, value) in [("CLASS", "hot"), ("id", "picked")] {
+        doc.set_attribute(root, attr, value);
+        assert_eq!(doc.inner.borrow().restyle_roots(), [root]);
+        doc.pump(&mut m());
+        assert_eq!(
+            doc.computed_style(child).unwrap().color,
+            rwg_value::Color::rgb(255, 0, 0)
+        );
+        doc.remove_attribute(root, attr);
+        assert_eq!(doc.inner.borrow().restyle_roots(), [root]);
+        doc.pump(&mut m());
+        assert_eq!(
+            doc.computed_style(child).unwrap().color,
+            rwg_value::Color::BLACK
+        );
+    }
+}
+
+#[test]
+fn sibling_links_before_the_subject_and_sheet_replacement_change_the_scope() {
+    let mut doc = hit_doc(
+        "<style>span{color:black} #active ~ div span{color:red}</style>\
+         <section></section><p></p><div><span>child</span></div>",
+    );
+    let first = doc.query("section").unwrap();
+    let child = doc.query("span").unwrap();
+    doc.set_attribute(first, "id", "active");
+    doc.pump(&mut m());
+    assert_eq!(
+        doc.computed_style(child).unwrap().color,
+        rwg_value::Color::rgb(255, 0, 0)
+    );
+    doc.remove_attribute(first, "id");
+    doc.pump(&mut m());
+    assert_eq!(
+        doc.computed_style(child).unwrap().color,
+        rwg_value::Color::BLACK
+    );
+
+    doc.load_html("<div></div><div></div>");
+    doc.pump(&mut m());
+    let first = doc.query("div").unwrap();
+    doc.set_attribute(first, "class", "active");
+    assert_eq!(doc.inner.borrow().restyle_roots(), [first]);
+}
+
+#[test]
+fn reverse_class_writes_share_only_updated_sibling_styles() {
+    let mut doc = hit_doc(&format!(
+        "<style>.hot{{color:red}}</style>{}",
+        "<div>x</div>".repeat(12)
+    ));
+    let rows = doc.query_all("div");
+    // Both the short sort and the sibling walk must resolve the earlier
+    // element first. The untouched tail must stay outside the scope.
+    for count in [2, 10] {
+        for &row in rows[..count].iter().rev() {
+            doc.set_attribute(row, "class", "hot");
+        }
+        assert_eq!(doc.inner.borrow().restyle_roots(), rows[..count]);
+        doc.pump(&mut m());
+        for &row in &rows[..count] {
+            assert_eq!(
+                doc.computed_style(row).unwrap().color,
+                rwg_value::Color::rgb(255, 0, 0)
+            );
+            doc.remove_attribute(row, "class");
+        }
+        doc.pump(&mut m());
+    }
+}
+
+#[test]
 fn restyle_roots_are_minimal_and_scoped() {
     let mut doc = Document::new();
     doc.set_viewport(Size::new(200.0, 200.0));

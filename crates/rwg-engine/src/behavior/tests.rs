@@ -257,6 +257,35 @@ fn an_empty_behavior_tooltip_suppresses_the_inherited_title() {
 }
 
 #[test]
+fn class_change_preserves_parent_control_repaint() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let (mut doc, parent) = doc_with_spy(log, "#a { behavior: spy }");
+    doc.set_inner_html(parent, "<span>child</span>");
+    doc.pump(&mut crate::CrudeText);
+    let child = doc.query("span").unwrap();
+    doc.set_attribute(child, "class", "hot");
+    assert_eq!(doc.inner.borrow().restyle_roots(), [parent]);
+    assert!(doc.pump_timed(&mut crate::CrudeText).changed);
+}
+
+#[test]
+fn sibling_behavior_tracks_class_changes_without_a_css_rule() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=a></div><div id=b></div>");
+    doc.pump(&mut crate::CrudeText);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let events = log.clone();
+    doc.attach_behavior(".hot + div", move |_| Spy(events.clone()))
+        .unwrap();
+    let a = doc.query("#a").unwrap();
+    doc.set_attribute(a, "class", "hot");
+    doc.pump(&mut crate::CrudeText);
+    doc.remove_attribute(a, "class");
+    doc.pump(&mut crate::CrudeText);
+    assert_eq!(*log.borrow(), vec!["attached", "detached"]);
+}
+
+#[test]
 fn attach_behavior_by_selector_from_rust() {
     let log = Rc::new(RefCell::new(Vec::new()));
     let l = log.clone();

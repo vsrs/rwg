@@ -136,6 +136,7 @@ pub struct Stylist {
     // that the last viewport-dependent value disappeared elsewhere.
     viewport_units: std::cell::Cell<bool>,
     has_media: bool,
+    sibling_combinators: bool,
 }
 
 impl Stylist {
@@ -170,6 +171,7 @@ impl Stylist {
             starting: std::cell::Cell::new(false),
             viewport_units: std::cell::Cell::new(false),
             has_media: false,
+            sibling_combinators: false,
         }
     }
 
@@ -205,6 +207,16 @@ impl Stylist {
     /// [`Self::add_sheet`] for a sheet other stylists may hold too.
     pub fn add_shared_sheet(&mut self, origin: Origin, sheet: std::rc::Rc<Stylesheet>) {
         self.has_media |= sheet.rules.iter().any(|rule| rule.media.is_some());
+        self.sibling_combinators |= sheet.rules.iter().any(|r| {
+            r.selectors.0.iter().any(|s| {
+                s.complex.parts.iter().any(|(_, link)| {
+                    matches!(
+                        link,
+                        Some(Combinator::NextSibling | Combinator::LaterSibling)
+                    )
+                })
+            })
+        });
         self.sheets.push((origin, sheet));
         self.sharing = std::cell::OnceCell::new();
         self.container_queries = std::cell::OnceCell::new();
@@ -504,6 +516,7 @@ impl Stylist {
     pub fn clear(&mut self) {
         self.sheets.clear();
         self.has_media = false;
+        self.sibling_combinators = false;
         self.viewport_units.set(false);
         self.sharing = std::cell::OnceCell::new();
         self.container_queries = std::cell::OnceCell::new();
@@ -534,6 +547,12 @@ impl Stylist {
                 })
             })
         })
+    }
+
+    /// Can an edit affect a sibling's subtree? Check every link, including
+    /// the one between ancestors in e.g. `.active + div span` (ADR-0349).
+    pub fn has_sibling_combinators(&self) -> bool {
+        self.sibling_combinators
     }
 
     /// Which elements may reuse an identical previous sibling's computed style

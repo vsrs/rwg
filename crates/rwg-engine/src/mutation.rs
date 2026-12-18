@@ -13,7 +13,6 @@
 //! `dom.get(id).is_none()` rather than panicking in `rwg_dom` (review2 P0).
 
 use super::*;
-#[cfg(feature = "script")]
 use rwg_value::names::ident;
 
 /// What a `MutationObserver` record says changed (ADR-0179).
@@ -193,6 +192,26 @@ impl DocInner {
         }
     }
 
+    fn write_attribute(&mut self, id: NodeId, name: &str, value: Option<&str>) {
+        // Behavior selectors live outside the CSS sheets. A control on the
+        // parent also relies on the forced repaint of a restyled root.
+        let siblings = (name.eq_ignore_ascii_case(ident::CLASS)
+            || name.eq_ignore_ascii_case(ident::ID))
+            && (self.stylist.has_sibling_combinators()
+                || !self.behavior_rules.is_empty()
+                || host::has_behavior_rules()
+                || self
+                    .dom
+                    .parent(id)
+                    .is_some_and(|p| self.behaviors.contains_key(&p)));
+        let inputs = self.dom.layout_inputs_epoch();
+        self.dom.update_attribute(id, name, value, siblings);
+        if self.dom.layout_inputs_epoch() != inputs {
+            self.layout_cache.get_mut().invalidate();
+        }
+        self.dirty_flag.set(true);
+    }
+
     pub(crate) fn el_set_attr(&mut self, id: NodeId, name: &str, value: &str) {
         if self.dom.get(id).is_none() {
             return;
@@ -210,12 +229,7 @@ impl DocInner {
         if old.as_ref().is_some_and(|o| o.as_deref() == Some(value)) {
             return; // behavior node, unchanged value -> no dirty, no notify
         }
-        let inputs = self.dom.layout_inputs_epoch();
-        self.dom.set_attribute(id, name, value);
-        if self.dom.layout_inputs_epoch() != inputs {
-            self.layout_cache.get_mut().invalidate();
-        }
-        self.dirty_flag.set(true);
+        self.write_attribute(id, name, Some(value));
         if notify {
             self.fire_attribute_changed(id, name, old.flatten().as_deref(), Some(value));
         }
@@ -235,12 +249,7 @@ impl DocInner {
         }
         let notify = self.behaviors.contains_key(&id);
         let old = notify.then(|| self.dom.get_attribute(id, name).map(str::to_owned));
-        let inputs = self.dom.layout_inputs_epoch();
-        self.dom.remove_attribute(id, name);
-        if self.dom.layout_inputs_epoch() != inputs {
-            self.layout_cache.get_mut().invalidate();
-        }
-        self.dirty_flag.set(true);
+        self.write_attribute(id, name, None);
         if let Some(Some(o)) = old {
             self.fire_attribute_changed(id, name, Some(&o), None);
         }
@@ -298,8 +307,7 @@ impl DocInner {
         }
         #[cfg(feature = "script")]
         self.record_attr(id, ident::CLASS);
-        self.dom.set_attribute(id, ident::CLASS, &value);
-        self.dirty_flag.set(true);
+        self.write_attribute(id, ident::CLASS, Some(&value));
     }
 
     /// Overwrite a **text node**'s content in place.
