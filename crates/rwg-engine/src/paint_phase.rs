@@ -68,7 +68,7 @@ impl DocInner {
     /// Re-record only a scroll frame's shell, preserving all child commands.
     /// A balanced content transform separates its prefix and suffix. Inline
     /// content, behaviors, sticky boxes and changed command shapes use the
-    /// ordinary repaint path. No persistent index or extra retained heap.
+    /// ordinary repaint path. Shares the list's owner lookup with repaint.
     pub(crate) fn patch_element_scroll(&self, list: &mut DisplayList, n: NodeId) -> Option<Rect> {
         use rwg_gfx::DrawCmd;
         if !self.sticky_nodes.is_empty()
@@ -78,10 +78,7 @@ impl DocInner {
         {
             return None;
         }
-        let span = list
-            .spans()
-            .iter()
-            .find(|s| s.owner == rwg_dom::node_key(n))?;
+        let span = list.span_for_owner(rwg_dom::node_key(n))?;
         let (start, end) = (span.start as usize, span.end as usize);
         let b = self.layout.get(n)?;
         let cs = self.styles.get(&n)?;
@@ -464,10 +461,7 @@ impl DocInner {
         // An inline element has no span of its own: its block's lines paint
         // it, so its block repaints (ADR-0235) - the nearest ancestor with a
         // span. One under another root goes: that root repaints it.
-        let has_span = |n: NodeId| {
-            let key = rwg_dom::node_key(n);
-            list.spans().iter().any(|s| s.owner == key)
-        };
+        let has_span = |n: NodeId| list.span_for_owner(rwg_dom::node_key(n)).is_some();
         let lifted: Vec<NodeId>;
         let roots = if roots
             .iter()
@@ -515,7 +509,7 @@ impl DocInner {
                 return None;
             }
             let key = rwg_dom::node_key(root);
-            list.spans().iter().find(|s| s.owner == key)?;
+            list.span_for_owner(key)?;
         }
 
         #[cfg(any(feature = "table", feature = "vtree"))]
@@ -582,7 +576,7 @@ impl DocInner {
         let mut damage: Option<Rect> = None;
         for &root in roots {
             let key = rwg_dom::node_key(root);
-            let span = list.spans().iter().find(|s| s.owner == key).copied()?;
+            let span = *list.span_for_owner(key)?;
             let bbox = layout.get(root).map(|b| b.border_box);
 
             // pooled recorder - no per-frame allocation

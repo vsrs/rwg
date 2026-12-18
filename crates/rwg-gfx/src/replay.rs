@@ -1,7 +1,7 @@
 //! Sparse bounds for repeated partial redraws (ADR-0345).
 use super::*;
 use std::any::TypeId;
-use std::cell::{Cell, OnceCell};
+use std::cell::Cell;
 use std::ops::Range;
 
 // Enough for a typical row of cells without visiting too much unrelated
@@ -9,29 +9,7 @@ use std::ops::Range;
 const BLOCK: usize = 64;
 const MIN_COMMANDS: usize = 1024;
 
-// Derived data is neither part of the list's value nor shared across clones.
-#[derive(Default)]
-pub(super) struct Cache(OnceCell<Box<Index>>);
-
-impl Clone for Cache {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-impl PartialEq for Cache {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl std::fmt::Debug for Cache {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Cache")
-    }
-}
-
-struct Index {
+pub(super) struct Index {
     key: TypeId,
     blocks: Box<[Block]>,
 }
@@ -49,12 +27,11 @@ struct Summary {
 }
 
 impl Cache {
-    pub(super) fn clear(&mut self) {
-        self.0.take();
-    }
-
     pub(super) fn splice(&mut self, range: Range<usize>, delta: i64) {
-        let Some(index) = self.0.get_mut() else {
+        let Some(slot) = self.replay_mut() else {
+            return;
+        };
+        let Some(index) = slot.get_mut() else {
             return;
         };
         let first = index
@@ -84,7 +61,7 @@ impl Cache {
             || !(1..=2 * BLOCK as i64).contains(&len)
             || i64::from(index.blocks.last().unwrap().end) + delta > i64::from(u32::MAX)
         {
-            self.clear();
+            slot.take();
             return;
         }
         b.summary.set(None);
@@ -100,7 +77,7 @@ impl Cache {
         let Some(key) = c.replay_cache_key() else {
             return &[];
         };
-        let index = self.0.get_or_init(|| {
+        let index = self.init_replay(|| {
             let budget = cmds.len().div_ceil(BLOCK);
             let mut blocks = Vec::with_capacity(budget);
             let mut start = 0;
@@ -114,10 +91,10 @@ impl Cache {
                     summary: Cell::new(None),
                 });
             }
-            Box::new(Index {
+            Index {
                 key,
                 blocks: blocks.into_boxed_slice(),
-            })
+            }
         });
         if index.key == key { &index.blocks } else { &[] }
     }
@@ -226,7 +203,7 @@ impl DisplayList {
     /// The Windows backend selects text antialiasing for the entire frame.
     pub fn has_materials(&self) -> bool {
         let mut start = 0;
-        if let Some(index) = self.replay.0.get() {
+        if let Some(index) = self.cache.replay() {
             for b in &index.blocks {
                 let end = b.end as usize;
                 if b.summary.get().map_or_else(
@@ -250,7 +227,7 @@ impl DisplayList {
         let mut visible = true;
         let mut stack = [(matrix, visible); DAMAGE_DEPTH];
         let mut depth = 0;
-        let blocks = self.replay.blocks(&self.cmds, c);
+        let blocks = self.cache.blocks(&self.cmds, c);
         let mut start = 0;
         for block in blocks.iter().map(Some).chain(std::iter::once(None)) {
             let end = block.map_or(self.len(), |b| b.end as usize);
@@ -336,12 +313,12 @@ mod tests {
     fn replay_cache_is_lazy_and_bounded() {
         let small = canvas().finish();
         clipped(&small);
-        assert!(small.replay.0.get().is_none());
+        assert!(small.cache.replay().is_none());
         let large = offscreen().finish();
         large.replay(&mut canvas());
-        assert!(large.replay.0.get().is_none());
+        assert!(large.cache.replay().is_none());
         clipped(&large);
-        let index = large.replay.0.get().unwrap();
+        let index = large.cache.replay().unwrap();
         assert_eq!(index.blocks.len(), MIN_COMMANDS.div_ceil(BLOCK));
         assert!(size_of::<Block>() <= 24);
         eprintln!(
@@ -383,7 +360,7 @@ mod tests {
         assert!(first.len() < BLOCK + 4);
         assert!(matches!(first.cmds()[2], DrawCmd::FillRect { rect, .. } if rect.y == 0.));
         list.set_cmd(0, DrawCmd::PushTransform(Affine::translate(0., -4000.)));
-        let blocks = &list.replay.0.get().unwrap().blocks;
+        let blocks = &list.cache.replay().unwrap().blocks;
         assert_eq!(
             blocks.iter().filter(|b| b.summary.get().is_none()).count(),
             1
@@ -394,7 +371,7 @@ mod tests {
                 .any(|cmd| matches!(cmd, DrawCmd::FillRect { rect, .. } if rect.y == 4000.))
         );
         assert_eq!(list, list.clone());
-        assert!(list.clone().replay.0.get().is_none());
+        assert!(list.clone().cache.replay().is_none());
     }
 
     #[test]
@@ -405,13 +382,13 @@ mod tests {
         list.splice_subtree(BLOCK - 1..BLOCK + 1, &[visible(), visible()], &[]);
         assert_eq!(clipped(&list).len(), 2);
         list.splice_subtree(5..5, &[visible()], &[]);
-        assert!(list.replay.0.get().is_some());
+        assert!(list.cache.replay().is_some());
         assert_eq!(clipped(&list).len(), 3);
         list.splice_subtree(5..6, &[], &[]);
         list.set_cmd(BLOCK, far);
         assert_eq!(clipped(&list).cmds(), &[visible()]);
         list.splice_subtree(BLOCK - 1..BLOCK + 1, &[visible()], &[]);
-        assert!(list.replay.0.get().is_none());
+        assert!(list.cache.replay().is_none());
         assert_eq!(clipped(&list).cmds(), &[visible()]);
     }
 

@@ -25,6 +25,8 @@
 use rwg_geom::{Affine, Edges, Point, Rect};
 use rwg_value::Color;
 
+mod cache;
+use cache::Cache;
 mod path;
 mod replay;
 mod uploads;
@@ -880,7 +882,7 @@ pub struct NodeSpan {
 pub struct DisplayList {
     cmds: Vec<DrawCmd>,
     spans: Vec<NodeSpan>,
-    replay: replay::Cache,
+    cache: Cache,
 }
 
 // Reject only proven separation. Keep invalid geometry on the normal
@@ -917,7 +919,7 @@ impl DisplayList {
     pub fn set_cmd(&mut self, i: usize, cmd: DrawCmd) -> bool {
         match self.cmds.get_mut(i) {
             Some(slot) => {
-                self.replay.splice(i..i + 1, 0);
+                self.cache.splice(i..i + 1, 0);
                 *slot = cmd;
                 true
             }
@@ -991,14 +993,17 @@ impl DisplayList {
     ) {
         let (start, end) = (range.start, range.end);
         let delta = new.len() as i64 - range.len() as i64;
-        self.replay.splice(range.clone(), delta);
+        self.cache.splice(range.clone(), delta);
         self.cmds.splice(range, new.iter().cloned());
-        let old = self
-            .subtree_spans(start, end, new_spans)
-            .unwrap_or_else(|| {
-                let at = self.remove_ambiguous_spans(start, end, new_spans);
-                at..at
-            });
+        let old = if let Some(old) = self.subtree_spans(start, end, new_spans) {
+            self.cache
+                .spans_changed(&self.spans[old.clone()], new_spans);
+            old
+        } else {
+            self.cache.forget_owners();
+            let at = self.remove_ambiguous_spans(start, end, new_spans);
+            at..at
+        };
         if delta != 0 {
             let shift = |v: u32| (v as i64 + delta) as u32;
             // A preceding sibling can end at the insertion point of an
@@ -1397,7 +1402,7 @@ impl RecordingCanvas {
         self.size = size;
         self.list.cmds.clear();
         self.list.spans.clear();
-        self.list.replay.clear();
+        self.list.cache = Cache::default();
         self.stack.clear();
         self.open_nodes.clear();
         self.background_depth = 0;
