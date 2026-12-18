@@ -37,11 +37,11 @@ The `fps` example moves 100 particles along the same paths, first in Rust and th
 
 | Mode | Rust average FPS | JS average FPS | Rust best 1 s FPS | JS best 1 s FPS |
 | --- | ---: | ---: | ---: | ---: |
-| VSync | 59.99 | 60.00 | 60.13 | 60.16 |
-| Uncapped | 658.70 | 574.44 | 672.25 | 593.29 |
-| Timer | 43.73 | 43.95 | 44.82 | 44.99 |
+| VSync | 59.99 | 60.00 | 60.09 | 60.17 |
+| Uncapped | 625.09 | 581.37 | 707.79 | 605.16 |
+| Timer | 43.19 | 43.00 | 44.60 | 44.73 |
 
-Each column shows the median of three release runs on one machine. Each version warmed up for one second and ran for four more. To repeat the test, run this command from the rwg repository root, then replace `uncapped` with `vsync` and `timer`.
+The table shows medians from three release runs per mode on December 18, 2026. Both drivers ran on the same machine. Each warmed up for one second and ran for four more. To repeat the test, run this command from the rwg repository root, then replace `uncapped` with `vsync` and `timer`.
 
 ```sh
 cargo run --release -p rwg-example-fps --features vsync -- both uncapped 100 4
@@ -49,4 +49,4 @@ cargo run --release -p rwg-example-fps --features vsync -- both uncapped 100 4
 
 The window title shows the rate over the last 16 draw intervals. A reading of **337 FPS** means roughly 3 ms per successful draw. A 60 Hz display can still show only 60 refreshes per second. The compositor can skip intermediate draws.
 
-The console reports the average over the full run (`avg_fps`) and the best rate sustained for at least one second (`max_fps_1s`). To spot uneven motion, check `p95_ms`. In the Rust run, 95% of draw intervals were at most 17.7 ms with VSync, compared with 35.2 ms with Timer.
+The console reports the average over the full run (`avg_fps`) and the best rate sustained for at least one second (`max_fps_1s`). To spot uneven motion, check `p95_ms`. In each run, 95% of draw intervals were at or below this value. For Rust, the median p95 was 17.8 ms with VSync and 34.5 ms with Timer.
