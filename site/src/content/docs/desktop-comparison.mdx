@@ -8,18 +8,21 @@ import DesktopResults from '../../components/DesktopResults.astro';
 import DesktopFeatures from '../../components/DesktopFeatures.astro';
 import report from '../../../examples/desktop-comparison/windows.json';
 
-How small can a desktop app be with a searchable list, keyboard shortcuts and
-a details panel? On Windows, the rwg version fits in a **1.94 MiB executable**
-with Rust callbacks. The same interface with a JavaScript controller and
-an embedded QuickJS runtime takes **3.08 MiB**. Their median private working
+[HeyVasily's comparison of desktop GUI toolkits](https://github.com/HeyVasily/rust-desktop-comparison)
+takes an interesting approach. Each toolkit implements the same small
+project browser with a searchable list, keyboard shortcuts and a details
+panel. This article extends the comparison to two rwg versions, one with
+Rust callbacks and one with JavaScript, using the same Windows metrics
+for executable size, idle memory and CPU usage.
+
+The Rust version fits in a **1.94 MiB executable**. The JavaScript version
+includes QuickJS and takes **3.08 MiB**. Their median private working
 sets at idle were **{report.medians.rust.private_mib.toFixed(2)} MiB** and
 **{report.medians.js.private_mib.toFixed(2)} MiB** respectively.
 
-We built both versions of the project browser from
-[HeyVasily's Rust desktop comparison](https://github.com/HeyVasily/rust-desktop-comparison).
-The original project supplies the other eight builds, their measurements and
-the probe we used for rwg. The closest comparison is between the two rwg
-builds, which ran on the same machine.
+Both rwg builds ran on the same machine using the original project's
+probe in UI-only mode. The other eight results come from HeyVasily's hosted
+runs, which also exercised system themes and the clipboard before sampling.
 
 ## Executable size and idle memory
 
@@ -36,7 +39,7 @@ between these groups is small enough that the test environment matters.
 
 - **Local, December 18, 2026.** Windows 11 x64, Rust 1.100.0, Direct2D
   and DirectWrite. The UI-only probe measured a visible window after
-  startup. We exercised the controls in separate sessions.
+  startup. Separate sessions covered interactive tests.
 - **Hosted, December 8, 2026.** Windows Server 2022 x64, Rust 1.100.1
   for the Rust builds. The integrated probe switched system themes and
   checked the external clipboard before sampling. GPUI and egui ran on
@@ -76,9 +79,9 @@ a percentage of one logical core. A zero reading means that the counter
 recorded no increment during the observation window.
 
 An earlier three-pair run before moving the examples into the site tree
-gave the same EXE sizes and private medians of 8.79 and 9.45 MiB. We
-discarded an interrupted attempt after the move because another window
-covered the client and the selection and window position changed.
+gave the same EXE sizes and private medians of 8.79 and 9.45 MiB.
+The results exclude an interrupted attempt after the move. Another window
+covered the client, and the selection and window position changed.
 
 </details>
 
