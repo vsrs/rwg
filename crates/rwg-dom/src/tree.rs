@@ -65,6 +65,9 @@ bitflags::bitflags! {
         /// a `::before` / `::after` node (ADR-0180): its parent is its
         /// owner element, but it isn't one of the owner's children
         const PSEUDO          = 1 << 6;
+        /// Ordinary children are known to be in strictly increasing
+        /// `node_key` order. Absence of the bit gives no ordering guarantee.
+        const CHILDREN_IN_KEY_ORDER = 1 << 7;
     }
 }
 
@@ -892,8 +895,22 @@ impl Dom {
         self.nodes[child].prev_sibling = old_last;
         self.nodes[child].next_sibling = None;
         match old_last {
-            Some(l) => self.nodes[l].next_sibling = Some(child),
-            None => self.nodes[parent].first_child = Some(child),
+            Some(last) => {
+                self.nodes[last].next_sibling = Some(child);
+                // Removing a child preserves increasing order. Check
+                // the new edge even when a slot was reused (ADR-0350).
+                if crate::node_key(last) >= crate::node_key(child) {
+                    self.nodes[parent]
+                        .flags
+                        .remove(NodeFlags::CHILDREN_IN_KEY_ORDER);
+                }
+            }
+            None => {
+                self.nodes[parent].first_child = Some(child);
+                self.nodes[parent]
+                    .flags
+                    .insert(NodeFlags::CHILDREN_IN_KEY_ORDER);
+            }
         }
         self.nodes[parent].last_child = Some(child);
         self.propagate_in_document(child);
@@ -921,6 +938,10 @@ impl Dom {
         };
         self.structure += 1;
         let prev = self.nodes[reference].prev_sibling;
+        // An insertion before a sibling can break either adjacent edge.
+        self.nodes[parent]
+            .flags
+            .remove(NodeFlags::CHILDREN_IN_KEY_ORDER);
         self.nodes[child].parent = Some(parent);
         self.nodes[child].prev_sibling = prev;
         self.nodes[child].next_sibling = Some(reference);

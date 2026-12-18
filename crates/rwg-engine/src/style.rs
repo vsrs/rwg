@@ -6,8 +6,7 @@
 use super::*;
 use rwg_value::names::ident;
 
-/// Above this many recorded dirty nodes, [`DocInner::restyle_roots`] walks
-/// the tree once instead of checking each node's ancestors.
+/// Limit individual ancestor checks in [`DocInner::restyle_roots`].
 pub(crate) const RESTYLE_ROOTS_WALK_MAX: usize = 64;
 
 /// Deduplicating pool of computed styles. Keyed by [`ComputedStyle::fingerprint`]
@@ -1131,11 +1130,37 @@ impl DocInner {
     ///
     /// The usual frame dirties a few nodes (a `:hover` pair, an edited
     /// attribute): those come from [`Dom::dirty_nodes`], each checked for a
-    /// flagged ancestor before ordering the roots (ADR-0069). A mass
-    /// mutation takes one pre-order walk, skipping covered subtrees.
+    /// flagged ancestor before ordering the roots (ADR-0069). Sparse
+    /// edits to siblings can use their known key order (ADR-0350).
+    /// Other mass mutations take one pre-order walk, skipping covered subtrees.
     pub(crate) fn restyle_roots(&self) -> Vec<NodeId> {
         let dirty = NodeFlags::RESTYLE_SELF | NodeFlags::RESTYLE_SUBTREE;
         let recorded = self.dom.dirty_nodes();
+        // Check the entire dirty list. If all entries are live ordinary
+        // siblings, no flagged ancestor can exist outside this list.
+        // Keep dense changes on the linear walk even in an ordered list.
+        if recorded.len() > 4
+            && recorded.len() <= self.dom.len() / 8
+            && let Some(parent) = self.dom.parent(recorded[0])
+            && self
+                .dom
+                .node(parent)
+                .flags
+                .contains(NodeFlags::CHILDREN_IN_KEY_ORDER)
+            && recorded.iter().all(|&id| {
+                self.dom.get(id).is_some_and(|node| {
+                    node.parent == Some(parent)
+                        && node.flags.contains(NodeFlags::IN_DOCUMENT)
+                        && !node.flags.contains(NodeFlags::PSEUDO)
+                        && node.flags.intersects(dirty)
+                })
+            })
+        {
+            let mut roots = recorded.to_vec();
+            roots.sort_unstable_by_key(|&n| rwg_dom::node_key(n));
+            roots.dedup();
+            return roots;
+        }
         if recorded.len() <= RESTYLE_ROOTS_WALK_MAX {
             let flagged = |n: NodeId| {
                 self.dom.get(n).is_some_and(|x| {

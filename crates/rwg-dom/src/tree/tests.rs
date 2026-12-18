@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn child_key_order_survives_removal_but_not_an_out_of_order_append() {
+    let mut dom = Dom::new();
+    let parent = dom.create_element("div");
+    let a = dom.create_element("a");
+    let b = dom.create_element("b");
+    let c = dom.create_element("i");
+    let ordered = |dom: &Dom| {
+        dom.node(parent)
+            .flags
+            .contains(NodeFlags::CHILDREN_IN_KEY_ORDER)
+    };
+    for child in [a, b, c] {
+        dom.append_child(parent, child);
+    }
+    dom.detach(b);
+    assert!(ordered(&dom));
+    dom.append_child(parent, b);
+    assert!(!ordered(&dom));
+    dom.detach(a);
+    dom.detach(b);
+    dom.detach(c);
+    dom.append_child(parent, a);
+    dom.append_child(parent, c);
+    assert!(ordered(&dom));
+    dom.insert_before(parent, c, Some(a));
+    assert!(!ordered(&dom));
+}
+
+#[test]
 fn builtin_states_use_distinct_bits_and_leave_custom_storage_empty() {
     let mut dom = Dom::new();
     let node = dom.create_element("div");

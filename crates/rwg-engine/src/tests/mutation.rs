@@ -890,6 +890,49 @@ fn reverse_class_writes_share_only_updated_sibling_styles() {
 }
 
 #[test]
+fn sparse_sibling_restyles_follow_document_order_across_a_move() {
+    let mut doc = hit_doc(&"<div></div>".repeat(1000));
+    let rows = doc.query_all("div");
+    let parent = doc.dom().parent(rows[0]).unwrap();
+    let mut expected: Vec<_> = rows.iter().step_by(10).copied().collect();
+    for moved in [false, true] {
+        if moved {
+            let last = expected.pop().unwrap();
+            doc.inner
+                .borrow_mut()
+                .el_insert_before(parent, last, Some(rows[0]));
+            doc.pump(&mut m());
+            expected.insert(0, last);
+        }
+        assert_eq!(
+            doc.dom()
+                .node(parent)
+                .flags
+                .contains(NodeFlags::CHILDREN_IN_KEY_ORDER),
+            !moved
+        );
+        for i in 0..100 {
+            doc.set_attribute(
+                rows[(i * 37 % 100) * 10],
+                "class",
+                if moved { "b" } else { "a" },
+            );
+        }
+        {
+            let mut d = doc.inner.borrow_mut();
+            d.dom.clear_flags(rows[0], rwg_dom::DIRTY_FLAGS);
+            d.dom.mark_restyle_subtree(rows[0]);
+            assert_eq!(d.dom.dirty_nodes().len(), 101);
+            assert_eq!(d.restyle_roots(), expected);
+            // A dirty ancestor rules out the sibling shortcut.
+            d.dom.mark_restyle_subtree(parent);
+            assert_eq!(d.restyle_roots(), [parent]);
+        }
+        doc.pump(&mut m());
+    }
+}
+
+#[test]
 fn restyle_roots_are_minimal_and_scoped() {
     let mut doc = Document::new();
     doc.set_viewport(Size::new(200.0, 200.0));
