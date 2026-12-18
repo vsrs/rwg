@@ -223,13 +223,14 @@ Use an interactive Windows desktop with [Rust and the MSVC build tools](/getting
 Both rwg applications build and run without Python.
 The test machine ran Windows 11 build 26300 at
 125% scaling, giving a 1200 x 800 physical client. The
-[example workspace](https://github.com/vsrs/rwg/tree/ceaa17e6c0f140cb9f7ad933cec1e07565b5601c/site/examples/desktop-comparison)
-includes a lockfile and both applications.
+[example workspace](https://github.com/vsrs/rwg/tree/2f2ae98b737df3e04cf9bbe23cac920cc6e5c4ef/site/examples/desktop-comparison)
+includes a lockfile and both applications. This revision keeps the measured
+application code and uses DirectWrite from the first layout in both snapshot tests.
 
 ```powershell
 git clone https://github.com/vsrs/rwg.git
 Set-Location rwg
-git checkout ceaa17e6c0f140cb9f7ad933cec1e07565b5601c
+git checkout 2f2ae98b737df3e04cf9bbe23cac920cc6e5c4ef
 powershell.exe -NoProfile -File site/examples/desktop-comparison/build.ps1 -Test
 Get-ChildItem target/release/yards-*.exe | Select-Object Name, Length
 ```
