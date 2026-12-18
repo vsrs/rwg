@@ -219,8 +219,9 @@ toolkits. rwg currently has [native hosts for Windows and macOS](/getting-starte
 
 ### Build the applications
 
-Use an interactive Windows desktop with the [MSVC build tools](/getting-started/installation/)
-and Python 3.13. The recorded machine ran Windows 11 build 26300 at
+Use an interactive Windows desktop with [Rust and the MSVC build tools](/getting-started/installation/).
+Both rwg applications build and run without Python.
+The test machine ran Windows 11 build 26300 at
 125% scaling, giving a 1200 x 800 physical client. The
 [example workspace](https://github.com/vsrs/rwg/tree/ceaa17e6c0f140cb9f7ad933cec1e07565b5601c/site/examples/desktop-comparison)
 includes a lockfile and both applications.
@@ -248,6 +249,12 @@ the field. Click **Refresh** twice and check that Snapshot reads 2.
 Close the window before measuring.
 
 ### Measure visible idle memory
+
+**Python is only needed to automate the measurements** with HeyVasily's
+original scripts. They use `psutil` to measure memory and CPU usage and
+Pillow to capture and check window screenshots. The local `measure.py`
+runner coordinates repeated launches and calculates the medians.
+The results in this article were recorded with Python 3.13.1.
 
 In the same PowerShell session, install the probe dependencies and fetch
 the two scripts from the [pinned upstream revision](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/tools/native_probe.py).
