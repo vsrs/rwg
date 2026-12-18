@@ -7,11 +7,16 @@ use std::sync::{Arc, Mutex};
 
 const READY: &str = "COMPARISON_STATE filter_len=0 matches=100 selected=project-001 snapshot=0 editor_focused=0 first_visible=project-001";
 
-fn document() -> Document {
+fn unpumped_document() -> Document {
     let mut d = Document::new();
     d.set_viewport(Size::new(app::WIDTH, app::HEIGHT));
     d.load_html(&app::page());
     controller::bind(&mut d);
+    d
+}
+
+fn document() -> Document {
+    let mut d = unpumped_document();
     settle(&mut d);
     d
 }
@@ -203,22 +208,57 @@ fn first_partially_visible_row_and_yard_reset() {
 }
 
 #[cfg(windows)]
+fn rendered_document(dark: bool) -> (Document, rwg::win::Snapshot) {
+    // The first layout caches text metrics. A clean pump with DirectWrite
+    // would keep the approximate widths and baselines from CrudeText.
+    let mut d = unpumped_document();
+    d.set_dark_mode(dark);
+    let mut text = rwg_text::default_engine();
+    for _ in 0..4 {
+        d.pump(text.as_mut());
+    }
+    let shot =
+        rwg::win::snapshot(&d, Size::new(app::WIDTH, app::HEIGHT), 1.).unwrap();
+    (d, shot)
+}
+
+#[cfg(windows)]
+#[test]
+fn refresh_label_is_vertically_centered() {
+    for dark in [false, true] {
+        let (d, shot) = rendered_document(dark);
+        let rect = d.viewport_rect_of(d.query("#refresh").unwrap()).unwrap();
+        let button = shot.crop(rect, 1.);
+        let stride = button.width as usize * 4;
+        // Skip the rounded corners. In both themes the label contrasts
+        // strongly with the solid fill in the red channel.
+        let inset = 8 * 4;
+        let fill = button.rgba[inset];
+        let ink = |row: &[u8]| {
+            row[inset..stride - inset]
+                .iter()
+                .step_by(4)
+                .any(|red| red.abs_diff(fill) > 96)
+        };
+        let rows = button.rgba.chunks_exact(stride);
+        let top = rows.clone().position(ink).expect("missing Refresh label");
+        let below = rows.rev().position(ink).unwrap();
+        assert!(
+            top.abs_diff(below) <= 3,
+            "Refresh (dark={dark}): {top}px above, {below}px below"
+        );
+    }
+}
+
+#[cfg(windows)]
 #[test]
 #[ignore = "writes PNG snapshots"]
 fn render_snapshot() {
-    let mut d = document();
-    let mut text = rwg_text::default_engine();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../../target/shots");
     std::fs::create_dir_all(&dir).unwrap();
     for (dark, theme) in [(false, "light"), (true, "dark")] {
-        d.set_dark_mode(dark);
-        for _ in 0..4 {
-            d.pump(text.as_mut());
-        }
-        let shot =
-            rwg::win::snapshot(&d, Size::new(app::WIDTH, app::HEIGHT), 1.)
-                .unwrap();
+        let (_, shot) = rendered_document(dark);
         image::save_buffer(
             dir.join(format!("{}-{theme}.png", env!("CARGO_PKG_NAME"))),
             &shot.rgba,
