@@ -1416,6 +1416,8 @@ impl Renderer {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod frame_timing;
 /// SV-33 timing (ADR-0152): `cargo test -p rwg-win --release --lib --
 /// --ignored glyph_replay_timing --nocapture`. Replays a display list of
 /// real DirectWrite glyph runs - UI labels, long log lines, CJK, emoji -
