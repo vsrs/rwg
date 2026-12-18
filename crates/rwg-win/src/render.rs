@@ -638,12 +638,7 @@ impl Renderer {
         // text over a box's material is over cleared pixels: ClearType's
         // colour fringes would show there, so a frame with any is grayscale
         // (ADR-0271)
-        let materials = list.cmds().iter().any(|c| {
-            matches!(
-                c,
-                rwg_gfx::DrawCmd::Material { .. } | rwg_gfx::DrawCmd::BackgroundMaterial { .. }
-            )
-        });
+        let materials = list.has_materials();
         // SAFETY: D2D/DWrite call on this renderer's own objects, arguments live for the call
         // (module docs, "Safety")
         unsafe {

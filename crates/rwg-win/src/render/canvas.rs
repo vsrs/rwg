@@ -450,6 +450,11 @@ impl Canvas for Renderer {
         }
     }
 
+    fn replay_cache_key(&self) -> Option<std::any::TypeId> {
+        // DirectWrite design boxes depend only on the recorded faces and runs.
+        Some(std::any::TypeId::of::<Self>())
+    }
+
     fn glyph_bounds(&self, origin: Point, runs: &[GlyphRun]) -> Option<Rect> {
         use windows::Win32::Graphics::DirectWrite::{DWRITE_FONT_METRICS1, IDWriteFontFace2};
 

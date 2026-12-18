@@ -1262,6 +1262,18 @@ fn clipped_replay_matches_unculled_d2d_pixels() {
     runs[0].glyphs[0].dx = 90.;
     runs[0].glyphs[0].dy = 40.;
     let mut c = rwg_gfx::RecordingCanvas::new(size);
+    // Force indexed replay and exercise both skipped and visible scopes.
+    c.push_transform(Affine::translate(1., 0.));
+    for row in 0..400 {
+        let rect = Rect::new(0., row as f32 * 14., 200., 14.);
+        c.push_clip_rect(rect, Corners::ZERO);
+        c.fill_rect(rect, Color::rgb(190, 210, 230));
+        c.pop_clip();
+    }
+    c.pop_transform();
+    for i in 0..128 {
+        c.draw_glyphs(Point::new(10., 64. + i as f32 * 120.), &runs, Color::BLACK);
+    }
     c.fill_rect(Rect::new(2., 3., 12., 20.), Color::BLACK);
     c.push_transform(Affine::translate(42., 28.));
     c.push_clip_rect(Rect::new(0., 0., 100., 80.), Corners::ZERO);
@@ -1281,7 +1293,6 @@ fn clipped_replay_matches_unculled_d2d_pixels() {
         2.,
         false,
     );
-    c.draw_glyphs(Point::new(10., 64.), &runs, Color::BLACK);
     let list = c.finish();
     for scale in [1., 1.25, 2.] {
         let (mut r, bitmap) = Renderer::new_offscreen_scaled(size, scale).unwrap();

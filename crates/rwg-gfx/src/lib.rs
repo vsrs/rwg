@@ -26,6 +26,7 @@ use rwg_geom::{Affine, Edges, Point, Rect};
 use rwg_value::Color;
 
 mod path;
+mod replay;
 mod uploads;
 pub use path::{FillRule, LineCap, LineJoin, Path, PathBuilder, PathEl, Stroke};
 #[doc(hidden)]
@@ -496,6 +497,13 @@ pub trait Canvas {
         None
     }
 
+    /// Opt in to skipping balanced groups of commands during partial replay.
+    /// Canvases with the same key must report interchangeable, stable local
+    /// glyph bounds, independent of DPI, target and current drawing state.
+    fn replay_cache_key(&self) -> Option<std::any::TypeId> {
+        None
+    }
+
     /// `text-decoration`'s underline / overline / line-through (ADR-0048),
     /// pre-resolved to one straight segment. Always emitted alongside
     /// `draw_glyphs` for a decorated run - never as part of `draw_text`,
@@ -872,6 +880,7 @@ pub struct NodeSpan {
 pub struct DisplayList {
     cmds: Vec<DrawCmd>,
     spans: Vec<NodeSpan>,
+    replay: replay::Cache,
 }
 
 // Reject only proven separation. Keep invalid geometry on the normal
@@ -908,6 +917,7 @@ impl DisplayList {
     pub fn set_cmd(&mut self, i: usize, cmd: DrawCmd) -> bool {
         match self.cmds.get_mut(i) {
             Some(slot) => {
+                self.replay.splice(i..i + 1, 0);
                 *slot = cmd;
                 true
             }
@@ -981,6 +991,7 @@ impl DisplayList {
     ) {
         let (start, end) = (range.start, range.end);
         let delta = new.len() as i64 - range.len() as i64;
+        self.replay.splice(range.clone(), delta);
         self.cmds.splice(range, new.iter().cloned());
         let old = self
             .subtree_spans(start, end, new_spans)
@@ -1093,57 +1104,6 @@ impl DisplayList {
     /// nothing is cloned, so this is cheap to run every frame.
     pub fn replay(&self, c: &mut dyn Canvas) {
         for cmd in &self.cmds {
-            Self::replay_one(cmd, c);
-        }
-    }
-
-    /// Replay into an already clipped canvas. `damage` is an outer bound
-    /// in display-list coordinates, including the backend's antialias fringe.
-    /// This skips work outside that bound without installing a clip itself.
-    pub fn replay_clipped(&self, c: &mut dyn Canvas, damage: Rect) {
-        let mut matrix = Affine::IDENTITY;
-        let mut visible = true;
-        let mut stack = [(matrix, visible); DAMAGE_DEPTH];
-        let mut depth = 0;
-        for (i, cmd) in self.cmds.iter().enumerate() {
-            if cmd.is_push() {
-                let Some(slot) = stack.get_mut(depth) else {
-                    // The backend already holds the open scopes. Finish in
-                    // order, including their pops, without further culling.
-                    for rest in &self.cmds[i..] {
-                        Self::replay_one(rest, c);
-                    }
-                    return;
-                };
-                *slot = (matrix, visible);
-                depth += 1;
-            }
-            match cmd {
-                DrawCmd::PushTransform(t) => matrix = t.then(matrix),
-                DrawCmd::PushClip { rect, .. } => {
-                    visible &= touches_damage(matrix, *rect, damage);
-                }
-                DrawCmd::PushOpacity(_) => {}
-                DrawCmd::PopTransform | DrawCmd::PopClip | DrawCmd::PopOpacity => {
-                    depth = depth.saturating_sub(1);
-                    (matrix, visible) = stack[depth];
-                }
-                _ if !visible => continue,
-                _ => {
-                    // Damage estimates for glyphs and shadows can be too
-                    // small for font overhangs or backend blur kernels.
-                    let bounds = match cmd {
-                        DrawCmd::Glyphs { origin, runs, .. } => c.glyph_bounds(*origin, runs),
-                        DrawCmd::BoxShadow { .. } | DrawCmd::BackgroundShadow { .. } => None,
-                        _ => cmd.ink(),
-                    };
-                    if let Some(rect) = bounds
-                        && !touches_damage(matrix, rect, damage)
-                    {
-                        continue;
-                    }
-                }
-            }
             Self::replay_one(cmd, c);
         }
     }
@@ -1437,6 +1397,7 @@ impl RecordingCanvas {
         self.size = size;
         self.list.cmds.clear();
         self.list.spans.clear();
+        self.list.replay.clear();
         self.stack.clear();
         self.open_nodes.clear();
         self.background_depth = 0;
@@ -1549,6 +1510,11 @@ impl RecordingCanvas {
 }
 
 impl Canvas for RecordingCanvas {
+    #[cfg(test)]
+    fn replay_cache_key(&self) -> Option<std::any::TypeId> {
+        Some(std::any::TypeId::of::<Self>())
+    }
+
     fn begin_background(&mut self) {
         self.background_depth += 1;
     }

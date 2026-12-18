@@ -50,7 +50,7 @@ fn glyph_replay_timing() {
 
 // A retained table. One label and four fills per cell, ten columns.
 // The viewport is fixed as more rows are recorded below the fold.
-fn table(commands: usize) -> DisplayList {
+fn table(commands: usize, nested: bool) -> DisplayList {
     let size = Size::new(1200., 800.);
     let mut doc = rwg_engine::Document::new();
     doc.set_viewport(size);
@@ -66,17 +66,40 @@ fn table(commands: usize) -> DisplayList {
         })
         .expect("shaped label");
     let mut c = rwg_gfx::RecordingCanvas::new(size);
+    if nested {
+        c.push_transform(Affine::IDENTITY);
+    }
     for cell in 0..commands / 5 {
         let x = (cell % 10) as f32 * 120.;
         let y = (cell / 10) as f32 * 28.;
+        if nested {
+            if cell % 10 == 0 {
+                c.enter_node(1_000_000 + cell as u64);
+                c.push_clip_rect(Rect::new(0., y, 1200., 28.), Corners::ZERO);
+            }
+            c.enter_node(cell as u64);
+        }
         c.fill_rect(Rect::new(x, y, 120., 28.), Color::WHITE);
         c.fill_rect(Rect::new(x, y, 119., 1.), Color::rgb(180, 190, 210));
         c.fill_rect(Rect::new(x, y, 1., 28.), Color::rgb(180, 190, 210));
         c.fill_rect(Rect::new(x + 4., y + 8., 4., 12.), Color::rgb(40, 100, 160));
         c.draw_glyphs(Point::new(x + 12., y + 19.), runs, Color::BLACK);
+        if nested {
+            c.leave_node();
+            if cell % 10 == 9 {
+                c.pop_clip();
+                c.leave_node();
+            }
+        }
+    }
+    if nested {
+        c.pop_transform();
     }
     let list = c.finish();
-    assert_eq!(list.len(), commands);
+    assert_eq!(
+        list.len(),
+        commands + if nested { 2 + commands / 25 } else { 0 }
+    );
     list
 }
 
@@ -87,7 +110,7 @@ fn table(commands: usize) -> DisplayList {
 fn damage_replay_timing() {
     let (mut r, _bitmap) = Renderer::new_offscreen(1200, 800).unwrap();
     for n in [1000, 10_000, 100_000] {
-        let list = table(n);
+        let list = table(n, false);
         for (case, clip) in [
             ("full", None),
             ("caret", Some(Rect::new(376., 284., 2., 20.))),
@@ -110,6 +133,63 @@ fn damage_replay_timing() {
             }
             times.sort_unstable();
             eprintln!("damage_replay {n} {case} {} ns", times[5]);
+        }
+        let mut times = [0; 11];
+        for time in &mut times {
+            let fresh = list.clone();
+            let t = std::time::Instant::now();
+            r.render(
+                Some(Color::WHITE),
+                &fresh,
+                Some(Rect::new(360., 280., 120., 32.)),
+                None,
+                None,
+            )
+            .unwrap();
+            *time = t.elapsed().as_nanos();
+        }
+        times.sort_unstable();
+        eprintln!("damage_replay {n} first {} ns", times[5]);
+    }
+}
+
+// Include the first partial draw and the cost of updating retained commands.
+// Each clipped row contains ten independently replaceable cell subtrees.
+#[test]
+#[ignore]
+fn nested_replay_timing() {
+    use rwg_gfx::DrawCmd;
+    let (mut r, _bitmap) = Renderer::new_offscreen(1200, 800).unwrap();
+    let clip = Some(Rect::new(360., 280., 120., 32.));
+    for n in [1000, 10_000, 100_000] {
+        let original = table(n, true);
+        let cell = *original.spans().iter().find(|s| s.owner == 103).unwrap();
+        let range = cell.start as usize..cell.end as usize;
+        let mut span = cell;
+        span.start = 0;
+        span.end = range.len() as u32;
+        let mut list = original.clone();
+        for case in ["first", "warm", "splice", "scroll"] {
+            let mut times = [0; 11];
+            for (i, time) in times.iter_mut().enumerate() {
+                if case == "first" {
+                    list = original.clone();
+                }
+                let t = std::time::Instant::now();
+                if case == "splice" {
+                    list.splice_subtree(range.clone(), &original.cmds()[range.clone()], &[span]);
+                } else if case == "scroll" {
+                    list.set_cmd(
+                        0,
+                        DrawCmd::PushTransform(Affine::translate(0., -28. * i as f32)),
+                    );
+                }
+                r.render(Some(Color::WHITE), &list, clip, None, None)
+                    .unwrap();
+                *time = t.elapsed().as_nanos();
+            }
+            times.sort_unstable();
+            eprintln!("nested_replay {n} {case} {} ns", times[5]);
         }
     }
 }
