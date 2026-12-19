@@ -3,6 +3,19 @@
 
 use super::*;
 
+impl DocInner {
+    /// Both the settle loop and the host must see subtree repaints posted
+    /// after paint, even if the pump has already cleared the wake flag.
+    fn has_frame_requests(&self) -> bool {
+        self.needs_restyle
+            || self.needs_layout
+            || self.needs_paint
+            || self.page_scroll_dirty
+            || !self.scroll_dirty.is_empty()
+            || !self.paint_dirty.is_empty()
+    }
+}
+
 impl Document {
     // --- frame pump ---------------------------------------------
 
@@ -387,13 +400,7 @@ impl Document {
         if d.needs_component_rescan {
             return true;
         }
-        if d.needs_restyle
-            || d.needs_layout
-            || d.needs_paint
-            || d.page_scroll_dirty
-            || !d.scroll_dirty.is_empty()
-            || d.container_dirty
-        {
+        if d.has_frame_requests() || d.container_dirty {
             return true;
         }
         #[cfg(feature = "textarea")]
@@ -771,10 +778,9 @@ impl Document {
     /// Whether a mutation since the last `pump` needs reconciling. **O(1)** - no
     /// tree walk.
     ///
-    /// Every mutation path sets either the script/DOM `dirty_flag` (element
-    /// mutations, script) or a document-level `needs_restyle/layout/paint` flag
-    /// (`set_viewport`, `set_media`, ...), so those two are authoritative;
-    /// `pump` still scans `NodeFlags` to learn *which* phases to run.
+    /// Check the wake flag, pending tasks and document frame requests,
+    /// including queued scroll and paint roots. Only `pump` scans `NodeFlags`
+    /// to learn which phases to run.
     pub fn needs_pump(&self) -> bool {
         if self.dirty_flag.get()
             || self.remote.has_pending()
@@ -812,11 +818,7 @@ impl Document {
         {
             return true;
         }
-        d.needs_restyle
-            || d.needs_layout
-            || d.needs_paint
-            || d.page_scroll_dirty
-            || !d.scroll_dirty.is_empty()
+        d.has_frame_requests()
     }
 }
 

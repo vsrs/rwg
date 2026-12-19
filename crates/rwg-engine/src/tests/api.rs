@@ -116,6 +116,25 @@ fn behavior_frames_reuse_the_root_buffer_without_leaking_paint_roots() {
 }
 
 #[test]
+fn queued_subtree_paint_survives_a_cleared_wake_flag() {
+    let mut doc = Document::new();
+    doc.set_viewport(Size::new(100., 100.));
+    doc.load_html("<div>paint me</div>");
+    doc.pump(&mut m());
+    let node = doc.query("div").unwrap();
+    doc.request_paint(node);
+    // The host wake flag is cleared at the end of a bounded pump.
+    doc.dirty_flag.set(false);
+    assert!(doc.has_pending_work());
+    assert!(doc.needs_pump());
+    let stats = doc.pump_timed(&mut m());
+    assert!(stats.changed);
+    assert!(stats.layout.is_zero());
+    assert!(!doc.has_pending_work());
+    assert!(!doc.needs_pump());
+}
+
+#[test]
 fn remote_task_request_paint_lands_in_the_same_frame() {
     let mut doc = Document::new();
     doc.set_viewport(Size::new(100.0, 100.0));

@@ -53,6 +53,45 @@ fn worker_populates_real_merged_rows_without_script_or_diagnostics() {
 }
 
 #[test]
+fn arrow_keys_paint_the_selected_virtual_row_in_one_pump() {
+    use rwg::events::{Code, MouseButton, NamedKey};
+
+    let (mut d, h, recorder) = ready();
+    let table = d.query("#records").unwrap();
+    let first = d.query("#records tbody td[field=value]").unwrap();
+    let point = d.viewport_rect_of(first).unwrap().center();
+    d.pointer_down(point, MouseButton::Left, Default::default());
+    d.pointer_up(point, MouseButton::Left, Default::default());
+    d.pump(&mut CrudeText);
+    assert_eq!(h.selection(&d).unwrap().rows, [rwg::table::RowId(1)]);
+
+    // Cross a merged group in both directions. Check before key-up or
+    // another frame can hide a selection that lagged behind its model.
+    for (key, code, id) in [
+        (NamedKey::ArrowDown, Code::ArrowDown, 2),
+        (NamedKey::ArrowDown, Code::ArrowDown, 3),
+        (NamedKey::ArrowUp, Code::ArrowUp, 2),
+        (NamedKey::ArrowUp, Code::ArrowUp, 1),
+    ] {
+        d.key_down(key, code, Default::default(), false);
+        let changed = d.pump(&mut CrudeText);
+        assert_eq!(h.selection(&d).unwrap().rows, [rwg::table::RowId(id)]);
+        let row = d.query(&format!("#records tr[row-key='{id}']")).unwrap();
+        assert_eq!(d.query_all("#records tr[aria-selected=true]"), [row]);
+        let dom = d.dom();
+        let active = dom.get_attribute(row, "id").unwrap();
+        assert_eq!(
+            dom.get_attribute(table, "aria-activedescendant"),
+            Some(active)
+        );
+        drop(dom);
+        assert!(changed, "missing paint for row {id}");
+        d.key_up(key, code, Default::default());
+    }
+    clean(&recorder);
+}
+
+#[test]
 fn complete_source_sort_filter_and_search_include_unloaded_records() {
     let (mut d, h, recorder) = ready();
     h.set_query(
