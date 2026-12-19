@@ -1108,6 +1108,100 @@ fn nested_inline_elements_inherit_run_style() {
         && f.style.font_weight == 700));
 }
 
+thread_local! {
+    pub(super) static PAGE_SOLVES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn column_gaps_skip_only_the_redundant_full_width_solve() {
+    // Same metrics without a stable key force the ordinary full-width pass.
+    struct Uncached;
+    impl FontMetricsProvider for Uncached {
+        fn font_metrics(&mut self, style: &ComputedStyle) -> FontMetrics {
+            CrudeText.font_metrics(style)
+        }
+    }
+    impl TextShaper for Uncached {
+        fn shape(&mut self, text: &str, style: &ComputedStyle) -> Shaped {
+            CrudeText.shape(text, style)
+        }
+    }
+    impl TextMeasure for Uncached {
+        fn measure(&mut self, text: &str, style: &ComputedStyle, width: Option<f32>) -> Size {
+            CrudeText.measure(text, style, width)
+        }
+    }
+    let vp = Size::new(160., 100.);
+    for (extra, saved) in [
+        ("", 1),
+        ("body { direction:rtl }", 1),
+        ("#col { flex-direction:column-reverse }", 1),
+        ("#col { margin-top:-40px }", 0),
+        ("body { position:relative;top:-40px }", 0),
+        ("#col { margin-bottom:calc(10% - 60px) }", 0),
+        ("#a { width:240px }", 1), // horizontal bar still needs a pass
+        ("#col { gap:50px }", 0),  // the gaps alone fit
+        ("#col { flex-wrap:wrap }", 0),
+        ("#col { flex-direction:row }", 0),
+        ("#col { max-height:80px;overflow:hidden }", 0),
+        ("body { height:80px;overflow:hidden }", 0),
+        ("#a { position:absolute }", 0),
+        ("#a { display:none }", 0),
+        ("#a { margin-bottom:-50px }", 0),
+        ("#col { gap:60% }", 0),
+    ] {
+        let (dom, root, _, styles) = run(
+            "<div id=col><div id=a>one two three four five</div><div>two</div><div>three</div></div>",
+            &format!(
+                "body{{margin:0;scrollbar-width:12px}} #col{{display:flex;flex-direction:column;gap:60px}} {extra}"
+            ),
+            vp,
+        );
+        let mut gutter = PageGutter::new(&styles[&root]);
+        gutter.rtl = styles[&root].direction == rwg_css::properties::Direction::Rtl;
+        let style = |n| &styles[&n];
+        PAGE_SOLVES.set(0);
+        let reference = layout_subtree(&dom, root, vp, style, Uncached, Some(gutter), None);
+        let before = PAGE_SOLVES.replace(0);
+        let actual = layout_subtree(&dom, root, vp, style, CrudeText, Some(gutter), None);
+        assert_eq!(PAGE_SOLVES.get() + saved, before, "{extra}");
+        if extra.is_empty() {
+            assert_eq!(before, 2);
+            assert!(actual.page_gutter > 0.0);
+        }
+        assert_eq!(actual.page_gutter, reference.page_gutter, "{extra}");
+        assert_eq!(actual.page_gutter_h, reference.page_gutter_h, "{extra}");
+        assert_eq!(actual.root_size, reference.root_size, "{extra}");
+        for (id, b) in reference.iter() {
+            let a = actual.get(id).unwrap();
+            assert_eq!(a.border_box, b.border_box, "{extra}");
+            assert_eq!(a.scroll_size, b.scroll_size, "{extra}");
+        }
+    }
+}
+
+#[test]
+fn automatic_gutter_does_not_create_its_own_overflow() {
+    // Both words fit at full width. Reserving 12px first would wrap them,
+    // add one line and keep the scrollbar on an otherwise fitting page.
+    let vp = Size::new(160., 100.);
+    let (dom, root, _, styles) = run(
+        "<div>aaaaaaaaa bbbbbbbbb</div><div></div>",
+        "body{margin:0;display:flex;flex-direction:column;gap:80px;
+         font-size:16px;line-height:20px;scrollbar-width:12px}",
+        vp,
+    );
+    let mut gutter = PageGutter::new(&styles[&root]);
+    let layout = |g| layout_subtree(&dom, root, vp, |id| &styles[&id], CrudeText, Some(g), None);
+    let full = layout(gutter);
+    assert_eq!(full.page_gutter, 0.0);
+    assert_eq!(full.root_size.h, vp.h);
+    gutter.mode = rwg_css::properties::ScrollbarGutter::Predict;
+    let predicted = layout(gutter);
+    assert!(predicted.page_gutter > 0.0);
+    assert!(predicted.root_size.h > vp.h);
+}
+
 #[test]
 fn page_gutter_resolve_reduces_width() {
     let mut dom = Dom::new();

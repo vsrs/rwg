@@ -164,6 +164,61 @@ impl<Ctx> LayoutArena<Ctx> {
         &self.children[self.nodes[ix(id)].children.clone()]
     }
 
+    /// A single, unwrapped flex column in auto-height blocks must be at
+    /// least as tall as its fixed gaps at *either* width. A guess based on
+    /// the item count alone could create a scrollbar by wrapping text.
+    pub(crate) fn column_gaps_overflow(&self, mut id: NodeId, height: f32) -> bool {
+        use taffy::{CompactLength, FlexDirection, FlexWrap, Position};
+
+        fn fixed_nonnegative(v: CompactLength) -> bool {
+            v.tag() == CompactLength::LENGTH_TAG && v.value() >= 0.0
+        }
+
+        fn contributes(s: &Style) -> bool {
+            s.position == Position::Relative
+                && s.display != Display::None
+                && fixed_nonnegative(s.margin.top.into_raw())
+                && fixed_nonnegative(s.margin.bottom.into_raw())
+                && fixed_nonnegative(s.padding.top.into_raw())
+                && fixed_nonnegative(s.padding.bottom.into_raw())
+                && s.max_size.height.is_auto()
+        }
+
+        loop {
+            let s = self.style(id);
+            if !contributes(s)
+                || !s.size.height.is_auto()
+                || s.aspect_ratio.is_some()
+                || !s.inset.top.is_auto()
+                || !s.inset.bottom.is_auto()
+            {
+                return false;
+            }
+            let children = self.children(id);
+            if s.display == Display::Block
+                && let [child] = children
+            {
+                id = *child;
+                continue;
+            }
+            if s.display != Display::Flex
+                || s.flex_wrap != FlexWrap::NoWrap
+                || !matches!(
+                    s.flex_direction,
+                    FlexDirection::Column | FlexDirection::ColumnReverse
+                )
+            {
+                return false;
+            }
+            // Check the bound before scanning items. Leave room for pixel
+            // rounding and the half-pixel overflow tolerance (ADR-0086).
+            let gap = s.gap.height.into_raw();
+            return fixed_nonnegative(gap)
+                && gap.value() * children.len().saturating_sub(1) as f32 > height + 2.0
+                && children.iter().all(|&child| contributes(self.style(child)));
+        }
+    }
+
     pub(crate) fn reorder_children(&mut self, id: NodeId, children: &[NodeId]) {
         if self.children(id) == children {
             return;

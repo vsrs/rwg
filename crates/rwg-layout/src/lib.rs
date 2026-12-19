@@ -328,6 +328,7 @@ impl<'a> PageGutter<'a> {
 /// page scrollbar; the reserved amount is reported as [`LayoutTree::page_gutter`].
 /// [`PageGutter::reserved_last_time`] lets a relayout start with the gutter
 /// and skip that second solve while the page still overflows (ADR-0086).
+/// An auto-height column whose gaps alone overflow can do this on first layout too.
 /// Overflowing the width, the page reserves as much off the viewport's
 /// bottom for a horizontal bar, the same way ([`LayoutTree::page_gutter_h`],
 /// ADR-0218).
@@ -713,6 +714,10 @@ where
     let run_layout = |taffy: &mut LayoutArena<Leaf>,
                       measure: &mut dyn TextMeasure,
                       avail: TafSize<AvailableSpace>| {
+        #[cfg(test)]
+        if page {
+            tests::PAGE_SOLVES.set(tests::PAGE_SOLVES.get() + 1);
+        }
         taffy_adapter::compute_layout(taffy, taffy_root, avail, calcs, |known, available, ctx| {
             measure_leaf(&mut *measure, known, available, ctx)
         });
@@ -774,7 +779,12 @@ where
         // the last layout reserved it, or `predict` guesses it will be
         // needed: start there, as browsers do - one solve while the page
         // still overflows (ADR-0086)
-        Some((g, last, mode)) if last || mode == Mode::Predict => {
+        // Only skip full-width measurement for deterministic text backends.
+        Some((g, last, mode))
+            if last
+                || mode == Mode::Predict
+                || (page && text_key.is_some() && taffy.column_gaps_overflow(root_node, cur_h)) =>
+        {
             run_layout(taffy, &mut measure, avail_of(vp.w - g, cur_h));
             if overflows(taffy, cur_h) {
                 page_gutter = g;
