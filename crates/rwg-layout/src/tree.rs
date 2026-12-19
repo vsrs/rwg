@@ -65,7 +65,7 @@ impl LeafBaseline for () {}
 
 struct Node<Ctx> {
     style: usize,
-    children: Vec<NodeId>,
+    children: std::ops::Range<usize>,
     parent: Option<NodeId>,
     /// what a leaf stands for, for the measure function
     context: Option<Ctx>,
@@ -79,6 +79,10 @@ struct Node<Ctx> {
 /// the style column becomes interned while node IDs and Taffy caches survive.
 pub(crate) struct LayoutArena<Ctx> {
     nodes: Vec<Node<Ctx>>,
+    // Builders finish children before their parent. Append each sibling
+    // group once. Retained trees only permit same-parent permutations,
+    // so no edit can change the length of a group (ADR-0324).
+    children: Vec<NodeId>,
     styles: styles::Styles,
 }
 
@@ -98,19 +102,22 @@ impl<Ctx> LayoutArena<Ctx> {
     pub(crate) fn new() -> Self {
         LayoutArena {
             nodes: Vec::new(),
+            children: Vec::new(),
             styles: Default::default(),
         }
     }
 
-    fn push(&mut self, style: Style, children: Vec<NodeId>, context: Option<Ctx>) -> NodeId {
+    fn push(&mut self, style: Style, children: &[NodeId], context: Option<Ctx>) -> NodeId {
         reserve_one(&mut self.nodes);
         let id = NodeId::from(self.nodes.len());
-        for &c in &children {
+        let start = self.children.len();
+        self.children.extend_from_slice(children);
+        for &c in children {
             self.nodes[ix(c)].parent = Some(id);
         }
         self.nodes.push(Node {
             style: self.styles.insert(style),
-            children,
+            children: start..self.children.len(),
             parent: None,
             context,
             cache: Cache::new(),
@@ -122,15 +129,15 @@ impl<Ctx> LayoutArena<Ctx> {
 
     #[cfg(test)]
     pub(crate) fn new_leaf(&mut self, style: Style) -> NodeId {
-        self.push(style, Vec::new(), None)
+        self.push(style, &[], None)
     }
 
     pub(crate) fn new_leaf_with_context(&mut self, style: Style, context: Ctx) -> NodeId {
-        self.push(style, Vec::new(), Some(context))
+        self.push(style, &[], Some(context))
     }
 
     pub(crate) fn new_with_children(&mut self, style: Style, children: &[NodeId]) -> NodeId {
-        self.push(style, children.to_vec(), None)
+        self.push(style, children, None)
     }
 
     /// `id`'s layout before rounding to whole px: a measured size that
@@ -154,16 +161,14 @@ impl<Ctx> LayoutArena<Ctx> {
     }
 
     pub(crate) fn children(&self, id: NodeId) -> &[NodeId] {
-        &self.nodes[ix(id)].children
+        &self.children[self.nodes[ix(id)].children.clone()]
     }
 
     pub(crate) fn reorder_children(&mut self, id: NodeId, children: &[NodeId]) {
         if self.children(id) == children {
             return;
         }
-        let held = &mut self.nodes[ix(id)].children;
-        held.clear();
-        held.extend_from_slice(children);
+        self.children[self.nodes[ix(id)].children.clone()].copy_from_slice(children);
         self.invalidate(id);
     }
 
@@ -203,6 +208,7 @@ impl<Ctx> LayoutArena<Ctx> {
             }
         }
         self.nodes.shrink_to_fit();
+        self.children.shrink_to_fit();
     }
 
     /// Solve the tree under `root` for `available` space, sizing leaves
@@ -309,13 +315,13 @@ impl<Ctx, M> TraversePartialTree for View<'_, Ctx, M> {
         Self: 'a;
 
     fn child_ids(&self, id: NodeId) -> Self::ChildIter<'_> {
-        self.arena.nodes[ix(id)].children.iter().copied()
+        self.arena.children(id).iter().copied()
     }
     fn child_count(&self, id: NodeId) -> usize {
         self.arena.nodes[ix(id)].children.len()
     }
     fn get_child_id(&self, id: NodeId, index: usize) -> NodeId {
-        self.arena.nodes[ix(id)].children[index]
+        self.arena.children(id)[index]
     }
 }
 
@@ -441,6 +447,28 @@ impl<Ctx: LeafBaseline, M> RoundTree for View<'_, Ctx, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sibling_ranges_survive_growth_compaction_and_reorder() {
+        let mut tree = LayoutArena::<()>::new();
+        let a = tree.new_leaf(Style::default());
+        let b = tree.new_leaf(Style::default());
+        let first = tree.new_with_children(Style::default(), &[a, b]);
+        let many: Vec<_> = (0..100).map(|_| tree.new_leaf(Style::default())).collect();
+        let second = tree.new_with_children(Style::default(), &many);
+        let root = tree.new_with_children(Style::default(), &[first, second]);
+        tree.retain(|_| {});
+        tree.reorder_children(first, &[b, a]);
+        tree.reorder_children(first, &[b, a]);
+
+        assert!(tree.children(a).is_empty());
+        assert_eq!(tree.children(first), &[b, a]);
+        assert_eq!(tree.children(second), many);
+        assert_eq!(tree.children(root), &[first, second]);
+        assert_eq!(tree.parent(a), Some(first));
+        assert_eq!(tree.parent(b), Some(first));
+        assert_eq!(tree.parent(second), Some(root));
+    }
 
     #[test]
     fn editing_a_shared_style_invalidates_layout_without_changing_its_sibling() {

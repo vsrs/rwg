@@ -914,7 +914,7 @@ where
                 } else {
                     container_box_of(id)
                 };
-            let mut children = Vec::new();
+            let mut children = smallvec::SmallVec::<[taffy::NodeId; 4]>::new();
             // in-flow children, then the out-of-flow boxes this is the
             // containing block of, wherever they sit below it (ADR-0182)
             let in_flow = dom
@@ -946,7 +946,7 @@ where
             Some(n)
         }
         NodeKind::Document | NodeKind::Fragment => {
-            let mut children = Vec::new();
+            let mut children = smallvec::SmallVec::<[taffy::NodeId; 4]>::new();
             for c in dom.children(id) {
                 if let Some(tn) = build_node(
                     dom,
