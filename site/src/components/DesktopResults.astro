@@ -38,11 +38,16 @@ const macNames = {
   qt: 'Qt Widgets', gtk: 'GTK4 + libadwaita', tauri: 'Tauri', egui: 'egui / eframe',
   gpui_bare: 'GPUI bare', slint: 'Slint', gpui: 'GPUI component', gpui_fast: 'GPUI fast',
 };
+const macRuntimes: Partial<Record<keyof typeof macNames, Build['runtime']>> = {
+  qt: { id: 'mac-qt', marker: '*' },
+  gtk: { id: 'mac-gtk', marker: '**' },
+  tauri: { id: 'mac-wkwebview', marker: '***' },
+};
 const range = (values: number[]) => Math.min(...values).toFixed(2) + ' - ' + Math.max(...values).toFixed(2);
 const desktop: Build[] = isMac
   ? (Object.keys(macNames) as (keyof typeof macNames)[]).map(key => {
       const row = mac.hosted_context.results[key];
-      const build = { name: macNames[key], bytes: row.exe_bytes };
+      const build = { name: macNames[key], bytes: row.exe_bytes, runtime: macRuntimes[key] };
       return 'footprint_mib' in row
         ? { ...build, memory: row.footprint_mib, range: range(row.footprint_range_mib), cpu: row.cpu_pct }
         : { ...build, range: '-' };
@@ -99,7 +104,7 @@ const titles = {
             <th scope="row">
               {row.name}
               {row.runtime && <sup>
-                <a href={`#runtime-${row.runtime.id}`} aria-label={`${row.name} runtime size`}>{row.runtime.marker}</a>
+                <a href={`#runtime-${row.runtime.id}`} aria-label={`${row.name} runtime on ${os}`}>{row.runtime.marker}</a>
               </sup>}
             </th>
             <td class:list={{ metric: view === 'sizes' }} style={{'--value': row.bytes / largestExe}}>

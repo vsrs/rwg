@@ -29,10 +29,13 @@ sets at idle on Windows 11 were **{report.medians.rust.private_mib.toFixed(2)} M
 **{report.medians.js.private_mib.toFixed(2)} MiB** respectively.
 
 The table uses MiB (1,048,576 bytes). **EXE** excludes external runtimes.
-**Private WS** counts resident
-pages unique to the application and its helper processes. The memory figure is
-the median of three run medians. The range shows the lowest and highest
-run medians. The bars use a separate linear scale for each column.
+**Private WS** is the amount of physical memory used exclusively by the
+application. For Tauri, this includes its WebView2 processes. Both rwg
+builds run in a single process.
+
+The memory figure is the median of three run medians. The range shows
+the lowest and highest run medians. The bars use a separate linear scale
+for each column.
 
 <DesktopResults view="sizes" />
 
@@ -150,8 +153,8 @@ covered the client, and the selection and window position changed.
 
 ### How much larger is each executable?
 
-The Slint EXE is **12.86 MiB**, or **6.63x** the size of rwg Rust and
-**4.18x** the size of rwg JavaScript. The ratios use the
+For example, the Slint EXE is **12.86 MiB**, or **6.63x** the size of
+rwg Rust and **4.18x** the size of rwg JavaScript. The ratios use the
 [original byte counts](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/windows-2022/build/binary-sizes.json)
 before rounding. A ratio below 1 means a smaller EXE.
 
@@ -175,10 +178,24 @@ application and its helper processes, including compressed memory.
 Windows measures the private working set differently, so the two tables
 are not directly comparable.
 
-Sizes and memory are in MiB. The range spans three run medians.
+Sizes and memory are in MiB. **Binary** excludes external libraries.
+The range spans three run medians.
 Idle CPU is the median percentage of one logical core across the three runs.
 
 <DesktopResults platform="macos" view="sizes" />
+
+<sup id="runtime-mac-qt">*</sup> **Qt Widgets** needs Qt frameworks and plugins.
+The 0.09 MiB executable excludes these [app bundle dependencies](https://doc.qt.io/qt-6/macos-deployment.html).
+
+<sup id="runtime-mac-gtk">**</sup> **GTK4 + libadwaita** requires the
+[GTK libraries](https://www.gtk.org/docs/installations/macos/) and libadwaita
+in addition to the 0.43 MiB executable. GTK failed the
+[live appearance check](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-results.md#macos-gtk-acceptance-failure)
+in every repetition, so only its binary size is available.
+
+<sup id="runtime-mac-wkwebview">***</sup> **Tauri** uses
+[WKWebView](https://v2.tauri.app/reference/webview-versions/) built into macOS.
+The app ships without a separate copy of WebKit.
 
 **Display scale matters.** Both groups used a 960 x 640 point client.
 The local Retina window drew 1920 x 1280 pixels, four times as many as
@@ -186,10 +203,6 @@ the hosted window. The [hosted runs](https://github.com/HeyVasily/rust-desktop-c
 also exercised theme changes and the clipboard before sampling. Slint
 had the lowest hosted footprint at 16.39 MiB. A direct ranking with rwg
 would require the same machine, scale and startup checks.
-
-The binary sizes exclude external libraries. Qt Widgets and GTK require
-separate runtimes. GTK failed the [live appearance check](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-results.md#macos-gtk-acceptance-failure)
-in every repetition, so only its binary size is available.
 
 ### What did JavaScript add on the Mac?
 
@@ -218,16 +231,17 @@ December 8 used Rust 1.100.1.
 
 </details>
 
-<details>
-<summary>Compare macOS binary sizes relative to both rwg builds</summary>
+### How much larger is each macOS executable?
+
+For example, the Slint executable is **11.69 MiB**, or **6.50x** the size
+of rwg Rust and **4.39x** the size of rwg JavaScript. The ratios use the
+[original byte counts](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/macos-15/build/binary-sizes.json)
+before rounding. A ratio below 1 means a smaller executable.
 
 <DesktopResults platform="macos" view="ratios" />
 
-The Slint executable was 6.50x the size of rwg Rust. Ratios use the
-[original byte counts](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/macos-15/build/binary-sizes.json)
-before rounding.
-
-</details>
+The asterisks link to the runtime requirements for
+[Qt](#runtime-mac-qt), [GTK](#runtime-mac-gtk) and [Tauri](#runtime-mac-wkwebview).
 
 ## The same interface with two controllers
 
