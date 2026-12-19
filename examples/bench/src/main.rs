@@ -7,6 +7,7 @@
 //!   cargo run -p rwg-bench --release -- 5000      # custom node count(s)
 //!   cargo run -p rwg-bench --release -- --splice-only --json
 //!   cargo run -p rwg-bench --release -- --inner-only --json
+//!   cargo run -p rwg-bench --release -- --load-only 1000 10000 100000 --json
 //!
 //! Metrics per scenario: median restyle / layout / paint (from
 //! `Document::pump_timed`), allocation count + bytes per iteration (counting
@@ -244,7 +245,7 @@ fn full_restyle(d: &mut Document, width: f32) {
     });
 }
 
-fn run(rows: usize, out: &mut Vec<Sample>) {
+fn run(rows: usize, out: &mut Vec<Sample>, load_only: bool) {
     let html = make_html(rows);
     let node_est = rows * 13 + 3;
 
@@ -287,6 +288,10 @@ fn run(rows: usize, out: &mut Vec<Sample>) {
             bytes: bytes[LOADS / 2],
             resident_bytes: Some(resident),
         });
+    }
+
+    if load_only {
+        return;
     }
 
     let card0 = doc.query("#card-0").expect("card-0");
@@ -1426,8 +1431,19 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
     let inner = args.iter().any(|a| a == "--inner-only");
-    if inner || args.iter().any(|a| a == "--splice-only") {
-        let samples = if inner {
+    let load_only = args.iter().any(|a| a == "--load-only");
+    let sizes = {
+        let n: Vec<usize> = args.iter().filter_map(|a| a.parse().ok()).collect();
+        if n.is_empty() { vec![1000, 10_000] } else { n }
+    };
+    if load_only || inner || args.iter().any(|a| a == "--splice-only") {
+        let samples = if load_only {
+            let mut samples = Vec::new();
+            for nodes in sizes {
+                run(nodes / 13, &mut samples, true);
+            }
+            samples
+        } else if inner {
             inner_samples()
         } else {
             splice::run()
@@ -1467,11 +1483,6 @@ fn main() {
         }
         return;
     }
-    let sizes: Vec<usize> = {
-        let n: Vec<usize> = args.iter().filter_map(|a| a.parse().ok()).collect();
-        if n.is_empty() { vec![1000, 10_000] } else { n }
-    };
-
     let mut samples = Vec::new();
     // the machine's speed, before and after the scenarios (ADR-0171)
     let mut cal = Vec::new();
@@ -1487,7 +1498,7 @@ fn main() {
         && !args.iter().any(|a| a == "--prelude-only")
     {
         for rows in sizes {
-            run(rows / 13, &mut samples); // node count is rows*13; pass rows
+            run(rows / 13, &mut samples, false); // node count is rows*13; pass rows
         }
     }
     if !modules_only && !teardown_only && !cssom_only && !dataset_only {
