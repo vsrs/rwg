@@ -63,7 +63,7 @@ To publish, authenticate with crates.io, start with a clean checkout and
 pass the exact workspace version.
 
 ```sh
-cargo xtask release --publish 0.1.0
+cargo xtask release --publish 0.1.1
 ```
 
 After the rehearsal, xtask uses `curl` to check the crates.io index and
@@ -90,7 +90,7 @@ If the full rehearsal already passed, you can skip the README build and
 the optional feature check on subsequent runs.
 
 ```sh
-cargo xtask release --publish 0.1.0 --skip-consumer-build
+cargo xtask release --publish 0.1.1 --skip-consumer-build
 ```
 
 `--skip-consumer-build` also works with `--dry-run`. Packaging, exact

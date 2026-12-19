@@ -1129,7 +1129,7 @@ dependencies = [
 
 [[package]]
 name = "rwg"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-clipboard",
  "rwg-css",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-bench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
  "rwg-js-compiler",
@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-clipboard"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -1194,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-css"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "byteyarn",
  "rustc-hash",
@@ -1206,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-desktop-bench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1216,11 +1216,11 @@ dependencies = [
 
 [[package]]
 name = "rwg-diagnostics"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rwg-dom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bitflags",
  "byteyarn",
@@ -1234,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-dwm-buttons"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "windows",
  "windows-numerics",
@@ -1242,7 +1242,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-embed-macros"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "accesskit",
  "byteyarn",
@@ -1280,14 +1280,14 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-anim"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-borders"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1297,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-bytecode"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rust-embed",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-calculator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libm",
  "rwg",
@@ -1318,21 +1318,21 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-captions"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-caret"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-components"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1341,35 +1341,35 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-decorations"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-dialog"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-drag-drop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-editor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-external-assets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1378,77 +1378,77 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-fit-window"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-fixed"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-fps"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-frameset"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-hello"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-hover-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-images"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-ime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-inputs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-lists"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-logview"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
  "rwg-logview",
@@ -1456,84 +1456,84 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-minimal"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-project-launcher"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-pseudo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-reactor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-remember-window"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-rtl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-smoke"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-split-button"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-split-editor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-sticky"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-system-dialogs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-table"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1542,14 +1542,14 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-theme"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-example-titlebar"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
  "rwg-engine",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-tree"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "rwg",
@@ -1566,18 +1566,18 @@ dependencies = [
 
 [[package]]
 name = "rwg-example-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg",
 ]
 
 [[package]]
 name = "rwg-geom"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rwg-gfx"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-geom",
  "rwg-value",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-image"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gif",
  "image",
@@ -1598,14 +1598,14 @@ dependencies = [
 
 [[package]]
 name = "rwg-immersive"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "rwg-js-compiler"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "globset",
  "rwg-rquickjs",
@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-js-macros"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-layout"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-css",
  "rwg-dom",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-logview"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-clipboard",
  "rwg-css",
@@ -1655,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-mac"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-paint"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-css",
  "rwg-dom",
@@ -1694,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-resources"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "http",
  "mime_guess",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-script"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "linkme",
  "rwg-diagnostics",
@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-script-macros"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1744,7 +1744,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -1763,11 +1763,11 @@ dependencies = [
 
 [[package]]
 name = "rwg-value"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rwg-win"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rwg-accesskit-windows",
  "rwg-clipboard",
@@ -2380,7 +2380,7 @@ checksum = "32ac00cd3f8ec9c1d33fb3e7958a82df6989c42d747bd326c822b1d625283547"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "httpdate",
  "serde_json",

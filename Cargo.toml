@@ -81,7 +81,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.98"
 license-file = "LICENSE.md"
@@ -93,28 +93,28 @@ authors = ["vsrs <vit@conrlab.com>", "rwg contributors"]
 # exact registry versions in published packages.
 rwg-accesskit-macos = { path = "crates/rwg-accesskit-macos", version = "=0.27.1" }
 rwg-accesskit-windows = { path = "crates/rwg-accesskit-windows", version = "=0.35.2" }
-rwg-clipboard = { path = "crates/rwg-clipboard", version = "=0.1.0" }
-rwg-css = { path = "crates/rwg-css", version = "=0.1.0" }
-rwg-diagnostics = { path = "crates/rwg-diagnostics", version = "=0.1.0" }
-rwg-dom = { path = "crates/rwg-dom", version = "=0.1.0" }
-rwg-embed-macros = { path = "crates/rwg-embed-macros", version = "=0.1.0" }
-rwg-engine = { path = "crates/rwg-engine", version = "=0.1.0", default-features = false }
-rwg-geom = { path = "crates/rwg-geom", version = "=0.1.0" }
-rwg-gfx = { path = "crates/rwg-gfx", version = "=0.1.0" }
-rwg-image = { path = "crates/rwg-image", version = "=0.1.0" }
-rwg-immersive = { path = "crates/rwg-immersive", version = "=0.1.0" }
-rwg-js-compiler = { path = "crates/rwg-js-compiler", version = "=0.1.0" }
-rwg-js-macros = { path = "crates/rwg-js-macros", version = "=0.1.0" }
-rwg-layout = { path = "crates/rwg-layout", version = "=0.1.0", default-features = false }
-rwg-mac = { path = "crates/rwg-mac", version = "=0.1.0" }
-rwg-paint = { path = "crates/rwg-paint", version = "=0.1.0", default-features = false }
-rwg-resources = { path = "crates/rwg-resources", version = "=0.1.0", default-features = false }
+rwg-clipboard = { path = "crates/rwg-clipboard", version = "=0.1.1" }
+rwg-css = { path = "crates/rwg-css", version = "=0.1.1" }
+rwg-diagnostics = { path = "crates/rwg-diagnostics", version = "=0.1.1" }
+rwg-dom = { path = "crates/rwg-dom", version = "=0.1.1" }
+rwg-embed-macros = { path = "crates/rwg-embed-macros", version = "=0.1.1" }
+rwg-engine = { path = "crates/rwg-engine", version = "=0.1.1", default-features = false }
+rwg-geom = { path = "crates/rwg-geom", version = "=0.1.1" }
+rwg-gfx = { path = "crates/rwg-gfx", version = "=0.1.1" }
+rwg-image = { path = "crates/rwg-image", version = "=0.1.1" }
+rwg-immersive = { path = "crates/rwg-immersive", version = "=0.1.1" }
+rwg-js-compiler = { path = "crates/rwg-js-compiler", version = "=0.1.1" }
+rwg-js-macros = { path = "crates/rwg-js-macros", version = "=0.1.1" }
+rwg-layout = { path = "crates/rwg-layout", version = "=0.1.1", default-features = false }
+rwg-mac = { path = "crates/rwg-mac", version = "=0.1.1" }
+rwg-paint = { path = "crates/rwg-paint", version = "=0.1.1", default-features = false }
+rwg-resources = { path = "crates/rwg-resources", version = "=0.1.1", default-features = false }
 rwg-rquickjs = { path = "crates/rwg-rquickjs", version = "=0.14.0" }
-rwg-script = { path = "crates/rwg-script", version = "=0.1.0" }
-rwg-script-macros = { path = "crates/rwg-script-macros", version = "=0.1.0" }
-rwg-text = { path = "crates/rwg-text", version = "=0.1.0" }
-rwg-value = { path = "crates/rwg-value", version = "=0.1.0" }
-rwg-win = { path = "crates/rwg-win", version = "=0.1.0" }
+rwg-script = { path = "crates/rwg-script", version = "=0.1.1" }
+rwg-script-macros = { path = "crates/rwg-script-macros", version = "=0.1.1" }
+rwg-text = { path = "crates/rwg-text", version = "=0.1.1" }
+rwg-value = { path = "crates/rwg-value", version = "=0.1.1" }
+rwg-win = { path = "crates/rwg-win", version = "=0.1.1" }
 
 slotmap = "1.0"
 rustc-hash = "2"
