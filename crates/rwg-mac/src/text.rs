@@ -70,3 +70,58 @@ pub(crate) fn draw_glyphs(
     }
     CGContext::restore_g_state(c);
 }
+
+/// Ink in the recorded font's local coordinates, independent of bitmap
+/// scale and clip. Match draw_glyphs' double-precision pen and Y flip.
+/// A color strike can extend beyond the outline font's design box.
+pub(crate) fn glyph_bounds(origin: Point, runs: &[GlyphRun]) -> Option<rwg_geom::Rect> {
+    use objc2_core_text::CTFontSymbolicTraits;
+    let mut pen = f64::from(origin.x);
+    let (mut left, mut top) = (f64::INFINITY, f64::INFINITY);
+    let (mut right, mut bottom) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for run in runs {
+        let font = run.face.0.downcast_ref::<CFRetained<CTFont>>()?;
+        // SAFETY: the retained run owns a live, immutable CTFont.
+        let (traits, rect) = unsafe { (font.symbolic_traits(), font.bounding_box()) };
+        if traits.contains(CTFontSymbolicTraits::TraitColorGlyphs)
+            || rect.size.width <= 0.
+            || rect.size.height <= 0.
+            || ![
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+            ]
+            .iter()
+            .all(|v| v.is_finite())
+        {
+            return None;
+        }
+        for g in &run.glyphs {
+            let x = pen + f64::from(g.dx) + rect.origin.x;
+            let y = f64::from(origin.y) - f64::from(g.dy) - rect.origin.y;
+            pen += f64::from(g.advance);
+            if !x.is_finite() || !y.is_finite() || !pen.is_finite() {
+                return None;
+            }
+            left = left.min(x);
+            right = right.max(x + rect.size.width);
+            top = top.min(y - rect.size.height);
+            bottom = bottom.max(y);
+        }
+    }
+    // Round outwards. A very wide box can still lose its far edge when
+    // stored as origin + extent, in which case draw unconditionally.
+    let r = rwg_geom::Rect::from_ltrb(
+        (left as f32).next_down(),
+        (top as f32).next_down(),
+        (right as f32).next_up(),
+        (bottom as f32).next_up(),
+    );
+    (r.w.is_finite()
+        && r.h.is_finite()
+        && !r.is_empty()
+        && f64::from(r.right()) >= right
+        && f64::from(r.bottom()) >= bottom)
+        .then_some(r)
+}

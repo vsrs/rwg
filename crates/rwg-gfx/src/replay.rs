@@ -24,6 +24,7 @@ struct Summary {
     bounds: Rect,
     bounded: bool,
     materials: bool,
+    opacity: bool,
 }
 
 impl Cache {
@@ -121,6 +122,10 @@ fn balanced_prefix(cmds: &[DrawCmd]) -> usize {
     end.max(1)
 }
 
+fn opacity(cmd: &DrawCmd) -> bool {
+    matches!(cmd, DrawCmd::PushOpacity(_))
+}
+
 fn material(cmd: &DrawCmd) -> bool {
     matches!(
         cmd,
@@ -192,6 +197,8 @@ impl Block {
             bounds: ink.unwrap_or(Rect::ZERO),
             bounded: ink.is_some(),
             materials: cmds.iter().any(material),
+            // A bounded block can contain clips, but never opacity scopes.
+            opacity: ink.is_none() && cmds.iter().any(opacity),
         };
         self.summary.set(Some(summary));
         summary
@@ -202,21 +209,35 @@ impl DisplayList {
     /// Whether any draw uses a material, including outside the current clip.
     /// The Windows backend selects text antialiasing for the entire frame.
     pub fn has_materials(&self) -> bool {
+        self.any_command(material, |s| s.materials)
+    }
+
+    /// Whether a backend needs to compute transparency layer bounds.
+    /// Includes offscreen groups, since pushes are replayed in list order.
+    pub fn has_opacity_groups(&self) -> bool {
+        self.any_command(opacity, |s| s.opacity)
+    }
+
+    fn any_command(
+        &self,
+        matches: impl Fn(&DrawCmd) -> bool,
+        cached: impl Fn(Summary) -> bool,
+    ) -> bool {
         let mut start = 0;
         if let Some(index) = self.cache.replay() {
             for b in &index.blocks {
                 let end = b.end as usize;
-                if b.summary.get().map_or_else(
-                    || self.cmds[start..end].iter().any(material),
-                    |s| s.materials,
-                ) {
+                if b.summary
+                    .get()
+                    .map_or_else(|| self.cmds[start..end].iter().any(&matches), &cached)
+                {
                     return true;
                 }
                 start = end;
             }
         }
         // A recorder may append commands after its list was inspected.
-        self.cmds[start..].iter().any(material)
+        self.cmds[start..].iter().any(matches)
     }
 
     /// Replay into an already clipped canvas. `damage` is an outer bound
@@ -390,6 +411,26 @@ mod tests {
         list.splice_subtree(BLOCK - 1..BLOCK + 1, &[visible()], &[]);
         assert!(list.cache.replay().is_none());
         assert_eq!(clipped(&list).cmds(), &[visible()]);
+    }
+
+    #[test]
+    fn opacity_query_tracks_edits_and_unindexed_tail() {
+        let mut c = offscreen();
+        assert!(!c.list().has_opacity_groups());
+        clipped(c.list());
+        c.push_opacity(0.5);
+        c.pop_opacity();
+        assert!(c.list().has_opacity_groups());
+        let mut list = offscreen().finish();
+        clipped(&list);
+        let old = list.cmds()[BLOCK..BLOCK + 2].to_vec();
+        let group = [DrawCmd::PushOpacity(0.5), DrawCmd::PopOpacity];
+        for (replacement, expected) in [(&group[..], true), (&old[..], false)] {
+            list.splice_subtree(BLOCK..BLOCK + 2, replacement, &[]);
+            assert_eq!(list.has_opacity_groups(), expected);
+            clipped(&list);
+            assert_eq!(list.has_opacity_groups(), expected);
+        }
     }
 
     #[test]

@@ -789,3 +789,166 @@ fn a_resize_keeps_the_bitmap_only_at_the_same_pixels() {
     );
     assert_eq!(rgb(r.pixel(29, 9)), [255, 255, 255]);
 }
+
+/// Run with cargo test --release -p rwg-mac --lib retained_replay_timing
+/// -- --ignored --nocapture. Excludes recording and window presentation.
+#[test]
+#[ignore = "offscreen CoreGraphics timing probe"]
+fn retained_replay_timing() {
+    use rwg_layout::TextShaper;
+    use std::time::Instant;
+
+    let size = Size::new(800., 600.);
+    let mut r = Renderer::new(size, 2.).unwrap();
+    let mut style = rwg_css::properties::ComputedStyle::initial();
+    style.font_family = "system-ui".into();
+    let text = rwg_text::CoreTextText::new().shape("Retained row", &style);
+    assert!(!text.runs.is_empty());
+    for (name, rows, glyphs) in [
+        ("short", 30, true),
+        ("dense", 2048, false),
+        ("solid", 100_000, false),
+        ("text", 10_000, true),
+    ] {
+        let mut rec = RecordingCanvas::new(size);
+        rec.push_transform(Affine::IDENTITY);
+        for i in 0..rows {
+            let rect = if name == "dense" {
+                Rect::new((i % 64) as f32 * 12., (i / 64) as f32 * 18., 11., 17.)
+            } else {
+                Rect::new(0., i as f32 * 20., 800., 19.)
+            };
+            rec.fill_rect(rect, RED);
+            if glyphs {
+                rec.draw_glyphs(Point::new(8., rect.y + 15.), &text.runs, BLACK);
+            }
+        }
+        rec.pop_transform();
+        let mut list = rec.finish();
+        for (mode, clip) in [
+            ("full", None),
+            ("partial", Some(Rect::new(12., 44., 60., 14.))),
+        ] {
+            let mut times = Vec::new();
+            for frame in 0..25 {
+                if clip.is_none() && rows >= 10_000 {
+                    let y = if frame % 2 == 0 { -4000. } else { -4020. };
+                    assert!(
+                        list.set_cmd(0, rwg_gfx::DrawCmd::PushTransform(Affine::translate(0., y)))
+                    );
+                }
+                let start = Instant::now();
+                r.render(WHITE, &list, clip, None);
+                let ns = start.elapsed().as_nanos();
+                if frame == 0 && clip.is_none() {
+                    eprintln!("{name} cold {ns} ns");
+                }
+                if frame >= 4 {
+                    times.push(ns);
+                }
+            }
+            times.sort_unstable();
+            eprintln!("{name} {mode} {} ns", times[times.len() / 2]);
+        }
+    }
+}
+
+#[test]
+fn clipped_replay_matches_unfiltered_coregraphics_pixels() {
+    use rwg_layout::TextShaper;
+
+    let size = Size::new(160., 120.);
+    let whole = Rect::new(0., 0., size.w, size.h);
+    let mut style = rwg_css::properties::ComputedStyle::initial();
+    style.font_family = "system-ui".into();
+    style.font_style = rwg_css::properties::FontStyle::Italic;
+    style.font_size = 18.;
+    let mut runs = rwg_text::CoreTextText::new().shape("fjWg", &style).runs;
+    runs[0].glyphs[0].dx = -9.;
+    runs[0].glyphs[1].dy = 5.;
+    assert!(crate::text::glyph_bounds(Point::new(20., 20.), &runs).is_some());
+    let mut rec = RecordingCanvas::new(size);
+    rec.push_transform(Affine::IDENTITY);
+    for i in 0..640 {
+        let y = i as f32 * 24.;
+        rec.fill_rect(
+            Rect::new(0., y, 100., 22.),
+            if i % 2 == 0 { RED } else { GREEN },
+        );
+        rec.draw_glyphs(Point::new(20., y + 18.), &runs, BLACK);
+        rec.push_clip_rect(Rect::new(100., y, 20., 16.), Corners::uniform(4.));
+        rec.fill_rect(Rect::new(98., y, 24., 20.), BLUE);
+        rec.pop_clip();
+    }
+    rec.pop_transform();
+    // An invisible group must still consume its entry in the layer prepass.
+    rec.push_opacity(0.3);
+    rec.fill_rect(Rect::new(0., 500., 2., 2.), RED);
+    rec.pop_opacity();
+    rec.push_opacity(0.5);
+    rec.push_transform(Affine::rotate(0.1));
+    rec.fill_rect(Rect::new(12., 8., 50., 40.), BLUE);
+    rec.fill_rect(Rect::new(30., 8., 32., 40.), RED);
+    rec.pop_transform();
+    rec.pop_opacity();
+    rec.box_shadow(
+        Rect::new(130., 24., 12., 24.),
+        Corners::ZERO,
+        BLACK,
+        Point::new(-6., 0.),
+        8.,
+        0.,
+        false,
+    );
+    let mut list = rec.finish();
+    for scale in [1., 1.25, 2.] {
+        let mut actual = Renderer::new(size, scale).unwrap();
+        let mut reference = Renderer::new(size, scale).unwrap();
+        for (scroll, clip) in [
+            (0., None),
+            (24., Some(Rect::new(8., 8., 120., 40.))),
+            (12000., None),
+            (0., Some(whole)),
+        ] {
+            assert!(list.set_cmd(
+                0,
+                rwg_gfx::DrawCmd::PushTransform(Affine::translate(0., -scroll))
+            ));
+            actual.render(WHITE, &list, clip, None);
+            // The same native clip, but send every command to CoreGraphics.
+            let area = clip.unwrap_or(whole);
+            CGContext::save_g_state(Some(&reference.ctx));
+            CGContext::clip_to_rect(Some(&reference.ctx), cg_rect(area));
+            reference.fill_rect(area, WHITE);
+            reference.layers = bounds::opacity_layers(list.iter());
+            reference.next_layer = 0;
+            list.replay(&mut reference);
+            CGContext::restore_g_state(Some(&reference.ctx));
+            for y in 0..actual.px.1 {
+                for x in 0..actual.px.0 {
+                    assert_eq!(
+                        actual.pixel(x, y),
+                        reference.pixel(x, y),
+                        "scale {scale}, scroll {scroll}, clip {clip:?}, pixel ({x},{y})"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn uncertain_glyph_bounds_keep_the_draw() {
+    use rwg_layout::TextShaper;
+    let style = rwg_css::properties::ComputedStyle::initial();
+    let mut runs = rwg_text::CoreTextText::new().shape("A", &style).runs;
+    let origin = Point::new(1., 10.);
+    assert!(crate::text::glyph_bounds(origin, &[]).is_none());
+    let color = rwg_text::CoreTextText::new().shape("a\u{1F600}", &style);
+    assert!(crate::text::glyph_bounds(origin, &color.runs).is_none());
+    runs[0].glyphs[0].dx = f32::NAN;
+    assert!(crate::text::glyph_bounds(origin, &runs).is_none());
+    runs[0].glyphs[0].dx = 0.;
+    runs[0].face = rwg_gfx::FontFace(Arc::new(()));
+    assert!(crate::text::glyph_bounds(origin, &runs).is_none());
+}

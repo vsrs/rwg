@@ -273,9 +273,21 @@ impl Renderer {
         }
         self.fill_rect(area, clear);
         self.frames.clear();
-        self.layers = bounds::opacity_layers(list.iter());
+        // The prepass must see every opacity push, including offscreen ones.
+        // On retained lists without groups the block summaries suffice.
+        self.layers = if list.has_opacity_groups() {
+            bounds::opacity_layers(list.iter())
+        } else {
+            Vec::new()
+        };
         self.next_layer = 0;
-        list.replay(self);
+        // Keep the device-aligned CGContext clip exact. Only grow the CPU
+        // rejection bounds for antialiased edges (ADR-0352).
+        if area != whole || list.len() >= 1024 {
+            list.replay_clipped(self, area.inflate(rwg_geom::Edges::all(2.0 / s)));
+        } else {
+            list.replay(self);
+        }
         self.unwind();
         CGContext::restore_g_state(Some(&*self.ctx));
         if let Some((hole, keep)) = punch {
@@ -903,6 +915,14 @@ impl Canvas for Renderer {
         // SAFETY: a live line and context
         unsafe { line.draw(c) };
         CGContext::restore_g_state(Some(c));
+    }
+
+    fn replay_cache_key(&self) -> Option<std::any::TypeId> {
+        Some(std::any::TypeId::of::<Self>())
+    }
+
+    fn glyph_bounds(&self, origin: Point, runs: &[GlyphRun]) -> Option<Rect> {
+        crate::text::glyph_bounds(origin, runs)
     }
 
     fn draw_glyphs(&mut self, origin: Point, runs: &[GlyphRun], color: Color) {
