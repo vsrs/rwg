@@ -1,0 +1,85 @@
+{
+  "profile": "legacy-ui-only",
+  "diagnostic_only": false,
+  "probe_revision": "de1603be20929b3b9d1545b1d401ba1da6e4e77d",
+  "runs": [
+    {
+      "run": "1-rust",
+      "driver": "rust",
+      "exe_bytes": 2030592,
+      "sha256": "4c0058c2b04bf43fac20877a5fa3868810973cc62643841305a73646121acad2",
+      "private_mib": 10.056640625,
+      "ws_mib": 30.974609375,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    },
+    {
+      "run": "1-js",
+      "driver": "js",
+      "exe_bytes": 3229696,
+      "sha256": "f5d7965455e519351a60d5f252df5cf8d74293743333680ffb04bc6126c345c6",
+      "private_mib": 12.11328125,
+      "ws_mib": 33.62109375,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    },
+    {
+      "run": "2-js",
+      "driver": "js",
+      "exe_bytes": 3229696,
+      "sha256": "f5d7965455e519351a60d5f252df5cf8d74293743333680ffb04bc6126c345c6",
+      "private_mib": 10.70703125,
+      "ws_mib": 30.828125,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    },
+    {
+      "run": "2-rust",
+      "driver": "rust",
+      "exe_bytes": 2030592,
+      "sha256": "4c0058c2b04bf43fac20877a5fa3868810973cc62643841305a73646121acad2",
+      "private_mib": 10.302734375,
+      "ws_mib": 30.564453125,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    },
+    {
+      "run": "3-rust",
+      "driver": "rust",
+      "exe_bytes": 2030592,
+      "sha256": "4c0058c2b04bf43fac20877a5fa3868810973cc62643841305a73646121acad2",
+      "private_mib": 9.3828125,
+      "ws_mib": 29.421875,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    },
+    {
+      "run": "3-js",
+      "driver": "js",
+      "exe_bytes": 3229696,
+      "sha256": "f5d7965455e519351a60d5f252df5cf8d74293743333680ffb04bc6126c345c6",
+      "private_mib": 10.994140625,
+      "ws_mib": 31.037109375,
+      "cpu_pct": 0.0,
+      "missed": 0,
+      "captures_match": true
+    }
+  ],
+  "medians": {
+    "rust": {
+      "private_mib": 10.056640625,
+      "ws_mib": 30.564453125,
+      "cpu_pct": 0.0
+    },
+    "js": {
+      "private_mib": 10.994140625,
+      "ws_mib": 31.037109375,
+      "cpu_pct": 0.0
+    }
+  }
+}

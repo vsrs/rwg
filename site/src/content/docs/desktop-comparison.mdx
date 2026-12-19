@@ -7,6 +7,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import DesktopResults from '../../components/DesktopResults.astro';
 import DesktopFeatures from '../../components/DesktopFeatures.astro';
 import report from '../../../examples/desktop-comparison/windows.json';
+import ciRecord from '../../../examples/desktop-comparison/windows-ci.json?url&no-inline';
 import mac from '../../../examples/desktop-comparison/macos.json';
 import macRecord from '../../../examples/desktop-comparison/macos.json?url';
 
@@ -24,7 +25,7 @@ builds come from hosted runs with additional desktop integration checks.
 
 The Rust version fits in a **1.94 MiB executable**. The JavaScript version
 includes QuickJS and takes **3.08 MiB**. Their median private working
-sets at idle were **{report.medians.rust.private_mib.toFixed(2)} MiB** and
+sets at idle on Windows 11 were **{report.medians.rust.private_mib.toFixed(2)} MiB** and
 **{report.medians.js.private_mib.toFixed(2)} MiB** respectively.
 
 The table uses MiB (1,048,576 bytes). **EXE** excludes external runtimes.
@@ -69,9 +70,9 @@ plugins loaded dynamically and non-DLL resources.
 
 </details>
 
-Both rwg builds stayed below 10 MiB of private memory in these runs.
-Slint had the lowest median in the hosted group at 10.07 MiB. The gap
-between these groups is small enough that the test environment matters.
+Both rwg builds stayed below 10 MiB of private memory on Windows 11.
+Their [medians on GitHub Actions](#how-much-did-memory-use-vary-on-windows)
+were higher. Slint had the lowest median in HeyVasily's group at 10.07 MiB.
 
 - **Local, December 18, 2026.** Windows 11 x64, Rust 1.100.0, Direct2D
   and DirectWrite. The UI-only probe measured a visible window after
@@ -88,6 +89,31 @@ For example, the upstream reduced egui control measured 27.62 MiB with a
 12.77 MiB EXE. Its different feature set and startup checks make it a
 separate diagnostic.
 
+### How much did memory use vary on Windows?
+
+The [full Yards run on GitHub Actions](https://github.com/vsrs/rwg/actions/runs/50495439201)
+used the same UI-only probe as the local run. Each build ran three times
+per machine, with 120 seconds of idle sampling per launch. The table shows
+the median private and total working sets in MiB.
+
+| Windows host | Build | EXE bytes | Private WS | Total WS |
+| :--- | :--- | ---: | ---: | ---: |
+| 11, local | Rust | 2,032,128 | 8.80 | 32.95 |
+| Server 2025, CI | Rust | 2,030,592 | 10.06 | 30.56 |
+| 11, local | JavaScript | 3,228,672 | 9.45 | 34.42 |
+| Server 2025, CI | JavaScript | 3,229,696 | 10.99 | 31.04 |
+
+Using the unrounded medians, private memory was **1.26 MiB higher for Rust**
+and **1.55 MiB higher for JavaScript** in CI. Total working set was lower
+for both builds.
+The host, compiler and rwg revision all changed, so the measurements
+cannot isolate the effect of any one change.
+
+The December 19, 2026 run used Windows Server 2025, Rust 1.100.1 and
+[rwg at ca4f84e](https://github.com/vsrs/rwg/tree/ca4f84e664dba184089a035f033c2f404c56412a).
+The <a href={ciRecord} download="windows-ci.json">CI measurement record</a>
+contains all six runs, with no missed intervals.
+
 ### What changes when you enable JavaScript?
 
 Both rwg builds use the same HTML, CSS, data and native renderer. Neither
@@ -95,7 +121,8 @@ starts a browser or a WebView. The [Rust build](/concepts/scripting/#building-wi
 leaves out the scripting engine. The JS build loads the controller into
 QuickJS and registers the event handlers before the measurement.
 
-The JavaScript controller adds **1.14 MiB** to the EXE, from **2,032,128** to **3,228,672 bytes**.
+In the Windows 11 comparison, the JavaScript controller added **1.14 MiB**
+to the EXE, from **2,032,128** to **3,228,672 bytes**.
 The difference in median private memory was
 **{Math.round((report.medians.js.private_mib - report.medians.rust.private_mib) * 1024)} KiB**.
 That includes the change in controller implementation. It is specific
@@ -320,6 +347,13 @@ powershell.exe -NoProfile -File site/examples/desktop-comparison/build.ps1 -Test
 Get-ChildItem target/release/yards-*.exe | Select-Object Name, Length
 ```
 
+To repeat a later size check on Windows 11 with Rust 1.100.0, substitute
+[`1136667`](https://github.com/vsrs/rwg/tree/1136667e6c57dab15a5bd9a7180364f28a1bbe04)
+in the checkout command. The Rust EXE was **2,033,664 bytes** and the
+JavaScript EXE was **3,230,208 bytes**. Both grew by 1,536 bytes and
+still round to 1.94 and 3.08 MiB. The memory and ratio tables above
+use the original builds.
+
 The script runs the input and snapshot tests and builds each package
 separately. Building the entire example workspace together would enable
 scripting for both via Cargo feature unification. The script checks
@@ -340,7 +374,7 @@ Close the window before measuring.
 original scripts. They use `psutil` to measure memory and CPU usage and
 Pillow to capture and check window screenshots. The local `measure.py`
 runner coordinates repeated launches and calculates the medians.
-The Windows runs used Python 3.13.1.
+The local Windows runs used Python 3.13.1.
 
 In the same PowerShell session, install the probe dependencies and fetch
 the two scripts from the [pinned upstream revision](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/tools/native_probe.py).
@@ -365,13 +399,22 @@ the window size, initial state and client captures. Use `--quick` to
 run only the diagnostic. Inspect the screenshots and `summary.json` in
 the new directory under `target/shots/desktop-comparison`.
 
+To repeat the full CI run in a fork, open **Actions**, select
+[Windows benchmarks](https://github.com/vsrs/rwg/blob/ca4f84e664dba184089a035f033c2f404c56412a/.github/workflows/windows-benchmarks.yml)
+and choose **Run workflow**. Download `yards-windows-full` for the six
+measurements. Push and pull request runs use a 10-second diagnostic per
+build. The workflow tracks `windows-latest` and stable Rust, so check the
+runner image and compiler version in the job log.
+
 ### Build and measure on macOS
 
 Use an interactive Mac with Rust and the Xcode Command Line Tools.
-From the rwg repository root, build each controller separately to keep
-QuickJS out of the Rust executable. The measured revision was `bb51544`.
+Start in the [rwg repository](https://github.com/vsrs/rwg) root. Check out
+the measured revision and build each controller separately to keep
+QuickJS out of the Rust executable.
 
 ```sh
+git checkout bb51544e1735c7289461e19362c514da3052ce2f
 export CARGO_TARGET_DIR="$PWD/target"
 manifest=site/examples/desktop-comparison/Cargo.toml
 for app in yards-rust yards-js; do
