@@ -1,5 +1,11 @@
 ---
-// Windows column of each toolkit in HeyVasily's December 2026 matrix.
+interface Props {
+  platform: 'Windows' | 'macOS';
+}
+const { platform } = Astro.props;
+const mac = platform === 'macOS';
+
+// Windows and macOS columns from HeyVasily's December 2026 matrix.
 // The article links the detailed upstream notes and the rwg host docs.
 const toolkits = ['rwg', 'egui', 'GTK4', 'GPUI', 'Slint', 'Qt', 'Tauri'];
 const groups = [
@@ -10,8 +16,12 @@ const groups = [
       ['Light and dark themes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'App'],
       ['Translucent materials', 'Yes', 'Pkg', 'No', 'Yes', 'Pkg', 'App', 'Yes'],
       ['Multiple windows', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes'],
-      ['Native menu bar', 'App', 'Pkg', 'Part', 'Part', 'Yes', 'Yes', 'Yes'],
-      ['Background-only app', 'App', 'Yes', 'App', '?', 'Part', 'Part', 'Yes'],
+      mac
+        ? ['Native menu bar', 'Part', 'Pkg', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes']
+        : ['Native menu bar', 'App', 'Pkg', 'Part', 'Part', 'Yes', 'Yes', 'Yes'],
+      mac
+        ? ['Background-only app', 'App', 'Part', 'App', 'Yes', 'Part', 'Part', 'Yes']
+        : ['Background-only app', 'App', 'Yes', 'App', '?', 'Part', 'Part', 'Yes'],
     ],
   },
   {
@@ -22,36 +32,42 @@ const groups = [
       ['IME and dead keys', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes', 'Yes'],
       ['RTL and bidi text', 'Yes', 'No', 'Yes', 'Part', 'Part', 'Yes', 'Yes'],
       ['Native file dialogs', 'Yes', 'Pkg', 'Yes', 'Yes', 'Pkg', 'Yes', 'Plug'],
-      ['Cross-app drag and drop', 'Part', 'Part', 'Yes', 'Part', 'Part', 'Yes', 'Part'],
+      ['Cross-app drag and drop', 'Part', 'Part', 'Yes', mac ? 'Yes' : 'Part', 'Part', 'Yes', 'Part'],
       ['OS credential storage', 'App', 'Pkg', 'Pkg', 'Yes', 'Pkg', 'Pkg', 'Pkg'],
     ],
   },
   {
     label: 'Shell integration',
     rows: [
-      ['Tray icon', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
-      ['Tray clicks and menus', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
+      [mac ? 'Menu bar status item' : 'Tray icon', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
+      mac
+        ? ['Status item clicks and menus', 'App', 'Pkg', 'Pkg', 'Pkg', 'Part', 'Yes', 'Yes']
+        : ['Tray clicks and menus', 'App', 'Pkg', 'Pkg', 'Pkg', 'Yes', 'Yes', 'Yes'],
       ['Desktop notifications', 'App', 'Pkg', '?', 'Yes', 'Pkg', 'Part', 'Plug'],
-      ['Taskbar badge', 'App', 'App', 'App', '?', 'App', 'Yes', 'Part'],
-      ['Taskbar progress', 'App', 'App', 'App', '?', 'App', 'App', 'Yes'],
+      [mac ? 'Dock badge' : 'Taskbar badge', 'App', 'App', 'App', '?', 'App', 'Yes', mac ? 'Yes' : 'Part'],
+      [mac ? 'Dock progress' : 'Taskbar progress', 'App', 'App', 'App', '?', 'App', 'App', 'Yes'],
       ['Request attention', 'App', 'Yes', 'App', 'Yes', 'Part', 'Yes', 'Yes'],
-      ['Jump lists', 'App', 'App', 'App', 'Yes', 'App', 'App', 'App'],
-      ['Global shortcuts', 'App', 'Pkg', 'Pkg', '?', 'Pkg', 'Pkg', 'Plug'],
+      mac
+        ? ['Dock menu', 'App', 'App', 'App', 'Yes', 'App', 'Yes', 'App']
+        : ['Jump lists', 'App', 'App', 'App', 'Yes', 'App', 'App', 'App'],
+      ['Global shortcuts', 'App', 'Pkg', mac ? 'No' : 'Pkg', '?', 'Pkg', 'Pkg', 'Plug'],
     ],
   },
   {
     label: 'Application lifecycle and distribution',
     rows: [
       ['Launch at login', 'App', 'Pkg', 'Pkg', '?', 'Pkg', 'App', 'Plug'],
-      ['Single instance', 'App', 'Pkg', 'Yes', '?', 'Pkg', 'Pkg', 'Plug'],
-      ['URL and file handlers', 'App', 'App', 'Part', '?', 'App', 'Part', 'Plug'],
+      ['Single instance', 'App', 'Pkg', mac ? 'No' : 'Yes', '?', 'Pkg', 'Pkg', 'Plug'],
+      mac
+        ? ['URL and file handlers', 'App', 'App', '?', 'Part', 'App', 'Yes', 'Plug']
+        : ['URL and file handlers', 'App', 'App', 'Part', '?', 'App', 'Part', 'Plug'],
       ['Installers and updates', 'App', 'Pkg', 'Part', '?', 'Pkg', 'Part', 'Yes'],
     ],
   },
 ];
 ---
-<div class="matrix not-content" role="region" aria-label="Windows toolkit support" tabindex="0">
-  <table aria-label="Native features and OS integration on Windows">
+<div class="matrix not-content" role="region" aria-label={platform + " toolkit support"} tabindex="0">
+  <table aria-label={"Native features and OS integration on " + platform}>
     <thead><tr>
       <th scope="col">Feature</th>
       {toolkits.map(name => <th scope="col">{name}</th>)}

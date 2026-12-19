@@ -1,30 +1,31 @@
 ---
 title: Desktop GUI comparison
-description: Compare Windows executable size, idle memory and native integration for rwg, egui, GTK4, GPUI, Slint, Qt and Tauri. Build and measure both rwg examples.
+description: Compare executable size and idle memory on Windows and macOS for rwg, egui, GTK4, GPUI, Slint, Qt and Tauri. Build and measure both rwg examples.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import DesktopResults from '../../components/DesktopResults.astro';
 import DesktopFeatures from '../../components/DesktopFeatures.astro';
 import report from '../../../examples/desktop-comparison/windows.json';
+import mac from '../../../examples/desktop-comparison/macos.json';
+import macRecord from '../../../examples/desktop-comparison/macos.json?url';
 
 [HeyVasily's comparison of desktop GUI toolkits](https://github.com/HeyVasily/rust-desktop-comparison)
-takes an interesting approach. Each toolkit implements the same small
-project browser with a searchable list, keyboard shortcuts and a details
-panel. This article extends the comparison to two rwg versions, one with
-Rust callbacks and one with JavaScript, using the same Windows metrics
-for executable size, idle memory and CPU usage.
+uses the same project browser in each toolkit. Each app has a searchable
+list, keyboard shortcuts and a details panel. One rwg version uses Rust
+callbacks. The other runs JavaScript in QuickJS.
+
+Compare the [Windows results](#windows-results) or jump to the
+[macOS results](#macos-results). On each platform, the original UI-only
+probe measured both rwg builds on the same machine. The other eight
+builds come from hosted runs with additional desktop integration checks.
+
+## Windows results
 
 The Rust version fits in a **1.94 MiB executable**. The JavaScript version
 includes QuickJS and takes **3.08 MiB**. Their median private working
 sets at idle were **{report.medians.rust.private_mib.toFixed(2)} MiB** and
 **{report.medians.js.private_mib.toFixed(2)} MiB** respectively.
-
-Both rwg builds ran on the same machine using the original project's
-probe in UI-only mode. The other eight results come from HeyVasily's hosted
-runs, which also exercised system themes and the clipboard before sampling.
-
-## Executable size and idle memory
 
 The table uses MiB (1,048,576 bytes). **EXE** excludes external runtimes.
 **Private WS** counts resident
@@ -135,6 +136,72 @@ rwg links the HTML and CSS into the EXE and uses the Windows graphics
 and text APIs. Build flags, enabled features and linking choices all
 affect the ratios.
 
+## macOS results
+
+On an Apple M1, the **1.80 MiB** Rust executable used
+**{mac.medians.rust.footprint_mib.toFixed(2)} MiB** at idle. The **2.66 MiB**
+JavaScript executable used **{mac.medians.js.footprint_mib.toFixed(2)} MiB**.
+Both use CoreGraphics and CoreText.
+
+**Physical footprint** is the amount of memory macOS attributes to the
+application and its helper processes, including compressed memory.
+Windows measures the private working set differently, so the two tables
+are not directly comparable.
+
+Sizes and memory are in MiB. The range spans three run medians.
+Idle CPU is the median percentage of one logical core across the three runs.
+
+<DesktopResults platform="macos" view="sizes" />
+
+**Display scale matters.** Both groups used a 960 x 640 point client.
+The local Retina window drew 1920 x 1280 pixels, four times as many as
+the hosted window. The [hosted runs](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-results.md#macos-visible--physical-footprint)
+also exercised theme changes and the clipboard before sampling. Slint
+had the lowest hosted footprint at 16.39 MiB. A direct ranking with rwg
+would require the same machine, scale and startup checks.
+
+The binary sizes exclude external libraries. Qt Widgets and GTK require
+separate runtimes. GTK failed the [live appearance check](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-results.md#macos-gtk-acceptance-failure)
+in every repetition, so only its binary size is available.
+
+### What did JavaScript add on the Mac?
+
+The executable grew by **0.86 MiB**, from 1,886,016 to 2,789,856 bytes.
+The median footprint grew by **{Math.round((mac.medians.js.footprint_mib - mac.medians.rust.footprint_mib) * 1024)} KiB**.
+The ranges overlap. In the second pair the JavaScript build used less
+memory than the Rust build. These runs cannot isolate the memory cost
+of QuickJS from variation between launches and the two controllers.
+
+<details>
+<summary>Inspect the six macOS runs in launch order</summary>
+
+<DesktopResults platform="macos" view="runs" />
+
+RSS includes shared resident pages. The first Rust run recorded
+0.06405% of one core, with most of that CPU time in two intervals.
+All six accepted runs completed 120 one-second intervals each.
+The 24 client captures matched pixel for pixel after excluding the
+title bar. The final JavaScript run was repeated because the window
+geometry changed, the list scrolled and Refresh was activated.
+
+The <a href={macRecord} download="macos.json">macOS measurement record</a> includes executable hashes,
+the excluded attempt and the hosted results. The local builds from
+December 19, 2026 used Rust 1.100.0. The hosted Rust builds from
+December 8 used Rust 1.100.1.
+
+</details>
+
+<details>
+<summary>Compare macOS binary sizes relative to both rwg builds</summary>
+
+<DesktopResults platform="macos" view="ratios" />
+
+The Slint executable was 6.50x the size of rwg Rust. Ratios use the
+[original byte counts](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560/r1/macos-15/build/binary-sizes.json)
+before rounding.
+
+</details>
+
 ## The same interface with two controllers
 
 The window has a 960 x 640 logical client. Ten yards contain ten projects
@@ -191,9 +258,9 @@ reports the state of the rendered document to the probe.
 
 ## Native features and OS integration
 
-This table extends the [upstream feature survey](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/features.md)
-with rwg on Windows. The rows describe toolkit capabilities, including
-optional features. Only a subset is enabled in the measured applications.
+The Windows and macOS tables extend the [upstream feature survey](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/features.md)
+with rwg support on each platform. The rows cover built-in and
+optional features. The measured applications use only a subset.
 The GPUI column covers the family. The size table separates core elements,
 the component library and the same component app on the fast fork.
 
@@ -202,22 +269,40 @@ the component library and the same component app on the fast fork.
 **App** code supplied by the application or its platform layer.
 **?** marks an unverified entry.
 
-<DesktopFeatures />
+<Tabs>
+  <TabItem label="Windows">
+    <DesktopFeatures platform="Windows" />
+  </TabItem>
+  <TabItem label="macOS">
+    <DesktopFeatures platform="macOS" />
+  </TabItem>
+</Tabs>
 
-rwg draws its own controls with platform styles. The Windows host supports
-[window materials](/html/window-chrome/), [text input](/concepts/keyboard-and-ime/)
-and [UI Automation](/guides/accessibility/). The example enables
-accessibility, bidirectional text, RTL and vsync. Both builds omit the
-optional [native pickers](/html/dialogs/#system-file-and-folder-dialogs)
-and [incoming drops](/native/drag-and-drop/). Ctrl+F is a window shortcut.
-A system-wide hotkey or a tray icon needs additional host code.
+rwg draws its own controls with platform styles. Both hosts support
+[native text input and IME](/concepts/keyboard-and-ime/) and
+[window materials](/html/window-chrome/) such as Mica on Windows and
+sidebar vibrancy on macOS. AccessKit exposes the
+[accessibility tree](/guides/accessibility/) through UI Automation on
+Windows and through AppKit to VoiceOver on macOS.
+
+The macOS host installs a basic menu bar with Quit, Minimize and Close.
+Custom menu commands require application code. Both hosts provide
+[native file and folder dialogs](/html/dialogs/#system-file-and-folder-dialogs)
+for opening files, choosing folders and saving files.
+
+Both Yards builds enable accessibility, bidirectional text, RTL and
+vsync. They omit file dialogs and [incoming drops](/native/drag-and-drop/).
+**Ctrl+F** on Windows and
+**Cmd+F** on macOS focus the filter and select its contents. These
+shortcuts apply only to the active window. System-wide shortcuts,
+Windows tray icons and macOS menu bar extras require additional host code.
 
 For Linux, the upstream survey lists X11 and Wayland support for all six
 toolkits. rwg currently has [native hosts for Windows and macOS](/getting-started/platforms/).
 
 ## Reproduce the measurements
 
-### Build the applications
+### Build on Windows
 
 Use an interactive Windows desktop with [Rust and the MSVC build tools](/getting-started/installation/).
 Both rwg applications build and run without Python.
@@ -249,13 +334,13 @@ Use **Ctrl+F**, **Backspace**, then **Tab** to clear the filter and leave
 the field. Click **Refresh** twice and check that Snapshot reads 2.
 Close the window before measuring.
 
-### Measure visible idle memory
+### Measure visible idle memory on Windows
 
 **Python is only needed to automate the measurements** with HeyVasily's
 original scripts. They use `psutil` to measure memory and CPU usage and
 Pillow to capture and check window screenshots. The local `measure.py`
 runner coordinates repeated launches and calculates the medians.
-The results in this article were recorded with Python 3.13.1.
+The Windows runs used Python 3.13.1.
 
 In the same PowerShell session, install the probe dependencies and fetch
 the two scripts from the [pinned upstream revision](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/tools/native_probe.py).
@@ -280,12 +365,62 @@ the window size, initial state and client captures. Use `--quick` to
 run only the diagnostic. Inspect the screenshots and `summary.json` in
 the new directory under `target/shots/desktop-comparison`.
 
+### Build and measure on macOS
+
+Use an interactive Mac with Rust and the Xcode Command Line Tools.
+From the rwg repository root, build each controller separately to keep
+QuickJS out of the Rust executable. The measured revision was `bb51544`.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+manifest=site/examples/desktop-comparison/Cargo.toml
+for app in yards-rust yards-js; do
+  cargo test --locked --manifest-path "$manifest" -p "$app"
+  cargo build --locked --release --manifest-path "$manifest" -p "$app"
+  stat -f '%N %z bytes' "target/release/$app"
+done
+```
+
+For the idle measurements, allow screen recording for the terminal.
+The local run used Python 3.9.6 and the upstream probe in UI-only mode.
+Keep the windows visible and untouched for about 17 minutes.
+
+```sh
+set -e
+rev=de1603be20929b3b9d1545b1d401ba1da6e4e77d
+out=$(mktemp -d "$PWD/target/yards-mac.XXXXXX")
+echo "$out"
+python3 -m venv "$out/venv"
+py="$out/venv/bin/python"
+"$py" -m pip install psutil==7.0.0 Pillow==11.2.1 pyobjc-framework-Quartz==11.0
+for file in native_probe.py desktop_probe.py; do
+  curl -fsSL "https://raw.githubusercontent.com/HeyVasily/rust-desktop-comparison/$rev/tools/$file" -o "$out/$file"
+done
+for run in 1-rust 1-js 2-js 2-rust 3-rust 3-js; do
+  driver=${run#*-}
+  label=Rust
+  if [ "$driver" = js ]; then label=JS; fi
+  "$py" "$out/native_probe.py" --comparison --name "rwg_$driver" \
+    --title "Yards - rwg $label" --executable "target/release/yards-$driver" \
+    --output "$out/$run"
+done
+```
+
+Quartz reports the outer window, including the title bar. The measured
+window was 960 x 668 points, matching the 1920 x 1336 pixel captures
+at 2x. Check that
+`application.log` still shows 100 matches, project-001 selected and
+visible first, an empty filter and snapshot zero. In each `outcome.json`
+look for `comparison_passed`, clean shutdown and no missed samples.
+For each controller take the median of the three
+`phases.comparison.summary.family_primary_mib.median` values.
+
 ### Repeat the hosted comparison
 
 The upstream project measured [commit 7d36996](https://github.com/HeyVasily/rust-desktop-comparison/tree/7d36996).
 Both probe files at that commit have the same hashes as the ones above.
 On a fork at that revision, use the [Native desktop comparison workflow](https://github.com/HeyVasily/rust-desktop-comparison/blob/7d36996/.github/workflows/native-comparison.yml).
-Set `platforms` to `windows`, `framework` to `all` and `repetitions` to
+Set `platforms` to `windows` or `macos`, `framework` to `all` and `repetitions` to
 `3`. Enable `comparison`, `appearance` and `reduced_control`. Check the
 reported runner image, successful acceptance and completed samples in
 each repetition before combining results. The [runner guide](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/github-runners.md)

@@ -1,55 +1,81 @@
 ---
 import report from '../../examples/desktop-comparison/windows.json';
 
+import mac from '../../examples/desktop-comparison/macos.json';
+
 interface Props {
+  platform?: 'windows' | 'macos';
   view: 'sizes' | 'ratios' | 'runs';
 }
-const { view } = Astro.props;
+const { view, platform = 'windows' } = Astro.props;
+const isMac = platform === 'macos';
+const os = isMac ? 'macOS' : 'Windows';
+const memoryLabel = isMac ? 'Footprint' : 'Private WS';
 const mib = 1024 * 1024;
 interface Build {
   name: string;
   bytes: number;
-  ws: number;
+  memory?: number;
+  cpu?: number;
   range: string;
   runtime?: { id: string; marker: string };
 }
 
 // Windows rows of the 2026-12-08 desktop series. Sizes from workflow
 // 47979545560, binary-sizes.json, verified across r1, r2 and r3.
-const desktop: Build[] = [
-  { name: 'Qt Widgets', runtime: { id: 'qt', marker: '*' }, bytes: 80384, ws: 18.41, range: '18.41 - 46.65' },
-  { name: 'GTK4 + libadwaita', runtime: { id: 'gtk', marker: '**' }, bytes: 3028992, ws: 37.31, range: '34.27 - 38.20' },
-  { name: 'Tauri', runtime: { id: 'webview2', marker: '***' }, bytes: 8587264, ws: 127.37, range: '127.13 - 128.97' },
-  { name: 'GPUI bare', bytes: 12666368, ws: 14.23, range: '13.34 - 14.80' },
-  { name: 'Slint', bytes: 13481472, ws: 10.07, range: '10.02 - 10.10' },
-  { name: 'egui / eframe', bytes: 14607872, ws: 30.92, range: '30.48 - 32.94' },
-  { name: 'GPUI component', bytes: 26731520, ws: 22.61, range: '21.00 - 22.85' },
-  { name: 'GPUI fast', bytes: 29612544, ws: 33.75, range: '33.73 - 34.05' },
+const windows: Build[] = [
+  { name: 'Qt Widgets', runtime: { id: 'qt', marker: '*' }, bytes: 80384, memory: 18.41, range: '18.41 - 46.65' },
+  { name: 'GTK4 + libadwaita', runtime: { id: 'gtk', marker: '**' }, bytes: 3028992, memory: 37.31, range: '34.27 - 38.20' },
+  { name: 'Tauri', runtime: { id: 'webview2', marker: '***' }, bytes: 8587264, memory: 127.37, range: '127.13 - 128.97' },
+  { name: 'GPUI bare', bytes: 12666368, memory: 14.23, range: '13.34 - 14.80' },
+  { name: 'Slint', bytes: 13481472, memory: 10.07, range: '10.02 - 10.10' },
+  { name: 'egui / eframe', bytes: 14607872, memory: 30.92, range: '30.48 - 32.94' },
+  { name: 'GPUI component', bytes: 26731520, memory: 22.61, range: '21.00 - 22.85' },
+  { name: 'GPUI fast', bytes: 29612544, memory: 33.75, range: '33.73 - 34.05' },
 ];
 
+const macNames = {
+  qt: 'Qt Widgets', gtk: 'GTK4 + libadwaita', tauri: 'Tauri', egui: 'egui / eframe',
+  gpui_bare: 'GPUI bare', slint: 'Slint', gpui: 'GPUI component', gpui_fast: 'GPUI fast',
+};
+const range = (values: number[]) => Math.min(...values).toFixed(2) + ' - ' + Math.max(...values).toFixed(2);
+const desktop: Build[] = isMac
+  ? (Object.keys(macNames) as (keyof typeof macNames)[]).map(key => {
+      const row = mac.hosted_context.results[key];
+      const build = { name: macNames[key], bytes: row.exe_bytes };
+      return 'footprint_mib' in row
+        ? { ...build, memory: row.footprint_mib, range: range(row.footprint_range_mib), cpu: row.cpu_pct }
+        : { ...build, range: '-' };
+    })
+  : windows;
+
+const runs = isMac
+  ? mac.runs.map(r => ({ ...r, memory: r.footprint_mib, total: r.rss_mib, missed: r.missed_intervals }))
+  : report.runs.map(r => ({ ...r, memory: r.private_mib, total: r.ws_mib }));
+
 function local(driver: 'rust' | 'js', name: string): Build {
-  const runs = report.runs.filter(row => row.driver === driver);
-  const values = runs.map(row => row.private_mib);
+  const rows = runs.filter(row => row.driver === driver);
   return {
     name,
-    bytes: runs[0].exe_bytes,
-    ws: report.medians[driver].private_mib,
-    range: Math.min(...values).toFixed(2) + ' - ' + Math.max(...values).toFixed(2),
+    bytes: rows[0].exe_bytes,
+    memory: isMac ? mac.medians[driver].footprint_mib : report.medians[driver].private_mib,
+    cpu: isMac ? mac.medians[driver].cpu_pct : undefined,
+    range: range(rows.map(row => row.memory)),
   };
 }
 const rust = local('rust', 'rwg Rust');
 const js = local('js', 'rwg JavaScript');
 const groups = [
-  { label: 'Windows 11 / rwg, UI only', local: true, rows: [rust, js] },
-  { label: 'Windows Server 2022 / HeyVasily, desktop integration', local: false, rows: desktop },
+  { label: isMac ? 'macOS 27.2 / rwg, Apple M1, 2x, UI only' : 'Windows 11 / rwg, UI only', local: true, rows: [rust, js] },
+  { label: isMac ? 'macOS 15.8.2 / HeyVasily, virtual M1, 1x, desktop integration' : 'Windows Server 2022 / HeyVasily, desktop integration', local: false, rows: desktop },
 ];
 const largestExe = Math.max(...desktop.map(row => row.bytes));
-const largestWs = Math.max(...desktop.map(row => row.ws));
+const largestMemory = Math.max(...desktop.map(row => row.memory ?? 0));
 const ratio = (bytes: number, ref: number) => (bytes / ref).toFixed(2) + 'x';
 const titles = {
-  sizes: 'Windows executable size and private working set in MiB',
-  ratios: 'Executable size in MiB and relative to each rwg executable',
-  runs: 'Individual rwg runs in launch order, memory in MiB and CPU as a percentage of one core',
+  sizes: isMac ? 'macOS executable size and physical footprint in MiB, idle CPU as a percentage of one core' : 'Windows executable size and private working set in MiB',
+  ratios: os + ' executable size in MiB and relative to each rwg executable',
+  runs: os + ' rwg runs in launch order, memory in MiB and CPU as a percentage of one core',
 };
 ---
 <div class="data not-content" tabindex="0" role="region" aria-label={titles[view]}>
@@ -57,9 +83,10 @@ const titles = {
     {view !== 'runs' && <>
       <thead>
         <tr>
-          <th scope="col">Build</th><th scope="col">EXE (MiB)</th>
+          <th scope="col">Build</th><th scope="col">{isMac ? 'Binary' : 'EXE'} (MiB)</th>
           {view === 'sizes' ? <>
-            <th scope="col">Private WS</th><th scope="col">WS range</th>
+            <th scope="col">{memoryLabel}</th><th scope="col">{isMac ? 'Range' : 'WS range'}</th>
+            {isMac && <th scope="col">Idle CPU</th>}
           </> : <>
             <th scope="col">/ rwg Rust</th><th scope="col">/ rwg JavaScript</th>
           </>}
@@ -67,7 +94,7 @@ const titles = {
       </thead>
       {groups.map(group =>
         <tbody class:list={{ local: group.local }}>
-          {view === 'sizes' && <tr><th class="group" scope="rowgroup" colspan="4">{group.label}</th></tr>}
+          {view === 'sizes' && <tr><th class="group" scope="rowgroup" colspan={isMac ? 5 : 4}>{group.label}</th></tr>}
           {group.rows.map(row => <tr>
             <th scope="row">
               {row.name}
@@ -79,8 +106,11 @@ const titles = {
               {(row.bytes / mib).toFixed(2)}
             </td>
             {view === 'sizes' ? <>
-              <td class="metric" style={{'--value': row.ws / largestWs}}>{row.ws.toFixed(2)}</td>
+              {row.memory === undefined
+                ? <td>Unmeasured</td>
+                : <td class="metric" style={{'--value': row.memory / largestMemory}}>{row.memory.toFixed(2)}</td>}
               <td>{row.range}</td>
+              {isMac && <td>{row.cpu === undefined ? '-' : row.cpu.toFixed(5) + '%'}</td>}
             </> : <>
               <td>{ratio(row.bytes, rust.bytes)}</td><td>{ratio(row.bytes, js.bytes)}</td>
             </>}
@@ -90,12 +120,12 @@ const titles = {
     </>}
     {view === 'runs' && <>
       <thead><tr>
-        <th scope="col">Run</th><th scope="col">Private WS</th><th scope="col">Total WS</th>
+        <th scope="col">Run</th><th scope="col">{memoryLabel}</th><th scope="col">{isMac ? 'RSS' : 'Total WS'}</th>
         <th scope="col">CPU</th><th scope="col">Missed samples</th>
       </tr></thead>
-      <tbody>{report.runs.map(row => <tr>
-        <th scope="row">{row.run}</th><td>{row.private_mib.toFixed(3)}</td>
-        <td>{row.ws_mib.toFixed(3)}</td><td>{row.cpu_pct.toFixed(5)}%</td><td>{row.missed}</td>
+      <tbody>{runs.map(row => <tr>
+        <th scope="row">{row.run}</th><td>{row.memory.toFixed(3)}</td>
+        <td>{row.total.toFixed(3)}</td><td>{row.cpu_pct.toFixed(5)}%</td><td>{row.missed}</td>
       </tr>)}</tbody>
     </>}
   </table>

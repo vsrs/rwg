@@ -1,0 +1,277 @@
+{
+  "excluded_attempts": [
+    {
+      "run": "3-js (first attempt)",
+      "reason": "Window geometry changed, list scrolled and Refresh activated. Repeated with a fresh process."
+    }
+  ],
+  "date": "2026-12-19",
+  "build": "Separate locked release builds, opt-level z, LTO, one codegen unit, panic abort, stripped; only yards-js includes QuickJS.",
+  "revision": "bb51544e1735c7289461e19362c514da3052ce2f",
+  "platform": "macOS 27.2 arm64",
+  "cpu": "Apple M1",
+  "rust": "1.100.0",
+  "profile": "legacy-ui-only",
+  "probe_revision": "de1603be20929b3b9d1545b1d401ba1da6e4e77d",
+  "probe": "tools/native_probe.py --comparison",
+  "probe_sha256": "99168439e9fa6e7bc6f488bb1799835c09438d0747d734d7b09b522d0bd37a77",
+  "lock_sha256": "448f6b32efcae2c1a385c2bcec9496d8e15aaaaaba1fb25eac7312b5aca6a7d3",
+  "primary_metric": "macOS physical footprint (MiB), median of three process medians",
+  "cpu_metric": "percent of one logical core",
+  "diagnostic": {
+    "settle_s": 5,
+    "intervals": 10
+  },
+  "comparison": {
+    "settle_s": 30,
+    "intervals": 120,
+    "interval_s": 1
+  },
+  "window": {
+    "logical_outer": [
+      960,
+      668
+    ],
+    "physical_outer": [
+      1920,
+      1336
+    ],
+    "scale": 2,
+    "expected_client_points": [
+      960,
+      640
+    ],
+    "geometry_check": "Quartz outer size and captured image; no COMPARISON_WINDOW log on macOS.",
+    "client_captures": 24,
+    "client_rgba_sha256": "28ec8a30145265e34153a34948d4d2da53812ec3b8950ee1235694d108a3d102"
+  },
+  "runs": [
+    {
+      "run": "1-rust",
+      "driver": "rust",
+      "exe_bytes": 1886016,
+      "sha256": "efc3213ffefce4c93878c94f5ebd7c7ce61b62a4850ad2d639d8798a81761301",
+      "footprint_mib": 19.250938415527344,
+      "rss_mib": 82.828125,
+      "cpu_pct": 0.0640500655290728,
+      "seconds": 120.022434583,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    },
+    {
+      "run": "1-js",
+      "driver": "js",
+      "exe_bytes": 2789856,
+      "sha256": "3c06ad7ff0f527c6778fdb9562e2ebfe54170d8b2e1c45765978b2f1a1092f04",
+      "footprint_mib": 19.563438415527344,
+      "rss_mib": 83.984375,
+      "cpu_pct": 4.2879526644820934e-05,
+      "seconds": 120.019981625,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    },
+    {
+      "run": "2-js",
+      "driver": "js",
+      "exe_bytes": 2789856,
+      "sha256": "3c06ad7ff0f527c6778fdb9562e2ebfe54170d8b2e1c45765978b2f1a1092f04",
+      "footprint_mib": 18.407188415527344,
+      "rss_mib": 84.296875,
+      "cpu_pct": 0.0002500610199916124,
+      "seconds": 120.02350466700001,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    },
+    {
+      "run": "2-rust",
+      "driver": "rust",
+      "exe_bytes": 1886016,
+      "sha256": "efc3213ffefce4c93878c94f5ebd7c7ce61b62a4850ad2d639d8798a81761301",
+      "footprint_mib": 18.891563415527344,
+      "rss_mib": 83.046875,
+      "cpu_pct": 0.003357288460801617,
+      "seconds": 120.018998875,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    },
+    {
+      "run": "3-rust",
+      "driver": "rust",
+      "exe_bytes": 1886016,
+      "sha256": "efc3213ffefce4c93878c94f5ebd7c7ce61b62a4850ad2d639d8798a81761301",
+      "footprint_mib": 17.719688415527344,
+      "rss_mib": 82.71875,
+      "cpu_pct": 0.0002700940358088676,
+      "seconds": 120.02042141700001,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    },
+    {
+      "run": "3-js",
+      "driver": "js",
+      "exe_bytes": 2789856,
+      "sha256": "3c06ad7ff0f527c6778fdb9562e2ebfe54170d8b2e1c45765978b2f1a1092f04",
+      "footprint_mib": 20.079063415527344,
+      "rss_mib": 84.5,
+      "cpu_pct": 7.80406227920829e-05,
+      "seconds": 120.0195445,
+      "missed_intervals": 0,
+      "missed_polls": 0
+    }
+  ],
+  "medians": {
+    "rust": {
+      "n": 3,
+      "footprint_mib": 18.891563415527344,
+      "footprint_range_mib": [
+        17.719688415527344,
+        19.250938415527344
+      ],
+      "rss_mib": 82.828125,
+      "cpu_pct": 0.003357288460801617,
+      "cpu_range_pct": [
+        0.0002700940358088676,
+        0.0640500655290728
+      ]
+    },
+    "js": {
+      "n": 3,
+      "footprint_mib": 19.563438415527344,
+      "footprint_range_mib": [
+        18.407188415527344,
+        20.079063415527344
+      ],
+      "rss_mib": 84.296875,
+      "cpu_pct": 7.80406227920829e-05,
+      "cpu_range_pct": [
+        4.2879526644820934e-05,
+        0.0002500610199916124
+      ]
+    }
+  },
+  "hosted_context": {
+    "source": "https://github.com/HeyVasily/rust-desktop-comparison/tree/de1603be20929b3b9d1545b1d401ba1da6e4e77d/measurements/native-47979545560",
+    "measured_commit": "7d36996295a5f87697a82e6036f53eb98bfe73d9",
+    "profile": "desktop-integrated",
+    "platform": "macOS 15.8.2 arm64, Apple M1 (Virtual)",
+    "rust": "1.100.1",
+    "scale": 1,
+    "logical_client": [
+      960,
+      640
+    ],
+    "note": "Separate hardware, backing scale and startup checks. Executable sizes exclude separate runtimes.",
+    "results": {
+      "slint": {
+        "exe_bytes": 12259968,
+        "n": 3,
+        "footprint_mib": 16.3927001953125,
+        "footprint_range_mib": [
+          16.34576416015625,
+          16.42388916015625
+        ],
+        "rss_mib": 98.90625,
+        "cpu_pct": 0.0011897836244925788,
+        "cpu_range_pct": [
+          0.0,
+          0.0020882391893773853
+        ]
+      },
+      "gpui_bare": {
+        "exe_bytes": 8768336,
+        "n": 3,
+        "footprint_mib": 25.7833251953125,
+        "footprint_range_mib": [
+          24.126953125,
+          30.330078125
+        ],
+        "rss_mib": 59.890625,
+        "cpu_pct": 0.0,
+        "cpu_range_pct": [
+          0.0,
+          0.0008648749017650134
+        ]
+      },
+      "gpui": {
+        "exe_bytes": 20807472,
+        "n": 3,
+        "footprint_mib": 28.11126708984375,
+        "footprint_range_mib": [
+          26.17376708984375,
+          29.84576416015625
+        ],
+        "rss_mib": 65.515625,
+        "cpu_pct": 0.002082776241834482,
+        "cpu_range_pct": [
+          0.0004791136830100424,
+          0.0023866542105589424
+        ]
+      },
+      "qt": {
+        "exe_bytes": 98888,
+        "n": 3,
+        "footprint_mib": 28.361572265625,
+        "footprint_range_mib": [
+          27.6741943359375,
+          28.62738037109375
+        ],
+        "rss_mib": 101.609375,
+        "cpu_pct": 0.00148797760836026,
+        "cpu_range_pct": [
+          0.0006416531845702518,
+          0.0018389294116606088
+        ]
+      },
+      "gpui_fast": {
+        "exe_bytes": 22818288,
+        "n": 3,
+        "footprint_mib": 28.54888916015625,
+        "footprint_range_mib": [
+          26.68939208984375,
+          33.158203125
+        ],
+        "rss_mib": 67.671875,
+        "cpu_pct": 0.0,
+        "cpu_range_pct": [
+          0.0,
+          0.0010658125017590856
+        ]
+      },
+      "egui": {
+        "exe_bytes": 7281600,
+        "n": 3,
+        "footprint_mib": 30.73638916015625,
+        "footprint_range_mib": [
+          29.83001708984375,
+          32.1427001953125
+        ],
+        "rss_mib": 99.140625,
+        "cpu_pct": 0.0010315249561751569,
+        "cpu_range_pct": [
+          0.00035744627761492034,
+          0.003728921582502589
+        ]
+      },
+      "tauri": {
+        "exe_bytes": 6581232,
+        "n": 3,
+        "footprint_mib": 45.1927490234375,
+        "footprint_range_mib": [
+          45.192626953125,
+          45.5367431640625
+        ],
+        "rss_mib": 148.84375,
+        "cpu_pct": 0.044421498919020495,
+        "cpu_range_pct": [
+          0.0220822781909919,
+          0.04453053637924259
+        ]
+      },
+      "gtk": {
+        "exe_bytes": 455152,
+        "n": 0,
+        "reason": "GTK failed the live appearance check in all repetitions."
+      }
+    }
+  }
+}
