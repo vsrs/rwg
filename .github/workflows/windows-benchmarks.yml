@@ -1,0 +1,113 @@
+name: Windows benchmarks
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - '**'
+      - '!site/**'
+      - 'site/examples/desktop-comparison/**'
+  pull_request:
+    paths:
+      - '**'
+      - '!site/**'
+      - 'site/examples/desktop-comparison/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  budget:
+    name: Windows perf budget
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run -p xtask -- bench --check
+
+  yards:
+    name: Yards (${{ github.event_name == 'workflow_dispatch' && 'full' || 'quick' }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: site/examples/desktop-comparison -> ../../../target
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install probe dependencies
+        run: python -m pip install psutil==7.2.2 Pillow==12.1.1
+      - name: Test and build Rust and JavaScript separately
+        run: ./site/examples/desktop-comparison/build.ps1 -Test
+      - name: Download the pinned comparison probe
+        working-directory: site/examples/desktop-comparison
+        run: |
+          $revision = python -c "import measure; print(measure.REVISION)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $probe = Join-Path $env:RUNNER_TEMP 'yards-probe'
+          New-Item -ItemType Directory -Path $probe | Out-Null
+          foreach ($file in 'native_probe.py', 'desktop_probe.py') {
+            $url = "https://raw.githubusercontent.com/HeyVasily/rust-desktop-comparison/$revision/tools/$file"
+            Invoke-WebRequest -Uri $url -OutFile "$probe/$file" -MaximumRetryCount 3
+          }
+      - name: Measure executable size and working set
+        run: |
+          # measure.py verifies both probe hashes before starting either app.
+          $mode = @('--quick')
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $mode = @('--pairs', '3') }
+          python site/examples/desktop-comparison/measure.py "$env:RUNNER_TEMP/yards-probe" --output "$env:RUNNER_TEMP/yards-results" @mode
+      - name: Verify the visible client and summarize Windows measurements
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          from PIL import Image
+
+          # A stationary covering window can produce identical captures.
+          # Sample the two selected rows and Refresh away from label ink.
+          def fills(path):
+              with Image.open(path) as image:
+                  return [image.getpixel((round(x * image.width / 960), round(y * image.height / 640)))[:3]
+                          for x, y in ((150, 100), (450, 100), (728, 578))]
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "yards-results" / "summary.json"
+          data = json.loads(path.read_text(encoding="utf-8"))
+          quick = os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch"
+          pairs = 1 if quick else 3
+          drivers = sorted(r["driver"] for r in data["runs"])
+          if data["diagnostic_only"] != quick or drivers != ["js"] * pairs + ["rust"] * pairs:
+              raise SystemExit("Unexpected Yards mode or run count")
+          themes = [fills(f"target/shots/yards-rust-{theme}.png") for theme in ("light", "dark")]
+          for run in data["runs"]:
+              # measure.py already checked all frames of this run for equality.
+              if fills(path.parent / run["run"] / "diagnostic.png") not in themes:
+                  raise SystemExit(f"Unexpected or obscured Yards client in {run['run']}")
+
+          label = "Quick diagnostic (10 seconds per build)" if quick else "Full comparison (3 x 120 seconds per build)"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              print(f"## Yards - {label}\n", file=out)
+              print("| Build | EXE bytes | Private WS (MiB) | Total WS (MiB) | Missed intervals |", file=out)
+              print("| --- | ---: | ---: | ---: | ---: |", file=out)
+              for driver, name in (("rust", "Rust"), ("js", "JavaScript")):
+                  runs = [r for r in data["runs"] if r["driver"] == driver]
+                  m = data["medians"][driver]
+                  print(f"| {name} | {runs[0]['exe_bytes']:,} | {m['private_mib']:.3f} | "
+                        f"{m['ws_mib']:.3f} | {sum(r['missed'] for r in runs)} |", file=out)
+      - name: Save Yards measurements
+        uses: actions/upload-artifact@v7
+        with:
+          name: yards-windows-${{ github.event_name == 'workflow_dispatch' && 'full' || 'quick' }}
+          path: ${{ runner.temp }}/yards-results/summary.json
+          retention-days: 14
+          if-no-files-found: error

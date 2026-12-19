@@ -71,6 +71,7 @@ The runner checks the 960 x 640 logical client, initial state, sample
 count, cleanup and PNG consistency. Inspect the images for occlusion
 even if all frames match. Each invocation writes logs, images and raw
 outcomes under `target/shots/desktop-comparison/<timestamp>`.
+Use `--output <directory>` to choose a new directory for the run.
 
 Use `--quick` for the diagnostic alone, `--pairs 1` for one complete
 pair or `--driver rust` or `--driver js` for one controller.
@@ -85,3 +86,17 @@ isolated clipboard and render each theme off screen.
 The [desktop integration checks](https://github.com/HeyVasily/rust-desktop-comparison/blob/de1603be20929b3b9d1545b1d401ba1da6e4e77d/docs/desktop-integration.md)
 also change the system appearance and overwrite the system clipboard.
 Reserve those checks for a disposable session. This runner leaves them off.
+
+## Windows CI
+
+The [Windows benchmarks workflow](../../../.github/workflows/windows-benchmarks.yml)
+runs `build.ps1 -Test` and `measure.py` with `--quick` on pushes and pull
+requests. To repeat the full comparison, run the workflow manually.
+It uses `--pairs 3` and the same pinned upstream scripts. CI samples
+the two selected rows and the Refresh button to detect covered windows.
+This check can miss partial overlaps.
+
+See the job summary for EXE bytes, private and total working set in MiB
+and missed sample intervals. A successful job keeps only `summary.json`
+as a downloadable artifact for 14 days. The measurements have no size
+or memory thresholds. The separate engine benchmark enforces its budget.

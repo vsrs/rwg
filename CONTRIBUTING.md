@@ -34,6 +34,13 @@ records the median of three runs under `target/` (override the directory
 with `RWG_BENCH_DIR`). The last checks the committed
 [budget](xtask/perf-budget.jsonl). Explain changes to the budget.
 
+The [Windows benchmarks workflow](.github/workflows/windows-benchmarks.yml) checks
+the same budget as Linux and measures the executable size and working
+set of both [Yards builds](site/examples/desktop-comparison/README.md#measure-on-windows)
+on a separate runner. Pushes to main or master and pull requests run the
+quick diagnostic. Site-only changes are skipped unless they touch Yards.
+Use **Run workflow** in GitHub Actions for the full three pairs.
+
 For native input checks, run `cargo run -p xtask -- gui-smoke` on an
 idle desktop. The driver opens test windows and sends real input.
 

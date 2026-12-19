@@ -64,6 +64,7 @@ def measure(probe, out, driver, quick):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("probe", type=Path, help="directory with the two upstream scripts")
+    parser.add_argument("--output", type=Path, help="new directory for this run's results")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--quick", action="store_true", help="one diagnostic per binary")
     mode.add_argument("--pairs", type=int, default=3, choices=(1, 2, 3),
@@ -75,7 +76,7 @@ def main():
     for filename, expected in HASHES.items():
         if digest(args.probe / filename) != expected:
             parser.error(f"unexpected {filename}, use upstream revision {REVISION}")
-    out = ROOT / "target/shots/desktop-comparison" / time.strftime("%Y%m%d-%H%M%S")
+    out = args.output or ROOT / "target/shots/desktop-comparison" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     print(out, flush=True)
     drivers = [args.driver] if args.driver else list(APPS)
