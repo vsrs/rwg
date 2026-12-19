@@ -43,7 +43,7 @@ rust-embed = ["rwg-resources/rust-embed", "dep:rwg-embed-macros"]
 # Native receiving and typed payload hooks, on by default (ADR-0302).
 # Independent of script; forwards only to hosts already enabled.
 system-drag-drop = ["rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop"]
-system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs"]
+system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs", "rwg-mac?/system-dialogs"]
 default = ["a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
 # Accessibility (ADR-0201): the document's accessibility tree, and with
 # `win` UI Automation, so screen readers read and drive the window. On by

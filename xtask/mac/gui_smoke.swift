@@ -10,7 +10,7 @@
 //
 //   gui_smoke <smoke binary> <windows binary> <screenshot dir> <titlebar-system binary>
 //             <dialog binary> <titlebar-sidebar binary> <split-button binary>
-//             <calculator binary>
+//             <calculator binary> <system-dialogs binary>
 //
 // Needs the terminal (or the editor running it) to have Accessibility
 // (input, AX) and Screen Recording (screenshots) rights. Run it on an idle
@@ -47,9 +47,9 @@ final class App {
     private var partial = ""
     private let lock = NSLock()
 
-    init(_ path: String, appearance: String? = nil) throws {
+    init(_ path: String, appearance: String? = nil, arguments: [String] = ["--gui-smoke"]) throws {
         process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["--gui-smoke"]
+        process.arguments = arguments
         if let appearance { process.arguments!.append("--gui-smoke-" + appearance.lowercased()) }
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -605,6 +605,24 @@ func calculator(_ path: String, _ appearance: String) {
     step("native Cmd+W still closes", poll(3) { app.process.isRunning ? nil : true } ?? false)
 }
 
+// Only press Cancel inside this example's accessibility tree. The result
+// also verifies that JS promises and Rust callbacks survive the modal loop.
+func systemDialogs(_ path: String) {
+    for (mode, expected) in [("js-open", "js result null"),
+                             ("rust-save-async", "rust result Ok(None)"),
+                             ("js-folder-async-multiple", "js result null")] {
+        guard let app = try? App(path, arguments: [mode, "-AppleLanguages", "(en)"]) else {
+            step("launch " + mode, false); continue
+        }
+        defer { if app.process.isRunning { app.process.terminate() } }
+        guard let cancel = axButton(app, "Cancel") else {
+            step("native panel " + mode, false); continue
+        }
+        _ = AXUIElementPerformAction(cancel, kAXPressAction as CFString)
+        step("cancel " + mode, app.line("DIALOG " + expected))
+    }
+}
+
 print("trusted for accessibility:", AXIsProcessTrusted())
 guard AXIsProcessTrusted() else {
     print("gui-smoke: grant Accessibility to the terminal/editor, then rerun")
@@ -619,6 +637,7 @@ for appearance in ["Light", "Dark"] {
     split(CommandLine.arguments[7], appearance, CommandLine.arguments[8])
     calculator(CommandLine.arguments[8], appearance)
 }
+systemDialogs(CommandLine.arguments[9])
 print(failures == 0 ? "\ngui-smoke: all steps passed" : "\ngui-smoke: \(failures) step(s) FAILED")
 print("screenshots: " + shots)
 exit(failures == 0 ? 0 : 1)

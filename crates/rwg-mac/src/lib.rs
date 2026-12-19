@@ -49,6 +49,8 @@ mod platform;
 mod render;
 mod snapshot;
 mod system;
+#[cfg(feature = "system-dialogs")]
+mod system_dialogs;
 mod text;
 mod tooltip;
 mod view;

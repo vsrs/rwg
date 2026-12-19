@@ -112,7 +112,10 @@ const r = await window.showModal(`
 
 ## System file and folder dialogs
 
-For "open file", "save as", and "choose folder", rwg drives the OS's own pickers - enabled by the `system-dialogs` Cargo feature (on by default). The Windows host uses `IFileOpenDialog` / `IFileSaveDialog`, owned by the calling rwg window; other supplied hosts report `Unsupported`. The Rust API works without the `script` feature; with the feature off, these APIs are absent entirely.
+The `system-dialogs` Cargo feature (on by default) enables native file and folder pickers. The Rust API works without `script`.
+
+- Windows uses `IFileOpenDialog` and `IFileSaveDialog`, owned by the calling window.
+- macOS uses `NSOpenPanel` and `NSSavePanel`. Async calls open a sheet attached to the calling window. Synchronous calls open an application-modal panel.
 
 ### From JavaScript
 
@@ -143,6 +146,8 @@ const dest   = await window.saveFileAsync({
 | `path` | Absolute native path or `file:` URL (a folder, or an initial filename for file pickers; an existing directory for folder pickers). |
 | `name` | Initial filename, overriding the filename in `path`. |
 | `multiple` | Defaults to false; file open and folder selection, not save. |
+
+On macOS, AppKit combines extension patterns such as `*.txt` and `*.md` into one list. A catch-all (`*` or `*.*`) allows any file. Other wildcard patterns such as `report-*.txt` return `InvalidOptions`. The caption appears as the panel message.
 
 The dialog **selects paths only** - it doesn't load a document or write a file (the app implements file access itself), and Save keeps the native overwrite confirmation.
 

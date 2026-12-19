@@ -660,6 +660,10 @@ impl RwgView {
     /// queue. Nothing when the state is borrowed already (a nested call
     /// from AppKit) or the window is gone.
     pub(crate) fn with_state(&self, f: impl FnOnce(&mut WindowState, &RwgView)) {
+        #[cfg(feature = "system-dialogs")]
+        if crate::system_dialogs::modal() {
+            return;
+        }
         // a view's window: its owner's state (ADR-0254)
         if let Some(t) = self.ivars().target {
             if let Some(owner) = crate::platform::view_of(t.owner) {

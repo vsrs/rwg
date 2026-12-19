@@ -73,7 +73,11 @@ fn platform(mtm: MainThreadMarker) -> Rc<MacPlatform> {
 }
 
 /// Every window pumps: a load finished or a task was posted.
-fn wake() {
+pub(crate) fn wake() {
+    #[cfg(feature = "system-dialogs")]
+    if !crate::system_dialogs::modal() {
+        rwg_engine::window::run_pending();
+    }
     let views: Vec<Retained<RwgView>> = PLATFORM.with(|p| {
         p.get()
             .map(|p| p.windows.borrow().values().cloned().collect())
@@ -123,6 +127,30 @@ pub(crate) fn forget(window: Window) {
 }
 
 impl Platform for MacPlatform {
+    #[cfg(feature = "system-dialogs")]
+    fn file_dialog(
+        &self,
+        owner: Window,
+        kind: rwg_engine::system_dialogs::FileDialogKind,
+        options: &rwg_engine::system_dialogs::FileDialogOptions,
+    ) -> rwg_engine::system_dialogs::FileDialogResult {
+        crate::system_dialogs::show(self.mtm, owner, kind, options)
+    }
+    #[cfg(feature = "system-dialogs")]
+    fn file_dialog_async(
+        &self,
+        owner: Window,
+        kind: rwg_engine::system_dialogs::FileDialogKind,
+        options: rwg_engine::system_dialogs::FileDialogOptions,
+        done: rwg_engine::system_dialogs::FileDialogCompletion,
+    ) {
+        crate::system_dialogs::sheet(self.mtm, owner, kind, &options, done);
+    }
+    #[cfg(feature = "system-dialogs")]
+    fn cancel_file_dialog(&self, owner: Window) {
+        crate::system_dialogs::cancel(owner);
+    }
+
     fn prepare(&self, document: &mut Document) {
         prepare(document);
     }
@@ -456,6 +484,8 @@ pub fn run() -> Result<()> {
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);
     app.run();
+    #[cfg(feature = "system-dialogs")]
+    rwg_engine::window::run_pending();
     Ok(())
 }
 
