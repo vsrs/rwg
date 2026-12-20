@@ -49,6 +49,39 @@ impl FrameClock {
     }
 }
 
+/// Automatic blinking uses the poll timeout independently of the animation
+/// clock. A change of field or editing activity grants a full visible phase.
+#[derive(Default)]
+struct CaretTimer(Option<(rwg_engine::CaretBlink, Instant)>);
+
+impl CaretTimer {
+    fn sync(&mut self, doc: &Document, visible: bool, now: Instant) {
+        let wanted = visible.then(|| doc.caret_blink()).flatten();
+        if self.0.map(|(blink, _)| blink) != wanted {
+            self.0 =
+                wanted.map(|blink| (blink, now + blink.interval.max(Duration::from_millis(1))));
+        }
+    }
+
+    fn tick(&mut self, doc: &mut Document, now: Instant) -> bool {
+        let Some((blink, deadline)) = self.0 else {
+            return false;
+        };
+        if now < deadline {
+            return false;
+        }
+        // Input can arrive at the deadline, before this frame's pump.
+        self.0 = None;
+        doc.caret_blink() == Some(blink) && doc.blink_caret()
+    }
+
+    fn timeout(&self, now: Instant) -> i32 {
+        self.0.map_or(i32::MAX, |(_, at)| {
+            (at.saturating_duration_since(now).as_secs_f64() * 1000.).ceil() as i32
+        })
+    }
+}
+
 struct View {
     popup: Option<crate::popup::Popup>,
     menus: crate::menus::Menus,
@@ -72,6 +105,7 @@ struct View {
     exposed: bool,
     dirty: bool,
     clock: FrameClock,
+    caret: CaretTimer,
 }
 
 impl View {
@@ -151,6 +185,7 @@ impl View {
         }
         Ok(Self {
             clock: FrameClock::new(&mut doc, spec.frame_pacing),
+            caret: CaretTimer::default(),
             popup: None,
             menus: Default::default(),
             placement: spec.select_popup_placement,
@@ -297,9 +332,14 @@ impl View {
     fn frame(&mut self, win: Window) -> Result<i32, String> {
         let doc = &mut self.doc;
         // Input and script deadlines can pump independently between ticks.
-        let tick = self.clock.tick(doc, Instant::now());
-        let pump =
-            tick || self.dirty || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.);
+        let now = Instant::now();
+        let tick = self.clock.tick(doc, now);
+        let blink = self.caret.tick(doc, now);
+        let pump = tick
+            || blink
+            || self.dirty
+            || doc.needs_pump()
+            || doc.next_timer_in().is_some_and(|t| t <= 0.);
         let stats = if pump {
             doc.pump_timed(&mut self.text)
         } else {
@@ -368,7 +408,9 @@ impl View {
                     .ceil() as i32,
             )
         }
-        Ok(wait)
+        let now = Instant::now();
+        self.caret.sync(doc, self.visible && self.focused, now);
+        Ok(wait.min(self.caret.timeout(now)))
     }
 }
 
@@ -782,6 +824,39 @@ pub fn set_icon(window: Window, width: u32, height: u32, rgba: &[u8]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_caret_respects_activity_focus_and_manual_animation() {
+        let mut d = Document::new();
+        d.load_html("<input id=a style='caret-blink-time:150ms'><input id=b style='caret-animation:manual'>");
+        d.pump(&mut rwg_engine::CrudeText);
+        d.set_focus(d.query("#a"), false);
+        d.pump(&mut rwg_engine::CrudeText);
+        let mut timer = CaretTimer::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        timer.sync(&d, true, start);
+        assert_eq!(timer.timeout(start), 150);
+        assert!(!timer.tick(&mut d, at(149)));
+        d.text_input("x");
+        assert!(!timer.tick(&mut d, at(150)));
+        d.pump(&mut rwg_engine::CrudeText);
+        timer.sync(&d, true, at(150));
+        timer.sync(&d, true, at(250));
+        assert_eq!(timer.timeout(at(250)), 50);
+        assert!(timer.tick(&mut d, at(300)));
+        timer.sync(&d, true, at(300));
+        d.set_window_active(false);
+        timer.sync(&d, true, at(310));
+        assert_eq!(timer.timeout(at(310)), i32::MAX);
+        d.set_window_active(true);
+        timer.sync(&d, true, at(500));
+        assert_eq!(timer.timeout(at(500)), 150);
+        d.set_focus(d.query("#b"), false);
+        d.pump(&mut rwg_engine::CrudeText);
+        timer.sync(&d, true, at(510));
+        assert_eq!(timer.timeout(at(510)), i32::MAX);
+    }
 
     #[test]
     fn input_does_not_consume_or_postpone_timer_ticks() {
