@@ -2480,6 +2480,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rwg-test-drag-drop-disabled"
+version = "0.1.1"
+dependencies = [
+ "rwg",
+]
+
+[[package]]
 name = "rwg-text"
 version = "0.1.1"
 dependencies = [
