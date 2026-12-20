@@ -85,6 +85,7 @@ impl CaretTimer {
 struct View {
     popup: Option<crate::popup::Popup>,
     menus: crate::menus::Menus,
+    pointer: input::Pointer,
     placement: window::SelectPopupPlacement,
     owner: Option<Window>,
     modal: bool,
@@ -167,6 +168,7 @@ impl View {
             caret: CaretTimer::default(),
             popup: None,
             menus: Default::default(),
+            pointer: Default::default(),
             placement: spec.select_popup_placement,
             owner: spec.owner,
             modal: spec.modal,
@@ -221,6 +223,10 @@ impl View {
             return Ok(false);
         }
         for request in requests {
+            if matches!(request, ViewRequest::Close { root } | ViewRequest::PopupClose { root, .. } if self.pointer.scroll_view == Some(root))
+            {
+                self.pointer.end_scroll(&mut self.doc);
+            }
             match request {
                 ViewRequest::Open { root, title, modal } => {
                     let owner = self
@@ -301,6 +307,9 @@ impl View {
         }
         let doc = &mut self.doc;
         let view = dialog.map(|i| self.dialogs[i].root);
+        if matches!(e.get_type(), x::FocusOut | x::UnmapNotify) {
+            self.pointer.end_scroll(doc);
+        }
         if matches!(
             e.get_type(),
             x::ButtonPress | x::ButtonRelease | x::MotionNotify
@@ -391,7 +400,8 @@ impl View {
                     self.focus_changed = true;
                 }
                 x::MotionNotify => {
-                    if view.is_some()
+                    if self.pointer.scrolling()
+                        || view.is_some()
                         || !self.chrome.motion(
                             doc,
                             &self.surface,
@@ -400,7 +410,7 @@ impl View {
                             self.maximized,
                         )
                     {
-                        input::motion(doc, e.motion, self.scale)
+                        self.pointer.motion(doc, e.motion, self.scale)
                     }
                 }
                 x::LeaveNotify if doc.pointer_view() == view => {
@@ -410,7 +420,8 @@ impl View {
                     doc.pointer_left();
                 }
                 x::ButtonPress | x::ButtonRelease => {
-                    if view.is_some()
+                    if self.pointer.scrolling()
+                        || view.is_some()
                         || !self.chrome.button(
                             doc,
                             &self.surface,
@@ -420,7 +431,7 @@ impl View {
                             self.maximized,
                         )
                     {
-                        input::button(doc, e.button, self.scale, selection)
+                        self.pointer.button(doc, e.button, self.scale, selection)
                     }
                 }
                 x::KeyPress | x::KeyRelease => input::keyboard(
@@ -678,6 +689,7 @@ impl Host {
                     let View {
                         popup,
                         menus,
+                        pointer,
                         scale,
                         dialogs,
                         doc,
@@ -703,7 +715,7 @@ impl Host {
                             break;
                         }
                     }
-                    if menus.event(id, event, doc, *scale, &self.selection)? {
+                    if menus.event(id, event, doc, *scale, &self.selection, pointer)? {
                         view.sync_ime();
                         break;
                     }

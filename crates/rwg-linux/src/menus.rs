@@ -219,6 +219,7 @@ impl Menus {
         doc: &mut Document,
         scale: f32,
         selection: &Selection,
+        pointer: &mut input::Pointer,
     ) -> Result<bool, String> {
         let Some(panel) = self.0.iter_mut().find(|p| p.surface.window == id) else {
             return Ok(false);
@@ -237,7 +238,9 @@ impl Menus {
             }
         };
         let pos = Point::new(x as _, y as _);
-        let capture = doc.pointer_capture_element().and_then(|n| doc.view_of(n));
+        let capture = pointer
+            .scroll_view
+            .or_else(|| doc.pointer_capture_element().and_then(|n| doc.view_of(n)));
         let target = self
             .0
             .iter()
@@ -268,12 +271,12 @@ impl Menus {
                 let mut m = event.motion;
                 m.x = x - p.area.x as i32;
                 m.y = y - p.area.y as i32;
-                input::motion(doc, m, scale);
+                pointer.motion(doc, m, scale);
             } else {
                 let mut b = event.button;
                 b.x = x - p.area.x as i32;
                 b.y = y - p.area.y as i32;
-                input::button(doc, b, scale, selection);
+                pointer.button(doc, b, scale, selection);
                 if kind == x::ButtonRelease
                     && b.button == 1
                     && let Some(text) = doc.primary_selection()
