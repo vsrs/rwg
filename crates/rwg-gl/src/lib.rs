@@ -40,6 +40,34 @@ struct Region {
     h: i32,
 }
 impl Region {
+    fn empty(self) -> bool {
+        self.w == 0 || self.h == 0
+    }
+    fn intersection(self, other: Self) -> Self {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        Self {
+            x,
+            y,
+            w: ((self.x + self.w).min(other.x + other.w) - x).max(0),
+            h: ((self.y + self.h).min(other.y + other.h) - y).max(0),
+        }
+    }
+    fn include(&mut self, other: Self) {
+        if other.empty() {
+            return;
+        }
+        if self.empty() {
+            *self = other;
+            return;
+        }
+        let x = self.x.min(other.x);
+        let y = self.y.min(other.y);
+        self.w = (self.x + self.w).max(other.x + other.w) - x;
+        self.h = (self.y + self.h).max(other.y + other.h) - y;
+        self.x = x;
+        self.y = y;
+    }
     fn pixels(r: Rect, scale: f32, w: i32, h: i32) -> Self {
         if r.is_empty() {
             return Self::default();
@@ -207,7 +235,7 @@ impl Renderer {
         } else {
             damage.map_or(full, |r| Region::pixels(r, self.scale, self.w, self.h))
         };
-        if self.clip.w == 0 || self.clip.h == 0 {
+        if self.clip.empty() {
             return Ok(self.stats);
         }
         self.invalid = true;
@@ -270,7 +298,7 @@ impl Renderer {
         }
     }
     fn put(&mut self, mut r: Rect, k: Corners, c: Color, width: f32, kind: f32, data: [f32; 4]) {
-        if c.a == 0 || r.is_empty() || self.clip.w == 0 || self.clip.h == 0 {
+        if c.a == 0 || r.is_empty() || self.clip.empty() {
             return;
         }
         let mut m = self.transform;
@@ -284,6 +312,15 @@ impl Renderer {
         };
         if !bounds.intersects(self.clip.rect(self.scale)) {
             return;
+        }
+        // The stencil mask (kind 6) has color writes disabled. All other
+        // quads include the actual rasterized glyphs and shadow extents.
+        if self.state.depth != 0 && kind != 6. {
+            let ink = bounds.inflate(rwg_geom::Edges::all(1. / self.scale));
+            let pixels = Region::pixels(ink, self.scale, self.w, self.h);
+            self.targets[self.state.depth]
+                .dirty
+                .include(self.clip.intersection(pixels));
         }
         self.batch(m);
         let data = if kind == 0. || kind >= 6. {

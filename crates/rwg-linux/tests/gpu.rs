@@ -88,8 +88,72 @@ mod linux {
             let first = r.pixels()?;
             r.paint(None, white, draw)?;
             assert!(first == r.pixels()?);
-            effects(r)
+            effects(r)?;
+            opacity_layers(r)
         })
+    }
+
+    fn opacity_layers(r: &mut rwg_gl::Renderer) -> Result<(), String> {
+        use rwg_geom::Affine;
+        use rwg_gfx::*;
+        let white = Color::rgb(255, 255, 255);
+        let red = Color::rgb(255, 0, 0);
+        let blue = Color::rgb(0, 0, 255);
+        r.resize(150, 90, 1.5)?;
+        let draw = |g: &mut rwg_gl::Renderer, _| {
+            // Reuse a target first in a narrow clip, then across the
+            // window. No stale pixels may show between the two islands.
+            g.push_opacity(0.5);
+            g.push_clip_rect(Rect::new(0., 0., 20., 20.), Corners::uniform(4.));
+            g.fill_rect(Rect::new(0., 0., 80., 30.), red);
+            g.pop_clip();
+            g.pop_opacity();
+            g.push_opacity(0.5);
+            g.push_transform(Affine::translate(5.25, 30.25));
+            g.fill_rect(Rect::new(0., 0., 10., 10.), red);
+            g.push_opacity(0.5);
+            g.fill_rect(Rect::new(70., 0., 10., 10.), blue);
+            g.pop_opacity();
+            g.pop_transform();
+            g.pop_opacity();
+            g.push_opacity(0.5);
+            g.fill_path(
+                &Path::polyline(&[
+                    Point::new(70., 5.),
+                    Point::new(90., 5.),
+                    Point::new(70., 25.),
+                ]),
+                FillRule::NonZero,
+                blue,
+            );
+            g.pop_opacity();
+        };
+        // Seed the scratch texture with ink between the islands.
+        r.paint(None, white, |g, _| {
+            g.push_opacity(0.5);
+            g.fill_rect(Rect::new(40., 30., 10., 10.), red);
+            g.pop_opacity();
+        })?;
+        r.paint(None, white, draw)?;
+        let pixels = r.pixels()?;
+        let pixel = |x: usize, y: usize| &pixels[4 * (150 * y + x)..][..3];
+        assert_eq!(pixel(15, 15), [255, 127, 127]);
+        assert_eq!(pixel(15, 52), [255, 127, 127]);
+        assert_eq!(pixel(67, 52), [255, 255, 255]);
+        assert_eq!(pixel(120, 52), [191, 191, 255]);
+        assert_eq!(pixel(112, 15), [127, 127, 255]);
+        for area in [Rect::new(2., 2., 12., 12.), Rect::new(5., 25., 77., 15.)] {
+            r.paint(Some(area), white, draw)?;
+            assert!(pixels == r.pixels()?, "retained layer pixels at {area:?}");
+        }
+        let empty = r.paint(None, white, |g, _| {
+            g.push_opacity(0.5);
+            g.fill_rect(Rect::new(110., 0., 10., 10.), red);
+            g.pop_opacity();
+        })?;
+        assert_eq!(empty.draws, 0);
+        assert!(r.pixels()?.iter().all(|&b| b == 255));
+        Ok(())
     }
 
     fn effects(r: &mut rwg_gl::Renderer) -> Result<(), String> {
