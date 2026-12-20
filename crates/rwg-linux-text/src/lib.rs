@@ -55,9 +55,19 @@ fn size64(px: f32) -> i32 {
     (px * 64.).round().clamp(1., 65536.) as i32
 }
 
+struct CachedFace {
+    family: String,
+    weight: u16,
+    italic: bool,
+    // Zero for a primary face. Fontconfig returns a best match even when
+    // no font covers the requested code point. Remember that result too.
+    requested: u32,
+    font: FontFace,
+}
+
 #[derive(Default)]
 pub struct Text {
-    faces: Vec<(String, u16, bool, FontFace)>,
+    faces: Vec<CachedFace>,
     items: Vec<Item>,
     key: TextCacheKey,
 }
@@ -81,10 +91,13 @@ impl Text {
             .unwrap_or("")
             .trim()
             .trim_matches(['\'', '"']);
-        if let Some((_, _, _, f)) = self.faces.iter().find(|(n, w, i, f)| {
-            n == name && *w == weight && *i == italic && (cp == 0 || has(f, cp))
+        if let Some(entry) = self.faces.iter().find(|entry| {
+            entry.family == name
+                && entry.weight == weight
+                && entry.italic == italic
+                && (entry.requested == cp || (cp != 0 && has(&entry.font, cp)))
         }) {
-            return f.clone();
+            return entry.font.clone();
         }
         let family = CString::new(name).unwrap_or_default();
         let path = std::env::var_os("RWG_GL_SEGOE_DIR")
@@ -124,7 +137,13 @@ impl Text {
         if self.faces.len() >= 64 {
             self.faces.remove(0);
         }
-        self.faces.push((name.into(), weight, italic, f.clone()));
+        self.faces.push(CachedFace {
+            family: name.into(),
+            weight,
+            italic,
+            requested: cp,
+            font: f.clone(),
+        });
         f
     }
     fn styled(&mut self, s: &ComputedStyle) -> FontFace {
@@ -150,8 +169,13 @@ impl Text {
         // Neighbouring clusters in the same face must be shaped together.
         let mut segments: Vec<(usize, FontFace)> = Vec::new();
         for (start, g) in text.grapheme_indices(true) {
-            let first = g.chars().next().unwrap() as u32;
-            let selected = if (0x1f000..=0x1faff).contains(&first) || g.contains('\u{fe0f}') {
+            let ch = g.chars().next().unwrap();
+            let first = ch as u32;
+            // Preserve the original bytes and cluster offsets for HarfBuzz.
+            // Layout controls need no glyph, just as on the ASCII fast path.
+            let selected = if ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') {
+                handle.clone()
+            } else if (0x1f000..=0x1faff).contains(&first) || g.contains('\u{fe0f}') {
                 self.lookup("Noto Color Emoji", 400, false, first)
             } else if !has(&handle, first) {
                 self.lookup("sans-serif", 400, false, first)
@@ -343,6 +367,37 @@ fn has(f: &FontFace, cp: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn line_breaks_in_mixed_text_do_not_evict_fonts() {
+        let mut t = Text::default();
+        let s = ComputedStyle::initial();
+        let primary = t.styled(&s);
+        let text = "a\n\t\r\n\u{2028}b\u{2029}c";
+        for _ in 0..80 {
+            let shaped = t.shape(text, &s);
+            assert_eq!(shaped.runs.len(), 1);
+            assert_eq!(shaped.runs[0].face, primary);
+            assert_eq!(
+                shaped.clusters.last().unwrap().start as usize,
+                text.len() - 1
+            );
+        }
+        assert_eq!(t.faces.len(), 1);
+    }
+
+    #[test]
+    fn fallback_miss_is_cached_and_does_not_replace_primary() {
+        let mut t = Text::default();
+        let fallback = t.lookup("sans-serif", 400, false, 0x10ffff);
+        let primary = t.resolve("sans-serif", 400, false);
+        assert_ne!(fallback, primary);
+        for _ in 0..80 {
+            assert_eq!(t.lookup("sans-serif", 400, false, 0x10ffff), fallback);
+            assert_eq!(t.resolve("sans-serif", 400, false), primary);
+        }
+        assert_eq!(t.faces.len(), 2);
+    }
+
     #[test]
     #[ignore = "requires Noto Color Emoji"]
     fn family_emoji() {
