@@ -164,6 +164,12 @@ impl Document {
         self.inner.borrow_mut().window_views = on;
     }
 
+    /// Enable native HTML dialog windows independently of picker and tip views.
+    /// Hosts using [`Self::set_window_views`] already receive these requests.
+    pub fn set_dialog_views(&mut self, on: bool) {
+        self.inner.borrow_mut().dialog_views = on;
+    }
+
     /// Opt in to SplitButton windows alone. Hosts that already enable
     /// [`Self::set_window_views`] receive these requests automatically.
     /// This leaves the select and dialog presentation policies unchanged.

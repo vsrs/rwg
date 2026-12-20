@@ -309,6 +309,7 @@ pub struct DocInner {
     view_requests: Vec<ViewRequest>,
     /// The host shows views in windows (`Document::set_window_views`).
     window_views: bool,
+    dialog_views: bool,
     /// Host can display authored SplitButton views independently of pickers.
     split_popup_views: bool,
     /// The view the pointer events come from, `None` for the page.
@@ -615,6 +616,7 @@ impl DocInner {
             views: Vec::new(),
             view_requests: Vec::new(),
             window_views: false,
+            dialog_views: false,
             split_popup_views: false,
             pointer_view: None,
             hit_bounds: RefCell::new(None),

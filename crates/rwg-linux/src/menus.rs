@@ -19,7 +19,7 @@ struct Panel {
 #[derive(Default)]
 pub(crate) struct Menus(Vec<Panel>);
 
-fn work_area(c: &Connection, anchor: Rect) -> Rect {
+pub(crate) fn work_area(c: &Connection, anchor: Rect) -> Rect {
     let center = anchor.center();
     let (x, y, w, h) = c.monitor(Some((center.x as i32, center.y as i32)));
     let monitor = Rect::new(x as _, y as _, w as _, h as _);
@@ -74,50 +74,41 @@ impl Menus {
         }
     }
 
-    pub fn sync(
+    pub fn request(
         &mut self,
+        request: ViewRequest,
         page: &Surface,
         doc: &mut Document,
         text: &mut Text,
         scale: f32,
-    ) -> bool {
-        let requests = doc.take_view_requests();
-        if requests.is_empty() {
-            return false;
-        }
-        for request in requests {
-            match request {
-                ViewRequest::Popup {
-                    root,
-                    anchor,
-                    serial,
-                } if doc.is_popup_instance(root, serial) => {
-                    let result = self.open(page, doc, text, scale, (root, anchor, serial));
-                    match result {
-                        Ok(Some(panel)) => {
-                            if doc.popup_opened(root, serial) {
-                                self.0.push(panel);
-                            }
-                        }
-                        failure => {
-                            if let Err(error) = failure {
-                                eprintln!("X11 popup: {error}");
-                            }
-                            doc.popup_failed(root, serial);
+    ) {
+        match request {
+            ViewRequest::Popup {
+                root,
+                anchor,
+                serial,
+            } if doc.is_popup_instance(root, serial) => {
+                let result = self.open(page, doc, text, scale, (root, anchor, serial));
+                match result {
+                    Ok(Some(panel)) => {
+                        if doc.popup_opened(root, serial) {
+                            self.0.push(panel);
                         }
                     }
+                    failure => {
+                        if let Err(error) = failure {
+                            eprintln!("X11 popup: {error}");
+                        }
+                        doc.popup_failed(root, serial);
+                    }
                 }
-                ViewRequest::PopupClose { root, serial } => {
-                    self.0.retain(|p| (p.root, p.serial) != (root, serial));
-                    doc.popup_closed(root, serial);
-                }
-                // X11 only opts into SplitButton views.
-                _ => {}
             }
+            ViewRequest::PopupClose { root, serial } => {
+                self.0.retain(|p| (p.root, p.serial) != (root, serial));
+                doc.popup_closed(root, serial);
+            }
+            _ => {}
         }
-        // Measurement pumps the document. Replay the latest lists and poll
-        // once more for requests posted by lifecycle callbacks.
-        true
     }
 
     fn open(
@@ -128,9 +119,7 @@ impl Menus {
         scale: f32,
         (root, anchor, serial): (NodeId, NodeId, u64),
     ) -> Result<Option<Panel>, String> {
-        let Some(parent) = self.parent(page, doc.view_of(anchor)) else {
-            return Ok(None);
-        };
+        let parent = self.parent(page, doc.view_of(anchor)).unwrap_or(page);
         let Some(rect) = doc.viewport_rect_of(anchor) else {
             return Ok(None);
         };
@@ -200,11 +189,7 @@ impl Menus {
     ) {
         // X11 focus stays with the page. AT-SPI focus follows the DOM
         // control into the corresponding view's separate accessibility tree.
-        let focused = if self.0.is_empty() {
-            None
-        } else {
-            doc.focused().and_then(|node| doc.view_of(node))
-        };
+        let focused = doc.focused().and_then(|node| doc.view_of(node));
         page.update(doc, scale, None);
         page.focus(active && focused.is_none());
         for p in &mut self.0 {
