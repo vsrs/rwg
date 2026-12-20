@@ -72,6 +72,7 @@ members = [
     "examples/captions",
     "examples/calculator",
     "xtask",
+    "xtask/fixtures/drag-drop-disabled",
 ]
 # rwg's copies of rquickjs (ADR-0219): built as `rwg-script`'s path
 # dependencies, upstream's code - not members, so the workspace's tests,

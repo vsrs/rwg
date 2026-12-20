@@ -97,8 +97,8 @@ pub fn run(root: &Path) -> i32 {
         ),
         ("rwg-example-drag-drop", "drag-drop", Session::drop_steps),
         (
-            "rwg-example-drag-drop",
-            "drag-drop --feature-off",
+            "rwg-test-drag-drop-disabled",
+            "drag-drop-disabled",
             Session::drop_disabled_steps,
         ),
         (
@@ -166,9 +166,6 @@ pub fn run(root: &Path) -> i32 {
         build.args(["build", "-q", "-p", package]);
         if package == "rwg-example-fps" {
             build.args(["--features", "vsync"]);
-        }
-        if exe.ends_with(" --feature-off") {
-            build.arg("--no-default-features");
         }
         let ok = build.current_dir(root).status().is_ok_and(|s| s.success());
         if !ok {

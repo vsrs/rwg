@@ -10,13 +10,4 @@ name = "drag-drop"
 path = "src/main.rs"
 
 [dependencies]
-# Keep the usual UI features, but let this example's feature switch control
-# native drops even when rwg includes them in its default feature set.
-rwg = { path = "../../crates/rwg", default-features = false, features = [
-    "a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script",
-    "system-dialogs", "textarea", "win",
-] }
-
-[features]
-default = ["system-drag-drop"]
-system-drag-drop = ["rwg/system-drag-drop"]
+rwg = { path = "../../crates/rwg" }

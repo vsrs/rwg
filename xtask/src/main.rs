@@ -283,6 +283,10 @@ fn check_features() -> i32 {
             ],
         );
     }
+    // Building the example in a workspace can mask a missing native host.
+    for package in ["rwg-example-drag-drop", "rwg-test-drag-drop-disabled"] {
+        run(package, &["check", "-q", "-p", package]);
+    }
     // Test the owning crates separately; workspace feature unification can
     // otherwise hide a parser or builtin that leaks into the minimal build.
     for (package, features) in [

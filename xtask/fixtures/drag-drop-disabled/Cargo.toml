@@ -1,0 +1,16 @@
+[package]
+name = "rwg-test-drag-drop-disabled"
+version.workspace = true
+edition.workspace = true
+publish = false
+license-file.workspace = true
+
+[[bin]]
+name = "drag-drop-disabled"
+path = "main.rs"
+
+# Build this package alone so workspace feature unification cannot enable drops.
+[dependencies]
+rwg = { path = "../../../crates/rwg", default-features = false, features = [
+    "linux", "mac", "script", "win",
+] }
