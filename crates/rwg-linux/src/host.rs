@@ -2,7 +2,7 @@ use crate::{Surface, clipboard::Selection, input, surface::Connection};
 #[cfg(feature = "system-dialogs")]
 use rwg_engine::system_dialogs::*;
 use rwg_engine::{
-    Document, Window, WindowError, WindowPlacement, WindowSpec, host,
+    Document, FramePacing, Window, WindowError, WindowPlacement, WindowSpec, host,
     window::{self, Platform},
 };
 use rwg_geom::Size;
@@ -16,6 +16,38 @@ use std::{
     time::{Duration, Instant},
 };
 use x11_dl::xlib as x;
+
+struct FrameClock {
+    next: Instant,
+    pacing: FramePacing,
+}
+
+impl FrameClock {
+    fn new(doc: &mut Document, requested: FramePacing) -> Self {
+        doc.use_frame_clock();
+        Self {
+            next: Instant::now(),
+            // GLX currently has no display callback in this host.
+            pacing: match requested {
+                FramePacing::Uncapped => FramePacing::Uncapped,
+                FramePacing::Timer | FramePacing::Vsync => FramePacing::Timer,
+            },
+        }
+    }
+
+    fn tick(&mut self, doc: &mut Document, now: Instant) -> bool {
+        if now < self.next || !doc.animating() {
+            return false;
+        }
+        // Start-to-start pacing includes layout, replay and swap. A late
+        // frame samples the current time once, without replaying missed ticks.
+        if self.pacing == FramePacing::Timer {
+            self.next = now + Duration::from_millis(16);
+        }
+        doc.begin_animation_frame();
+        true
+    }
+}
 
 struct View {
     popup: Option<crate::popup::Popup>,
@@ -38,8 +70,7 @@ struct View {
     visible: bool,
     exposed: bool,
     dirty: bool,
-    next: Instant,
-    uncapped: bool,
+    clock: FrameClock,
 }
 
 impl View {
@@ -117,6 +148,7 @@ impl View {
             (x.XFlush)(d);
         }
         Ok(Self {
+            clock: FrameClock::new(&mut doc, spec.frame_pacing),
             popup: None,
             placement: spec.select_popup_placement,
             owner: spec.owner,
@@ -137,8 +169,6 @@ impl View {
             visible: true,
             exposed: true,
             dirty: true,
-            next: Instant::now(),
-            uncapped: spec.frame_pacing == rwg_engine::FramePacing::Uncapped,
         })
     }
     fn event(
@@ -258,9 +288,9 @@ impl View {
     }
     fn frame(&mut self, win: Window) -> Result<i32, String> {
         let doc = &mut self.doc;
-        let due = doc.next_timer_in().is_some_and(|t| t <= 0.)
-            || doc.animating() && Instant::now() >= self.next;
-        if self.dirty || doc.needs_pump() || due {
+        // Input and script deadlines can pump independently between ticks.
+        let tick = self.clock.tick(doc, Instant::now());
+        if tick || self.dirty || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.) {
             let stats = doc.pump_timed(&mut self.text);
             self.ime.sync(doc, self.focused, self.scale);
             #[cfg(feature = "a11y")]
@@ -272,12 +302,6 @@ impl View {
                 self.exposed = true;
                 self.dirty = false;
             }
-            self.next = Instant::now()
-                + if self.uncapped {
-                    Duration::ZERO
-                } else {
-                    Duration::from_millis(16)
-                };
         }
         if let Some(req) = doc.take_pending_select_popup() {
             self.popup =
@@ -297,11 +321,7 @@ impl View {
         }
         if self.visible && self.exposed {
             self.surface.swap()?;
-            doc.frame_rendered(if self.uncapped {
-                rwg_engine::FramePacing::Uncapped
-            } else {
-                rwg_engine::FramePacing::Timer
-            });
+            doc.frame_rendered(self.clock.pacing);
             self.exposed = false
         }
         let mut wait = doc
@@ -313,6 +333,7 @@ impl View {
         if doc.animating() {
             wait = wait.min(
                 (self
+                    .clock
                     .next
                     .saturating_duration_since(Instant::now())
                     .as_secs_f64()
@@ -723,6 +744,49 @@ pub fn set_icon(window: Window, width: u32, height: u32, rgba: &[u8]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_does_not_consume_or_postpone_timer_ticks() {
+        let mut doc = Document::new();
+        let mut clock = FrameClock::new(&mut doc, FramePacing::Vsync);
+        let start = clock.next;
+        let at = |ms| start + Duration::from_millis(ms);
+        assert_eq!(clock.pacing, FramePacing::Timer);
+        assert!(!clock.tick(&mut doc, start));
+        let count = Rc::new(Cell::new(0));
+        let calls = count.clone();
+        doc.animate(move |_, _| {
+            calls.set(calls.get() + 1);
+            true
+        });
+        assert!(clock.tick(&mut doc, start));
+        doc.pump(&mut rwg_engine::CrudeText);
+        assert!(!clock.tick(&mut doc, at(10)));
+        doc.pump(&mut rwg_engine::CrudeText);
+        assert_eq!(count.get(), 1);
+        assert!(clock.tick(&mut doc, at(16)));
+        doc.pump(&mut rwg_engine::CrudeText);
+        assert!(clock.tick(&mut doc, at(75)));
+        doc.pump(&mut rwg_engine::CrudeText);
+        assert_eq!(count.get(), 3);
+        assert!(!clock.tick(&mut doc, at(76)));
+        assert_eq!(clock.next, at(91));
+    }
+
+    #[test]
+    fn uncapped_animation_stops_when_callback_finishes() {
+        let mut doc = Document::new();
+        let mut clock = FrameClock::new(&mut doc, FramePacing::Uncapped);
+        let start = clock.next;
+        let mut first = true;
+        doc.animate(move |_, _| std::mem::take(&mut first));
+        for _ in 0..2 {
+            assert!(clock.tick(&mut doc, start));
+            doc.pump(&mut rwg_engine::CrudeText);
+        }
+        assert!(!clock.tick(&mut doc, start));
+    }
+
     #[test]
     #[ignore = "requires an isolated X11 server for the popup pointer grab"]
     fn owned_windows_and_select() {
