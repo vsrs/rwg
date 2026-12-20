@@ -1,5 +1,5 @@
 use crate::surface::Connection;
-use rwg_engine::{Code, Document, Key, Modifiers, MouseButton, NamedKey};
+use rwg_engine::{Code, Document, Key, Modifiers, MouseButton, NamedKey, SbAxis, ScrollbarPart};
 use rwg_geom::Point;
 use x11_dl::{keysym as k, xlib as x};
 
@@ -141,61 +141,188 @@ pub fn keyboard(
         doc.key_up(key, code, mods);
     }
 }
-pub fn motion(doc: &mut Document, e: x::XMotionEvent, scale: f32) {
-    let held = u8::from(e.state & x::Button1Mask != 0)
-        | (u8::from(e.state & x::Button3Mask != 0) * 2)
-        | (u8::from(e.state & x::Button2Mask != 0) * 4);
-    doc.pointer_moved(
-        Point::new(e.x as f32 / scale, e.y as f32 / scale),
-        modifiers(e.state),
-        held,
-    );
+
+/// X11's implicit button grab keeps delivering motion and release to the
+/// window that received the press, including outside its bounds. A menu
+/// chain shares one grab, so remember which panel owns the scrollbar.
+#[derive(Default)]
+pub(crate) struct Pointer {
+    pressed: Option<(ScrollbarPart, f32)>,
+    pub scroll_view: Option<rwg_dom::NodeId>,
 }
-pub fn button(
-    doc: &mut Document,
-    e: x::XButtonEvent,
-    scale: f32,
-    selection: &crate::clipboard::Selection,
-) {
-    let p = Point::new(e.x as f32 / scale, e.y as f32 / scale);
-    let mods = modifiers(e.state);
-    let down = e.type_ == x::ButtonPress;
-    let b = match e.button {
-        1 => MouseButton::Left,
-        2 => MouseButton::Middle,
-        3 => MouseButton::Right,
-        4..=7 => {
-            if down {
-                let delta = if e.button.is_multiple_of(2) {
-                    -48.
-                } else {
-                    48.
-                };
-                let (dx, dy) = if e.button >= 6 || mods.shift {
-                    (delta, 0.)
-                } else {
-                    (0., delta)
-                };
-                doc.wheel_notched(p, dx, dy, mods);
+
+fn along(axis: SbAxis, p: Point) -> f32 {
+    if axis == SbAxis::Y { p.y } else { p.x }
+}
+
+impl Pointer {
+    pub fn scrolling(&self) -> bool {
+        self.pressed.is_some()
+    }
+
+    pub fn end_scroll(&mut self, doc: &mut Document) -> bool {
+        let Some((part, _)) = self.pressed.take() else {
+            return false;
+        };
+        self.scroll_view = None;
+        if part.on_thumb {
+            doc.scrollbar_drag_end();
+        }
+        true
+    }
+
+    fn press(&mut self, doc: &mut Document, p: Point) -> bool {
+        if doc.pointer_capture_element().is_some() {
+            return false;
+        }
+        let Some(part) = doc.scrollbar_at(p) else {
+            return false;
+        };
+        // Pointer coordinates are local to the window. Keeping the initial
+        // difference preserves both the grab offset and any page scroll.
+        let grab = along(part.axis, p) - part.thumb_start;
+        self.scroll_view = doc.pointer_view();
+        self.pressed = Some((part, grab));
+        if !part.on_thumb
+            && let Some(g) = doc.scrollbar_geom(part.node)
+        {
+            let vertical = part.axis == SbAxis::Y;
+            let track = if vertical { g.v_track } else { g.h_track };
+            let mut step = 0.9 * if vertical { track.h } else { track.w };
+            let offset = if part.node == doc.document() {
+                0.
+            } else if let (Some(b), Some(v)) =
+                (doc.box_of(part.node), doc.viewport_rect_of(part.node))
+            {
+                if vertical { b.y - v.y } else { b.x - v.x }
+            } else {
+                0.
+            };
+            if grab + offset < 0. {
+                step = -step;
             }
+            if vertical {
+                doc.scroll_by(part.node, 0., step);
+            } else {
+                doc.scroll_by(part.node, step, 0.);
+            }
+        }
+        true
+    }
+
+    fn drag(&self, doc: &mut Document, p: Point) {
+        if let Some((part, grab)) = self.pressed
+            && part.on_thumb
+        {
+            doc.scrollbar_drag_to(part, along(part.axis, p) - grab);
+        }
+    }
+
+    pub fn motion(&mut self, doc: &mut Document, e: x::XMotionEvent, scale: f32) {
+        let held = u8::from(e.state & x::Button1Mask != 0)
+            | (u8::from(e.state & x::Button3Mask != 0) * 2)
+            | (u8::from(e.state & x::Button2Mask != 0) * 4);
+        let p = Point::new(e.x as f32 / scale, e.y as f32 / scale);
+        if held & 1 == 0 {
+            self.end_scroll(doc);
+        } else {
+            self.drag(doc, p);
+        }
+        doc.pointer_moved(p, modifiers(e.state), held);
+    }
+    pub fn button(
+        &mut self,
+        doc: &mut Document,
+        e: x::XButtonEvent,
+        scale: f32,
+        selection: &crate::clipboard::Selection,
+    ) {
+        let p = Point::new(e.x as f32 / scale, e.y as f32 / scale);
+        let mods = modifiers(e.state);
+        let down = e.type_ == x::ButtonPress;
+        let b = match e.button {
+            1 => MouseButton::Left,
+            2 => MouseButton::Middle,
+            3 => MouseButton::Right,
+            4..=7 => {
+                if down {
+                    let delta = if e.button.is_multiple_of(2) {
+                        -48.
+                    } else {
+                        48.
+                    };
+                    let (dx, dy) = if e.button >= 6 || mods.shift {
+                        (delta, 0.)
+                    } else {
+                        (0., delta)
+                    };
+                    doc.wheel_notched(p, dx, dy, mods);
+                }
+                return;
+            }
+            8 => MouseButton::Back,
+            9 => MouseButton::Forward,
+            _ => return,
+        };
+        if b == MouseButton::Left && (down && self.press(doc, p) || !down && self.end_scroll(doc)) {
             return;
         }
-        8 => MouseButton::Back,
-        9 => MouseButton::Forward,
-        _ => return,
-    };
-    if down {
-        doc.pointer_down(p, b, mods);
-    } else if b == MouseButton::Middle {
-        doc.middle_paste(p, mods, || selection.read_primary());
-    } else {
-        doc.pointer_up(p, b, mods);
+        if down {
+            doc.pointer_down(p, b, mods);
+        } else if b == MouseButton::Middle {
+            doc.middle_paste(p, mods, || selection.read_primary());
+        } else {
+            doc.pointer_up(p, b, mods);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn drag_scrollbars_and_page_the_track_inside_a_scrolled_page() {
+        let mut doc = Document::new();
+        let mut text = rwg_engine::CrudeText;
+        doc.set_viewport(rwg_geom::Size::new(280., 250.));
+        doc.load_html("<style>body{margin:0;height:900px}#s{width:160px;height:120px;overflow:auto}</style>\
+             <div style='height:300px'></div><div id=s><div style='width:620px;height:600px'></div></div>");
+        doc.pump(&mut text);
+        let page = doc.document();
+        doc.scroll_by(page, 0., 280.);
+        doc.pump(&mut text);
+        let s = doc.query("#s").unwrap();
+        let mut bars = Pointer::default();
+        let g = doc.scrollbar_geom(s).unwrap();
+        let local = |p: Point| Point::new(p.x, p.y - 280.);
+        let p = local(g.v_thumb.center());
+        assert!(bars.press(&mut doc, p));
+        bars.drag(&mut doc, p);
+        assert!(doc.scroll_offset(s).y < 0.01);
+        bars.drag(&mut doc, Point::new(-20., 350.));
+        assert!(bars.end_scroll(&mut doc));
+        doc.pump(&mut text);
+        assert!(doc.scroll_offset(s).y > 450.);
+        let above = local(g.v_track.center());
+        assert!(bars.press(&mut doc, above));
+        assert!(bars.end_scroll(&mut doc));
+        doc.pump(&mut text);
+        let after = doc.scroll_offset(s).y;
+        assert!((300.0..450.).contains(&after));
+        assert!(bars.press(&mut doc, local(g.h_thumb.center())));
+        bars.drag(&mut doc, Point::new(360., -10.));
+        bars.end_scroll(&mut doc);
+        doc.pump(&mut text);
+        assert!(doc.scroll_offset(s).x > 430.);
+        assert_eq!(doc.scroll_offset(s).y, after);
+        assert_eq!(doc.scroll_offset(page).y, 280.);
+        let track = doc.scrollbar_geom(s).unwrap().v_track;
+        let below = local(Point::new(track.center().x, track.bottom() - 1.));
+        assert!(bars.press(&mut doc, below));
+        bars.end_scroll(&mut doc);
+        doc.pump(&mut text);
+        assert!(doc.scroll_offset(s).y > after);
+    }
     #[test]
     fn layout_and_position() {
         assert_eq!(key(0x06c1).ch(), Some('а'));
