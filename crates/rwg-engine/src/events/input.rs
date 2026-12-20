@@ -526,6 +526,46 @@ impl crate::Document {
     /// `:active`, on a press+release over the same element fires `click`, and
     /// releases any implicit pointer capture.
     pub fn pointer_up(&mut self, pos: Point, button: MouseButton, mods: Modifiers) -> bool {
+        self.release_button(pos, button, mods);
+        self.needs_pump()
+    }
+
+    /// Release the middle button on a host with a primary selection. Only
+    /// request text for an uncancelled auxiliary click on an editable field.
+    pub fn middle_paste(
+        &mut self,
+        pos: Point,
+        mods: Modifiers,
+        read: impl FnOnce() -> Option<String>,
+    ) {
+        let Some(node) = self.release_button(pos, MouseButton::Middle, mods) else {
+            return;
+        };
+        let editable = {
+            let d = self.inner.borrow();
+            d.behaviors.get(&node).is_some_and(|list| {
+                list.iter()
+                    .any(|a| a.ctl.text_input(node, &d.dom).is_some())
+            })
+        };
+        if editable && let Some(text) = read() {
+            self.set_focus(Some(node), false);
+            if self
+                .text_input_state()
+                .is_some_and(|state| state.node == node)
+            {
+                self.clipboard_event(node, EventKind::Paste, Some(text));
+            }
+        }
+    }
+
+    // Return the target of an uncancelled auxclick for host default actions.
+    fn release_button(
+        &mut self,
+        pos: Point,
+        button: MouseButton,
+        mods: Modifiers,
+    ) -> Option<NodeId> {
         self.prune_interaction();
         self.interaction.mouse = pos;
         let target = self.effective_target(pos);
@@ -591,9 +631,10 @@ impl crate::Document {
             && let (Some(t), Some(p)) = (target, press)
             && t == p
         {
-            self.dispatch_event(
+            let prevented = self.dispatch_event(
                 Event::new(EventKind::AuxClick, t).with_data(mouse_data(pos, button, 0, mods, 1)),
             );
+            return (!prevented).then_some(t);
         }
         // implicit pointer-capture release on button up
         if button == MouseButton::Left
@@ -601,7 +642,7 @@ impl crate::Document {
         {
             self.release_pointer_capture(pc);
         }
-        self.needs_pump()
+        None
     }
 
     // --- pointer capture -----------------------------------------------
@@ -911,6 +952,9 @@ impl crate::Document {
         } else {
             None
         };
+        self.clipboard_event(node, ty, text);
+    }
+    fn clipboard_event(&mut self, node: NodeId, ty: EventKind, text: Option<String>) {
         let ev = self
             .dispatch(Event::new(ty, node).with_data(EventData::Clipboard(ClipboardData { text })));
         let text = match ev.data {
@@ -984,6 +1028,18 @@ impl crate::Document {
     /// drop the character that key produces (`WM_CHAR`), as browsers do.
     pub fn last_key_default_prevented(&self) -> bool {
         self.interaction.last_key_prevented
+    }
+
+    /// Read the focused control's primary selection on a selection gesture.
+    /// This does not fire a copy event or replace the regular clipboard.
+    pub fn primary_selection(&self) -> Option<String> {
+        let node = self.interaction.focus?;
+        let d = self.inner.borrow();
+        d.behaviors
+            .get(&node)?
+            .iter()
+            .find_map(|a| a.ctl.primary_selection(node, &d.dom))
+            .map(str::to_owned)
     }
 
     /// The focused element, if it takes text: its caret and whether it's a

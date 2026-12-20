@@ -33,7 +33,7 @@ pub struct DroppedFile {
     pub kind: DroppedFileKind,
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl DroppedFile {
     /// Native path lists do not reliably supply type attributes. Query metadata
     /// once per read, outside frames; never inspect contents or follow links.
@@ -65,11 +65,11 @@ mod mac;
 pub use mac::DataObject;
 
 // Portable engines can name the hook argument without depending on a host.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub struct DataObject {
     _private: (),
 }
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 impl DataObject {
     pub fn has_files(&self) -> bool {
         false
@@ -78,5 +78,28 @@ impl DataObject {
         Err(ClipboardError(
             "native data objects need a platform host".into(),
         ))
+    }
+}
+
+/// Local paths offered by a Linux drag source. Independent of CLIPBOARD.
+#[cfg(target_os = "linux")]
+#[derive(Clone)]
+pub struct DataObject(std::sync::Arc<[PathBuf]>);
+#[cfg(target_os = "linux")]
+impl DataObject {
+    pub fn from_local_paths(paths: Vec<PathBuf>) -> Result<Self, ClipboardError> {
+        if paths
+            .iter()
+            .any(|p| !p.is_absolute() || p.as_os_str().as_encoded_bytes().contains(&0))
+        {
+            return Err(ClipboardError("expected absolute local paths".into()));
+        }
+        Ok(Self(paths.into()))
+    }
+    pub fn has_files(&self) -> bool {
+        !self.0.is_empty()
+    }
+    pub fn files(&self) -> Result<Vec<DroppedFile>, ClipboardError> {
+        Ok(self.0.iter().cloned().map(DroppedFile::from_path).collect())
     }
 }

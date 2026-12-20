@@ -2097,3 +2097,41 @@ fn a_field_aligns_its_text() {
     let end = bar_x(&d).unwrap();
     assert!(end > bb.right() - 3.0, "at the new right edge: {end}");
 }
+
+#[test]
+fn primary_selection_is_cancellable_and_never_exposes_passwords() {
+    let ctrl = crate::Modifiers {
+        ctrl: true,
+        ..Default::default()
+    };
+    let mut d = Document::new();
+    d.set_viewport(rwg_geom::Size::new(300.0, 160.0));
+    d.load_html("<input id=f value=abc><input id=p type=password value=secret>");
+    d.pump(&mut crate::CrudeText);
+    let f = d.query("#f").unwrap();
+    d.set_focus(Some(f), true);
+    d.key_down('a', Code::KeyA, ctrl, false);
+    assert_eq!(d.primary_selection().as_deref(), Some("abc"));
+    let rect = d.viewport_rect_of(f).unwrap();
+    let pos = rwg_geom::Point::new(rect.x + 3., rect.y + 3.);
+    let press = |d: &mut Document| {
+        d.pointer_down(pos, crate::MouseButton::Middle, Default::default());
+    };
+    let listener = d.on(f, EventKind::AuxClick, |_, e| e.prevent_default());
+    press(&mut d);
+    d.middle_paste(pos, Default::default(), || {
+        panic!("cancelled click read PRIMARY")
+    });
+    d.remove_listener(listener);
+    let listener = d.on(f, EventKind::Paste, |_, e| e.prevent_default());
+    press(&mut d);
+    d.middle_paste(pos, Default::default(), || Some("refused".into()));
+    assert_eq!(d.primary_selection().as_deref(), Some("abc"));
+    d.remove_listener(listener);
+    press(&mut d);
+    d.middle_paste(pos, Default::default(), || Some("hello".into()));
+    assert_eq!(d.dom().get_attribute(f, "value"), Some("hello"));
+    d.set_focus(d.query("#p"), true);
+    d.key_down('a', Code::KeyA, ctrl, false);
+    assert_eq!(d.primary_selection(), None);
+}

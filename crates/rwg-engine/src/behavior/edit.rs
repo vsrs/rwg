@@ -965,6 +965,14 @@ impl Behavior for Edit {
         })
     }
 
+    fn primary_selection(&self, node: NodeId, dom: &rwg_dom::Dom) -> Option<&str> {
+        let selected = self.core.selected();
+        (!selected.is_empty()
+            && !dom.is_disabled(node)
+            && dom.input_kind(node) != Some(rwg_dom::InputKind::Password))
+        .then_some(selected)
+    }
+
     #[cfg(feature = "a11y")]
     fn field_text(&self, node: NodeId, dom: &Dom) -> Option<FieldText> {
         if !is_text_input(dom, node) || dom.input_kind(node) == Some(InputKind::Password) {

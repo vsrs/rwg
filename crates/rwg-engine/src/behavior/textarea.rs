@@ -1077,6 +1077,14 @@ impl Behavior for TextArea {
         (self.a11y_on && !self.geom_dirty).then_some(self.field_revision)
     }
 
+    fn primary_selection(&self, node: NodeId, dom: &rwg_dom::Dom) -> Option<&str> {
+        let selected = self.core.selected();
+        (!selected.is_empty()
+            && !dom.is_disabled(node)
+            && dom.input_kind(node) != Some(rwg_dom::InputKind::Password))
+        .then_some(selected)
+    }
+
     /// The text and the selection; the boxes and rows of the lines in
     /// view (ADR-0210, ADR-0212).
     #[cfg(feature = "a11y")]
