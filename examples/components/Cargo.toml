@@ -13,6 +13,6 @@ path = "src/main.rs"
 rwg = { path = "../../crates/rwg", default-features = false, features = ["a11y", "bidi", "grid", "rtl", "scheme-file", "script", "textarea"] }
 
 [dev-dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "linux"] }
 rwg-text = { path = "../../crates/rwg-text" }
 image = { workspace = true }

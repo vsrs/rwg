@@ -14,4 +14,4 @@ path = "src/main.rs"
 required-features = ["vsync"]
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "script"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "linux", "script"] }

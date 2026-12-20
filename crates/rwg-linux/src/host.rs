@@ -1,0 +1,800 @@
+use crate::{Surface, clipboard::Selection, input, surface::Connection};
+#[cfg(feature = "system-dialogs")]
+use rwg_engine::system_dialogs::*;
+use rwg_engine::{
+    Document, Window, WindowError, WindowPlacement, WindowSpec, host,
+    window::{self, Platform},
+};
+use rwg_geom::Size;
+use rwg_linux_text::Text;
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ffi::CString,
+    os::{fd::AsRawFd, unix::net::UnixDatagram},
+    rc::{Rc, Weak},
+    time::{Duration, Instant},
+};
+use x11_dl::xlib as x;
+
+struct View {
+    popup: Option<crate::popup::Popup>,
+    placement: window::SelectPopupPlacement,
+    owner: Option<Window>,
+    modal: bool,
+    maximized: bool,
+    restored: Size,
+    cursor: rwg_engine::CursorIcon,
+    #[cfg(feature = "a11y")]
+    access: crate::a11y::Accessibility,
+    ime: crate::ime::Input,
+    focused: bool,
+    surface: Surface,
+    doc: Document,
+    text: Text,
+    scale: f32,
+    pressed: [bool; 256],
+    position: (i32, i32),
+    visible: bool,
+    exposed: bool,
+    dirty: bool,
+    next: Instant,
+    uncapped: bool,
+}
+
+impl View {
+    fn new(
+        conn: Rc<Connection>,
+        mut doc: Document,
+        spec: &WindowSpec,
+        delete: x::Atom,
+        owner: Option<x::Window>,
+    ) -> Result<Self, String> {
+        doc.set_host_text_input(true);
+        let mut text = Text::default();
+        let scale = crate::scale_override().unwrap_or_else(|| conn.dpi_scale());
+        #[cfg(feature = "desktop")]
+        crate::desktop::apply(&mut doc);
+        let (x, d) = (&conn.x, conn.d);
+        let (sx, sy, sw, sh) = conn.monitor(owner.map(|id| conn.origin(id)));
+        let mut size = spec.size;
+        if spec.size_to_content {
+            let asked =
+                doc.content_size(&mut text, Size::new(sw as f32 / scale, sh as f32 / scale));
+            if let Some(w) = asked.width {
+                size.w = w * scale
+            }
+            if let Some(h) = asked.height {
+                size.h = h * scale
+            }
+        }
+        let (w, h) = (size.w.round().max(1.) as i32, size.h.round().max(1.) as i32);
+        let position = spec
+            .position
+            .unwrap_or((sx + (sw - w) / 2, sy + (sh - h) / 2));
+        let title = doc.title().unwrap_or_else(|| "rwg".into());
+        let mut surface = Surface::create(conn.clone(), &title, w, h, scale)?;
+        surface.draw(|r| {
+            r.set_fonts(Box::<Text>::default());
+            doc.set_viewport(r.size());
+            Ok(())
+        })?;
+        let win = surface.window;
+        #[cfg(feature = "system-drag-drop")]
+        conn.property32(win, conn.atom(c"XdndAware"), x::XA_ATOM, &[5]);
+        conn.hints(win, owner, spec.modal, spec.maximized);
+        if let Ok(t) = CString::new(title) {
+            conn.title(win, &t);
+        }
+        let mask = x::ExposureMask
+            | x::PropertyChangeMask
+            | x::StructureNotifyMask
+            | x::PointerMotionMask
+            | x::ButtonPressMask
+            | x::ButtonReleaseMask
+            | x::LeaveWindowMask
+            | x::FocusChangeMask
+            | x::KeyPressMask
+            | x::KeyReleaseMask;
+        // SAFETY: one valid XID and a one-element WM_PROTOCOLS list.
+        unsafe {
+            let mut protocol = delete;
+            let pid = std::process::id() as libc::c_ulong;
+            (x.XChangeProperty)(
+                d,
+                win,
+                conn.atom(c"_NET_WM_PID"),
+                x::XA_CARDINAL,
+                32,
+                x::PropModeReplace,
+                (&pid as *const libc::c_ulong).cast(),
+                1,
+            );
+            (x.XSetWMProtocols)(d, win, &mut protocol, 1);
+            (x.XSelectInput)(d, win, mask);
+            (x.XMoveWindow)(d, win, position.0, position.1);
+            (x.XMapWindow)(d, win);
+            (x.XFlush)(d);
+        }
+        Ok(Self {
+            popup: None,
+            placement: spec.select_popup_placement,
+            owner: spec.owner,
+            modal: spec.modal,
+            maximized: spec.maximized,
+            restored: doc.viewport(),
+            cursor: Default::default(),
+            #[cfg(feature = "a11y")]
+            access: crate::a11y::Accessibility::new(&doc),
+            ime: crate::ime::Input::new(d, win),
+            focused: false,
+            surface,
+            doc,
+            text,
+            scale,
+            pressed: [false; 256],
+            position,
+            visible: true,
+            exposed: true,
+            dirty: true,
+            next: Instant::now(),
+            uncapped: spec.frame_pacing == rwg_engine::FramePacing::Uncapped,
+        })
+    }
+    fn event(
+        &mut self,
+        win: Window,
+        e: x::XEvent,
+        protocols: x::Atom,
+        delete: x::Atom,
+        selection: &Selection,
+    ) -> Result<(), String> {
+        let doc = &mut self.doc;
+        // SAFETY: union members are read only for their X event tags.
+        unsafe {
+            match e.get_type() {
+                x::Expose => self.exposed = true,
+                x::MapNotify => {
+                    self.visible = true;
+                    self.exposed = true;
+                }
+                x::UnmapNotify => self.visible = false,
+                x::PropertyNotify
+                    if e.property.atom == self.surface.conn.atom(c"_NET_WM_STATE") =>
+                {
+                    let c = &self.surface.conn;
+                    let state = c.read32(self.surface.window, e.property.atom, x::XA_ATOM);
+                    self.maximized = state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_VERT"))
+                        && state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_HORZ"));
+                }
+                x::ConfigureNotify => {
+                    let c = e.configure;
+                    let conn = &self.surface.conn;
+                    let origin = conn.origin(self.surface.window);
+                    let extents: [i32; 4] = conn
+                        .read32(
+                            self.surface.window,
+                            conn.atom(c"_NET_FRAME_EXTENTS"),
+                            x::XA_CARDINAL,
+                        )
+                        .into_iter()
+                        .map(|n| n as i32)
+                        .collect::<Vec<_>>()
+                        .try_into()
+                        .unwrap_or_default();
+                    if !self.maximized {
+                        self.position = (origin.0 - extents[0], origin.1 - extents[2]);
+                    }
+                    #[cfg(feature = "a11y")]
+                    self.access.bounds(origin, c.width, c.height, extents);
+                    let size = self.surface.draw(|r| {
+                        r.resize(c.width, c.height, self.scale)?;
+                        Ok(r.size())
+                    })?;
+                    if !self.maximized {
+                        self.restored = size;
+                    }
+                    if size != doc.viewport() {
+                        doc.set_viewport(size);
+                        self.dirty = true
+                    }
+                }
+                x::ClientMessage
+                    if e.client_message.message_type == protocols
+                        && e.client_message.data.get_long(0) as x::Atom == delete =>
+                {
+                    if window::close_requested(win, doc) {
+                        win.close()
+                    }
+                }
+                x::FocusIn => {
+                    self.focused = true;
+                    doc.set_window_active(true);
+                    #[cfg(feature = "a11y")]
+                    self.access.adapter.update_window_focus_state(true);
+                }
+                x::FocusOut => {
+                    self.pressed.fill(false);
+                    self.focused = false;
+                    doc.set_window_active(false);
+                    #[cfg(feature = "a11y")]
+                    self.access.adapter.update_window_focus_state(false);
+                }
+                x::MotionNotify => input::motion(doc, e.motion, self.scale),
+                x::LeaveNotify => {
+                    doc.pointer_left();
+                }
+                x::ButtonPress
+                    if e.button.button == 1
+                        && doc.hit_test_chrome(rwg_geom::Point::new(
+                            e.button.x as f32 / self.scale,
+                            e.button.y as f32 / self.scale,
+                        )) == rwg_engine::events::ChromeHit::Drag =>
+                {
+                    let c = &self.surface.conn;
+                    (c.x.XUngrabPointer)(c.d, e.button.time);
+                    c.message(
+                        c.root(),
+                        self.surface.window,
+                        c"_NET_WM_MOVERESIZE",
+                        [e.button.x_root as _, e.button.y_root as _, 8, 1, 1],
+                    );
+                }
+                x::ButtonPress | x::ButtonRelease => {
+                    input::button(doc, e.button, self.scale, selection)
+                }
+                x::KeyPress | x::KeyRelease => input::keyboard(
+                    &self.surface.conn,
+                    doc,
+                    e.key,
+                    &mut self.pressed,
+                    &mut self.ime,
+                ),
+                _ => {}
+            }
+        }
+        self.ime.sync(doc, self.focused, self.scale);
+        Ok(())
+    }
+    fn frame(&mut self, win: Window) -> Result<i32, String> {
+        let doc = &mut self.doc;
+        let due = doc.next_timer_in().is_some_and(|t| t <= 0.)
+            || doc.animating() && Instant::now() >= self.next;
+        if self.dirty || doc.needs_pump() || due {
+            let stats = doc.pump_timed(&mut self.text);
+            self.ime.sync(doc, self.focused, self.scale);
+            #[cfg(feature = "a11y")]
+            self.access.update(doc, self.scale);
+            if stats.changed || self.dirty {
+                let damage = if self.dirty { None } else { stats.damage };
+                self.surface
+                    .draw(|r| r.replay(doc.display_list(), damage, doc.background()))?;
+                self.exposed = true;
+                self.dirty = false;
+            }
+            self.next = Instant::now()
+                + if self.uncapped {
+                    Duration::ZERO
+                } else {
+                    Duration::from_millis(16)
+                };
+        }
+        if let Some(req) = doc.take_pending_select_popup() {
+            self.popup =
+                crate::popup::Popup::open(&self.surface, doc, req, self.scale, self.placement)?;
+        }
+        let cursor = doc.cursor();
+        if self.cursor != cursor {
+            self.surface.conn.cursor(self.surface.window, cursor);
+            self.cursor = cursor;
+        }
+        if let Some(cmd) = doc.take_pending_chrome_command() {
+            self.surface.conn.chrome(self.surface.window, win, cmd);
+        }
+        if let Some(t) = doc.take_title_change().and_then(|s| CString::new(s).ok()) {
+            let c = &self.surface.conn;
+            c.title(self.surface.window, &t);
+        }
+        if self.visible && self.exposed {
+            self.surface.swap()?;
+            doc.frame_rendered(if self.uncapped {
+                rwg_engine::FramePacing::Uncapped
+            } else {
+                rwg_engine::FramePacing::Timer
+            });
+            self.exposed = false
+        }
+        let mut wait = doc
+            .next_timer_in()
+            .map_or(i32::MAX, |t| t.ceil().max(0.) as i32);
+        if doc.needs_pump() {
+            wait = 0
+        }
+        if doc.animating() {
+            wait = wait.min(
+                (self
+                    .next
+                    .saturating_duration_since(Instant::now())
+                    .as_secs_f64()
+                    * 1000.)
+                    .ceil() as i32,
+            )
+        }
+        Ok(wait)
+    }
+}
+
+struct Host {
+    #[cfg(feature = "system-drag-drop")]
+    drop_target: RefCell<crate::xdnd::Receiver>,
+    #[cfg(feature = "system-dialogs")]
+    dialogs: crate::dialogs::Dialogs,
+    ids: RefCell<HashMap<Window, x::Window>>,
+    conn: Rc<Connection>,
+    selection: Selection,
+    protocols: x::Atom,
+    delete: x::Atom,
+    views: RefCell<HashMap<Window, Rc<RefCell<View>>>>,
+    done: Cell<bool>,
+    failure: RefCell<Option<String>>,
+    wake: UnixDatagram,
+}
+impl Host {
+    fn new() -> Result<Self, String> {
+        let conn = Connection::open()?;
+        // SAFETY: request repeat presses without synthetic release events.
+        unsafe {
+            let mut supported = 0;
+            (conn.x.XkbSetDetectableAutoRepeat)(conn.d, 1, &mut supported);
+        }
+        let selection = Selection::new(conn.clone());
+        host::set_clipboard(selection.clone());
+        let (wake, tx) = UnixDatagram::pair().map_err(|e| e.to_string())?;
+        for s in [&wake, &tx] {
+            s.set_nonblocking(true).map_err(|e| e.to_string())?
+        }
+        host::set_waker(move || {
+            let _ = tx.send(&[1]);
+        });
+        Ok(Self {
+            #[cfg(feature = "system-dialogs")]
+            dialogs: Default::default(),
+            #[cfg(feature = "system-drag-drop")]
+            drop_target: Default::default(),
+            ids: Default::default(),
+            selection,
+            protocols: conn.atom(c"WM_PROTOCOLS"),
+            delete: conn.atom(c"WM_DELETE_WINDOW"),
+            conn,
+            views: Default::default(),
+            done: Cell::new(false),
+            failure: Default::default(),
+            wake,
+        })
+    }
+    fn view(&self, w: Window) -> Option<Rc<RefCell<View>>> {
+        self.views.borrow().get(&w).cloned()
+    }
+    fn modal_child(&self, owner: Window) -> Option<Window> {
+        self.views.borrow().iter().find_map(|(&w, v)| {
+            let view = v.borrow();
+            (view.modal && view.owner == Some(owner) && view.visible).then_some(w)
+        })
+    }
+    fn events(&self) -> Result<(), String> {
+        let (x, d) = (&self.conn.x, self.conn.d);
+        // Bound event work so pointer motion cannot starve the next frame.
+        for _ in 0..256 {
+            // SAFETY: XPending guards XNextEvent. XAnyEvent provides the
+            // common window field for the input/window events handled here.
+            let (event, id) = unsafe {
+                if (x.XPending)(d) == 0 {
+                    break;
+                }
+                let mut e: x::XEvent = std::mem::zeroed();
+                (x.XNextEvent)(d, &mut e);
+                if e.get_type() == x::MappingNotify {
+                    (x.XRefreshKeyboardMapping)(&mut e.mapping);
+                    continue;
+                }
+                if (x.XFilterEvent)(&mut e, 0) != 0 {
+                    let _guard = window::platform_enter();
+                    for v in self.views.borrow().values() {
+                        let View { ime, doc, .. } = &mut *v.borrow_mut();
+                        ime.flush(doc, None);
+                    }
+                    continue;
+                }
+                match e.get_type() {
+                    x::SelectionClear => {
+                        self.selection.clear(e.selection_clear.selection);
+                        continue;
+                    }
+                    x::PropertyNotify => self.selection.advance(e.property),
+                    x::DestroyNotify => self.selection.destroyed(e.destroy_window.window),
+                    _ => {}
+                }
+                if e.get_type() == x::SelectionRequest {
+                    self.selection.respond(e.selection_request);
+                    continue;
+                }
+                (e, e.any.window)
+            };
+            let _guard = window::platform_enter();
+            for (&win, v) in self.views.borrow().iter() {
+                {
+                    let mut view = v.borrow_mut();
+                    let View {
+                        popup,
+                        doc,
+                        surface,
+                        ..
+                    } = &mut *view;
+                    if let Some(p) = popup
+                        && (p.owns(id)
+                            || surface.window == id
+                                && matches!(
+                                    event.get_type(),
+                                    x::KeyPress | x::KeyRelease | x::FocusOut | x::UnmapNotify
+                                ))
+                    {
+                        if p.event(event, doc)? {
+                            *popup = None;
+                        }
+                        if !matches!(event.get_type(), x::FocusOut | x::UnmapNotify) {
+                            break;
+                        }
+                    }
+                }
+                if v.borrow().surface.window == id {
+                    if matches!(
+                        event.get_type(),
+                        x::ButtonPress
+                            | x::ButtonRelease
+                            | x::KeyPress
+                            | x::KeyRelease
+                            | x::MotionNotify
+                            | x::ClientMessage
+                            | x::FocusIn
+                    ) && let Some(child) = self.modal_child(win)
+                    {
+                        if matches!(
+                            event.get_type(),
+                            x::ButtonPress | x::FocusIn | x::ClientMessage
+                        ) {
+                            self.focus(child);
+                        }
+                        break;
+                    }
+                    #[cfg(feature = "system-drag-drop")]
+                    if matches!(event.get_type(), x::ClientMessage | x::SelectionNotify) {
+                        let scale = v.borrow().scale;
+                        self.drop_target
+                            .borrow_mut()
+                            .event(&self.conn, win, id, scale, &event);
+                    }
+                    let mut view = v.borrow_mut();
+                    view.event(win, event, self.protocols, self.delete, &self.selection)?;
+                    // SAFETY: union fields are read only under their corresponding tags.
+                    unsafe {
+                        if (event.get_type() == x::ButtonRelease && event.button.button == 1
+                            || event.get_type() == x::KeyRelease
+                                && event.key.state & (x::ShiftMask | x::ControlMask) != 0)
+                            && let Some(text) = view.doc.primary_selection()
+                        {
+                            self.selection.primary(&text);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+    fn pump(&self) -> Result<(), String> {
+        let mut fds = [self.conn.fd(), self.wake.as_raw_fd()].map(|fd| libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        });
+        loop {
+            if let Some(err) = self.failure.borrow_mut().take() {
+                return Err(err);
+            }
+            if self.done.get() {
+                return Ok(());
+            }
+            #[cfg(feature = "system-dialogs")]
+            {
+                self.dialogs.drain();
+                window::run_pending();
+                if self.done.get() {
+                    continue;
+                }
+            }
+            self.events()?;
+            let mut timeout = self.selection.timeout();
+            #[cfg(feature = "system-drag-drop")]
+            {
+                timeout = timeout.min(self.drop_target.borrow_mut().timeout(&self.conn));
+            }
+            {
+                let _guard = window::platform_enter();
+                for (&win, v) in self.views.borrow().iter() {
+                    timeout = timeout.min(v.borrow_mut().frame(win)?);
+                }
+            }
+            if self.done.get() || self.failure.borrow().is_some() {
+                continue;
+            }
+            // SAFETY: both fds remain open throughout this poll. Check Xlib's
+            // own queue after GL calls before waiting for socket activity.
+            unsafe {
+                if (self.conn.x.XPending)(self.conn.d) > 0 {
+                    continue;
+                }
+                if libc::poll(fds.as_mut_ptr(), 2, timeout) < 0 {
+                    let err = std::io::Error::last_os_error();
+                    if err.kind() != std::io::ErrorKind::Interrupted {
+                        return Err(err.to_string());
+                    }
+                }
+            }
+            if fds[1].revents != 0 {
+                while self.wake.recv(&mut [0u8; 16]).is_ok() {}
+            }
+        }
+    }
+}
+
+impl Platform for Host {
+    #[cfg(feature = "system-dialogs")]
+    fn file_dialog(&self, w: Window, k: FileDialogKind, o: &FileDialogOptions) -> FileDialogResult {
+        let id = self
+            .ids
+            .borrow()
+            .get(&w)
+            .copied()
+            .ok_or(SystemDialogError::NotReady)?;
+        crate::dialogs::choose(id, k, o, -1)
+    }
+    #[cfg(feature = "system-dialogs")]
+    fn file_dialog_async(
+        &self,
+        w: Window,
+        k: FileDialogKind,
+        o: FileDialogOptions,
+        done: FileDialogCompletion,
+    ) {
+        if let Some(id) = self.ids.borrow().get(&w).copied() {
+            self.dialogs.start(w, id, k, o, done)
+        } else {
+            done(Err(SystemDialogError::NotReady))
+        }
+    }
+    #[cfg(feature = "system-dialogs")]
+    fn cancel_file_dialog(&self, w: Window) {
+        self.dialogs.cancel(w);
+    }
+    fn prepare(&self, doc: &mut Document) {
+        doc.set_host_text_input(true)
+    }
+    fn open(&self, w: Window, doc: Document, spec: &WindowSpec) -> Result<(), String> {
+        let owner = spec
+            .owner
+            .and_then(|w| self.view(w))
+            .map(|v| v.borrow().surface.window);
+        let v = View::new(self.conn.clone(), doc, spec, self.delete, owner)
+            .inspect_err(|e| *self.failure.borrow_mut() = Some(e.clone()))?;
+        self.ids.borrow_mut().insert(w, v.surface.window);
+        self.views.borrow_mut().insert(w, Rc::new(RefCell::new(v)));
+        Ok(())
+    }
+    fn close(&self, w: Window) {
+        self.ids.borrow_mut().remove(&w);
+        let removed = self.views.borrow_mut().remove(&w);
+        #[cfg(feature = "system-drag-drop")]
+        if let Some(v) = &removed {
+            self.drop_target
+                .borrow_mut()
+                .close(v.borrow().surface.window);
+        }
+        let owner = removed.as_ref().and_then(|v| v.borrow().owner);
+        drop(removed);
+        if let Some(parent) = owner
+            && self.view(parent).is_some_and(|v| v.borrow().visible)
+        {
+            self.focus(parent);
+        }
+        window::window_destroyed(w);
+        host::purge_unused_resources()
+    }
+    fn show(&self, w: Window, show: bool) {
+        if let Some(v) = self.view(w) {
+            let id = v.borrow().surface.window;
+            // SAFETY: view owns this XID on the host's display.
+            unsafe {
+                if show {
+                    (self.conn.x.XMapRaised)(self.conn.d, id);
+                } else {
+                    (self.conn.x.XUnmapWindow)(self.conn.d, id);
+                }
+            }
+        }
+    }
+    fn focus(&self, w: Window) {
+        if let Some(child) = self.modal_child(w) {
+            return self.focus(child);
+        }
+        if let Some(v) = self.view(w) {
+            let id = v.borrow().surface.window;
+            // SAFETY: map before setting focus.
+            unsafe {
+                (self.conn.x.XMapRaised)(self.conn.d, id);
+                self.conn
+                    .message(self.conn.root(), id, c"_NET_ACTIVE_WINDOW", [1, 0, 0, 0, 0]);
+            }
+        }
+    }
+    fn placement(&self, w: Window) -> Option<WindowPlacement> {
+        let v = self.view(w)?;
+        let view = v.try_borrow().ok()?;
+        view.visible.then(|| WindowPlacement {
+            position: view.position,
+            size: view.restored,
+            maximized: view.maximized,
+        })
+    }
+    fn with_document(
+        &self,
+        w: Window,
+        f: &mut dyn FnMut(&mut Document),
+    ) -> Result<(), WindowError> {
+        let _guard = window::platform_enter();
+        let v = self.view(w).ok_or(WindowError::Closed)?;
+        let mut view = v.try_borrow_mut().map_err(|_| WindowError::Busy)?;
+        f(&mut view.doc);
+        Ok(())
+    }
+    fn quit(&self) {
+        self.done.set(true)
+    }
+}
+
+pub fn run() -> Result<(), String> {
+    if !window::start_loop() {
+        return Ok(());
+    }
+
+    crate::ime::init_locale();
+    let host = if let Some(h) = ACTIVE.with_borrow(Weak::upgrade) {
+        h
+    } else {
+        let h = Rc::new(Host::new()?);
+        ACTIVE.set(Rc::downgrade(&h));
+        h
+    };
+    host.done.set(false);
+    window::set_platform(host.clone());
+    let result = host.pump();
+    if host.views.borrow().is_empty() {
+        host.selection.persist();
+    }
+    result
+}
+
+thread_local! {static ACTIVE:RefCell<Weak<Host>>=const{RefCell::new(Weak::new())};}
+
+/// Set a live X11 window's taskbar icon from tightly packed RGBA8 pixels.
+/// Call on the UI thread after the window is mapped.
+pub fn set_icon(window: Window, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+    let host = ACTIVE.with_borrow(Weak::upgrade).ok_or("no X11 host")?;
+    let id = host
+        .ids
+        .borrow()
+        .get(&window)
+        .copied()
+        .ok_or("no X11 window")?;
+    let c = &host.conn;
+    // SAFETY: the display is live and reports its limit in four-byte units.
+    let max = unsafe { (c.x.XMaxRequestSize)(c.d) } as usize;
+    if width == 0
+        || height == 0
+        || width
+            .checked_mul(height)
+            .and_then(|n| n.checked_mul(4))
+            .map(|n| n as usize)
+            != Some(rgba.len())
+        || rgba.len() / 4 + 32 > max
+    {
+        return Err("invalid or oversized icon".into());
+    }
+    let mut values = vec![width.into(), height.into()];
+    values.extend(
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| libc::c_ulong::from(u32::from_be_bytes([p[3], p[0], p[1], p[2]]))),
+    );
+    c.property32(id, c.atom(c"_NET_WM_ICON"), x::XA_CARDINAL, &values);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires an isolated X11 server for the popup pointer grab"]
+    fn owned_windows_and_select() {
+        if std::env::var("RWG_CI_DISPLAY").as_deref() != Ok("managed") {
+            return;
+        }
+        let host = Rc::new(Host::new().unwrap());
+        ACTIVE.set(Rc::downgrade(&host));
+        window::set_platform(host.clone());
+        let parent = Window::builder()
+            .title("owner")
+            .html("<select id=s><option value=a>A</option><option value=b>B</option></select>")
+            .open();
+        let child = Window::builder()
+            .owner(parent)
+            .modal()
+            .html("dialog")
+            .open();
+        window::run_pending();
+        let c = &host.conn;
+        let id = host.ids.borrow()[&parent];
+        assert_eq!(host.modal_child(parent), Some(child));
+        assert_eq!(
+            c.read32(
+                host.ids.borrow()[&child],
+                c.atom(c"WM_TRANSIENT_FOR"),
+                x::XA_WINDOW
+            ),
+            [id]
+        );
+        child.close();
+        window::run_pending();
+        assert_eq!(host.modal_child(parent), None);
+        set_icon(parent, 1, 1, &[1, 2, 3, 255]).unwrap();
+        assert_eq!(
+            c.read32(id, c.atom(c"_NET_WM_ICON"), x::XA_CARDINAL),
+            [1, 1, 0xff010203]
+        );
+        {
+            let view = host.view(parent).unwrap();
+            let View {
+                doc,
+                surface,
+                scale,
+                text,
+                ..
+            } = &mut *view.borrow_mut();
+            doc.pump(text);
+            let select = doc.query("#s").unwrap();
+            doc.set_focus(Some(select), true);
+            doc.key_down(
+                rwg_engine::NamedKey::Enter,
+                rwg_engine::Code::Enter,
+                Default::default(),
+                false,
+            );
+            let req = doc.take_pending_select_popup().unwrap();
+            let mut popup =
+                crate::popup::Popup::open(surface, doc, req, *scale, Default::default())
+                    .unwrap()
+                    .unwrap();
+            // SAFETY: zero is a valid initial value for every XButtonEvent field.
+            let mut click: x::XButtonEvent = unsafe { std::mem::zeroed() };
+            click.type_ = x::ButtonPress;
+            click.button = 1;
+            click.x = 2;
+            click.y = (42. * *scale) as i32;
+            assert!(popup.event(click.into(), doc).unwrap());
+            assert_eq!(doc.dom().get_attribute(select, "value"), Some("b"));
+        }
+        parent.close();
+        window::run_pending();
+        assert!(host.views.borrow().is_empty());
+    }
+}

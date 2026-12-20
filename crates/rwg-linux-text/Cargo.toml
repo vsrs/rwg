@@ -1,0 +1,19 @@
+[package]
+name = "rwg-linux-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Fontconfig, HarfBuzz and FreeType text for rwg"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+unicode-segmentation = "1"
+rwg-gl.workspace = true
+rwg-layout.workspace = true
+rwg-css.workspace = true
+rwg-gfx.workspace = true
+rwg-geom.workspace = true
+
+[build-dependencies]
+cc = "1"

@@ -1,0 +1,223 @@
+#[cfg(not(target_os = "linux"))]
+fn main() {}
+#[cfg(target_os = "linux")]
+fn main() -> Result<(), String> {
+    linux::run()
+}
+#[cfg(target_os = "linux")]
+mod linux {
+    use rwg_css::properties::ComputedStyle;
+    use rwg_geom::Point;
+    use rwg_geom::Rect;
+    use rwg_gfx::Corners;
+    use rwg_layout::TextShaper;
+    use rwg_linux::Surface;
+    use rwg_linux_text::Text;
+    use rwg_value::Color;
+
+    pub fn run() -> Result<(), String> {
+        if std::env::var_os("RWG_LIVE_X11").is_none() {
+            return Ok(());
+        }
+        let mut surface = Surface::open("rwg smoke", 128, 96, 1.)?;
+        surface.draw(|r| {
+            let driver = r.driver();
+            eprintln!("{driver}");
+            let software = std::env::var("LIBGL_ALWAYS_SOFTWARE").as_deref() == Ok("1");
+            if software {
+                assert!(driver.to_lowercase().contains("llvmpipe"));
+            }
+            let white = Color::rgb(255, 255, 255);
+            let rc = Rect::new(8.25, 9.25, 10., 15.);
+            for (w, h, scale) in [(128, 96, 1.), (128, 96, 1.5), (247, 175, 2.)] {
+                r.resize(w, h, scale)?;
+                r.paint(Some(Rect::ZERO), white, |c, _| {
+                    c.rect(rc, Corners::ZERO, Color::rgb(255, 0, 0), 0.)
+                })?;
+                let before = r.pixels()?;
+                assert_eq!(before.len(), w as usize * h as usize * 4);
+                let draw = |c: &mut rwg_gl::Renderer, _| {
+                    c.rect(rc, Corners::ZERO, Color::rgb(0, 0, 255), 0.)
+                };
+                let s = r.paint(Some(rc), white, draw)?;
+                assert_eq!(s.draws, 1);
+                assert_eq!(s.bytes, 44);
+                assert_eq!(r.storage(), (0, false));
+                let partial = r.pixels()?;
+                assert_ne!(before, partial);
+                r.paint(None, white, draw)?;
+                assert_eq!(partial, r.pixels()?);
+                r.paint(Some(Rect::ZERO), white, |_, _| panic!("empty damage"))?;
+            }
+            r.resize(0, 0, 1.)?;
+            assert!(r.pixels()?.is_empty());
+            r.resize(64, 32, 1.)?;
+            r.paint(None, white, |_, _| {})?;
+            assert!(r.pixels()?.iter().all(|&b| b == 255));
+            r.resize(480, 100, 1.5)?;
+            r.set_fonts(Box::<Text>::default());
+            let mut text = Text::default();
+            let mut previous = Vec::new();
+            for label in ["Hello", "Привет, мир!", "Привет, мир! 42"] {
+                let runs = text.shape(label, &ComputedStyle::initial()).runs;
+                let draw = |c: &mut rwg_gl::Renderer, _| {
+                    c.glyphs(Point::new(8., 30.), &runs, Color::rgb(10, 30, 50))
+                };
+                let stats = r.paint(None, white, draw)?;
+                assert!(stats.uploads > 0);
+                let frame = r.pixels()?;
+                assert!(frame.iter().any(|&v| v < 150));
+                assert_ne!(previous, frame);
+                assert_eq!(r.paint(None, white, draw)?.uploads, 0);
+                assert_eq!(r.pixels()?, frame);
+                previous = frame;
+            }
+            assert_eq!(r.storage(), (256, false));
+            // Eviction must flush outstanding instances before retiring a page.
+            let mut runs = text
+                .shape("ABCDEFGHIJKLMNO", &ComputedStyle::initial())
+                .runs;
+            for run in &mut runs {
+                run.em = 120.;
+            }
+            let draw = |g: &mut rwg_gl::Renderer, _| {
+                g.glyphs(Point::new(1., 60.), &runs, Color::rgb(0, 0, 0))
+            };
+            r.paint(None, white, draw)?;
+            assert!(r.storage().0 > 256);
+            let first = r.pixels()?;
+            r.paint(None, white, draw)?;
+            assert!(first == r.pixels()?);
+            effects(r)
+        })
+    }
+
+    fn effects(r: &mut rwg_gl::Renderer) -> Result<(), String> {
+        use rwg_geom::{Affine, Size};
+        use rwg_gfx::*;
+        use std::sync::Arc;
+        r.resize(180, 120, 1.)?;
+        let white = Color::rgb(255, 255, 255);
+        let red = Color::rgb(255, 0, 0);
+        let blue = Color::rgb(0, 0, 255);
+        let stats = r.paint(None, white, |g, _| {
+            g.fill_rect(Rect::new(0., 0., 20., 20.), red);
+            g.push_clip_rect(Rect::new(30., 30., 5., 5.), Corners::ZERO);
+            g.fill_rect(Rect::new(0., 0., 20., 20.), blue);
+            g.pop_clip();
+            g.push_transform(Affine::translate(25., 0.));
+            g.fill_rect(Rect::new(0., 0., 20., 20.), blue);
+            g.pop_transform();
+        })?;
+        assert_eq!((stats.draws, stats.quads), (1, 2));
+        let pixels = r.pixels()?;
+        assert_eq!(&pixels[..3], &[255, 0, 0]);
+        assert_eq!(&pixels[25 * 4..][..3], &[0, 0, 255]);
+        r.paint(None, white, |g, _| {
+            g.push_transform(
+                Affine::rotate(std::f32::consts::FRAC_PI_2).then(Affine::translate(40., 40.)),
+            );
+            g.fill_rect(Rect::new(0., 0., 20., 10.), red);
+            g.pop_transform();
+        })?;
+        let pixels = r.pixels()?;
+        let pixel = |x: usize, y: usize| &pixels[4 * (180 * y + x)..][..3];
+        assert_eq!(pixel(35, 55), [255, 0, 0]);
+        assert_eq!(pixel(45, 25), [255, 255, 255]);
+        let mut c = RecordingCanvas::new(Size::new(180., 120.));
+        let a = Rect::new(10., 10., 60., 50.);
+        c.push_clip_rect(a, Corners::uniform(16.));
+        c.push_opacity(0.5);
+        c.fill_rect(a, red);
+        c.fill_rect(Rect::new(30., 5., 70., 70.), blue);
+        c.pop_opacity();
+        c.pop_clip();
+        c.push_transform(Affine::translate(80., 10.));
+        let stops = vec![
+            GradientStop {
+                offset: 0.,
+                color: red,
+            },
+            GradientStop {
+                offset: 1.,
+                color: blue,
+            },
+        ];
+        c.fill_gradient(
+            Rect::new(0., 0., 80., 25.),
+            Corners::uniform(10.),
+            &Gradient::Linear {
+                angle_deg: 90.,
+                corner: None,
+                stops: stops.clone(),
+            },
+        );
+        c.fill_gradient(
+            Rect::new(0., 30., 80., 25.),
+            Corners::ZERO,
+            &Gradient::Radial(Box::new(Radial::new(stops))),
+        );
+        c.pop_transform();
+        c.draw_image(
+            Rect::new(10., 75., 30., 30.),
+            ImageHandle(Arc::new(DecodedImage {
+                width: 1,
+                height: 1,
+                rgba: vec![0, 255, 0, 255],
+            })),
+            1.,
+            false,
+        );
+        c.push_transform(Affine::scale(2., 2.));
+        c.fill_path(
+            &Path::polyline(&[
+                Point::new(25., 40.),
+                Point::new(45., 40.),
+                Point::new(25., 55.),
+            ]),
+            FillRule::NonZero,
+            red,
+        );
+        c.pop_transform();
+        // SVG endpoint arcs must survive conversion to cubic Beziers and
+        // tessellation. Exercise a closed path with no image decoder involved.
+        let mut disc = PathBuilder::new();
+        disc.move_to(Point::new(149., 92.))
+            .arc_to(10., 10., 0., false, true, Point::new(169., 92.))
+            .arc_to(10., 10., 0., false, true, Point::new(149., 92.))
+            .close();
+        c.fill_path(&disc.build(), FillRule::NonZero, blue);
+        c.box_shadow(
+            Rect::new(110., 80., 25., 20.),
+            Corners::uniform(3.),
+            blue,
+            Point::new(5., 5.),
+            4.,
+            1.,
+            false,
+        );
+        let list = c.finish();
+        let first = r.replay(&list, None, white)?;
+        assert!(r.storage().1);
+        assert!(first.uploads > 0);
+        let p = r.pixels()?;
+        let pixel = |x: usize, y: usize| &p[4 * (180 * y + x)..][..3];
+        assert_eq!(pixel(11, 11), [255, 255, 255]);
+        assert_eq!(pixel(20, 30), [255, 127, 127]);
+        assert_eq!(pixel(50, 30), [127, 127, 255]);
+        assert_eq!(pixel(75, 30), [255, 255, 255]);
+        assert_eq!(pixel(80, 10), [255, 255, 255]);
+        assert!(pixel(83, 20)[0] > 225 && pixel(155, 20)[2] > 225);
+        assert!(pixel(120, 52)[0] > 225 && pixel(81, 41)[2] > 200);
+        assert_eq!(pixel(18, 88), [0, 255, 0]);
+        assert_eq!(pixel(55, 85), [255, 0, 0]);
+        assert_eq!(pixel(159, 92), [0, 0, 255]);
+        assert_eq!(pixel(168, 101), [255, 255, 255]);
+        assert!(pixel(137, 90)[0] < 210);
+        assert_eq!(pixel(125, 90), [255, 255, 255]);
+        let warm = r.replay(&list, Some(Rect::new(12., 12., 130., 90.)), white)?;
+        assert_eq!(warm.uploads, 0);
+        assert!(p == r.pixels()?, "partial effects repaint");
+        Ok(())
+    }
+}

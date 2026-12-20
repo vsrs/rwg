@@ -13,7 +13,7 @@ name = "tree"
 path = "src/main.rs"
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "vtree", "a11y", "textarea"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "linux", "vtree", "a11y", "textarea"] }
 
 [dev-dependencies]
 rwg-text = { path = "../../crates/rwg-text" }
