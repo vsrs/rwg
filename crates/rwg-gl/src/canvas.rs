@@ -13,7 +13,7 @@ pub(super) struct State {
     clips: Vec<Clip>,
     transforms: Vec<Affine>,
     layers: Vec<Option<u8>>,
-    depth: usize,
+    pub(super) depth: usize,
     level: i32,
     images: VecDeque<(ImageHandle, gl::Texture)>,
     image_bytes: usize,
@@ -435,20 +435,10 @@ impl Canvas for Renderer {
         let prev = self.clip;
         let bounds = self.transform.transform_rect_bounds(r);
         let b = Region::pixels(bounds, self.scale, self.w, self.h);
-        let x = prev.x.max(b.x);
-        let y = prev.y.max(b.y);
-        let clip = Region {
-            x,
-            y,
-            w: ((prev.x + prev.w).min(b.x + b.w) - x).max(0),
-            h: ((prev.y + prev.h).min(b.y + b.h) - y).max(0),
-        };
+        let clip = prev.intersection(b);
         self.clip = clip;
         let mut mask = None;
-        if clip.w > 0
-            && clip.h > 0
-            && (!k.is_zero() || self.transform.b != 0. || self.transform.c != 0.)
-        {
+        if !clip.empty() && (!k.is_zero() || self.transform.b != 0. || self.transform.c != 0.) {
             if self.state.level == 255 {
                 self.fault = Some("stencil depth exceeded".into())
             } else if let Err(err) = self.ensure_stencil() {
@@ -492,13 +482,18 @@ impl Canvas for Renderer {
         }
         self.state.layers.push(Some(opacity(a).a));
         self.state.depth = depth;
-        self.scissor(self.clip);
+        // Clear all previous ink, even outside the new damage rectangle.
+        // This leaves a transparent surface for a group anywhere on screen.
+        let previous = std::mem::take(&mut self.targets[depth].dirty);
         // SAFETY: layer has the same dimensions and shares stencil state.
         unsafe {
             self.gl
                 .bind_framebuffer(gl::FRAMEBUFFER, Some(self.targets[depth].fbo));
-            self.gl.clear_color(0., 0., 0., 0.);
-            self.gl.clear(gl::COLOR_BUFFER_BIT);
+            if !previous.empty() {
+                self.scissor(previous);
+                self.gl.clear_color(0., 0., 0., 0.);
+                self.gl.clear(gl::COLOR_BUFFER_BIT);
+            }
         }
     }
     fn pop_opacity(&mut self) {
@@ -506,13 +501,21 @@ impl Canvas for Renderer {
             return;
         };
         self.flush();
-        let tex = self.targets[self.state.depth].color;
+        let layer = &self.targets[self.state.depth];
+        let tex = layer.color;
+        let area = self.clip.intersection(layer.dirty);
         self.state.depth -= 1;
         // SAFETY: parent target remains alive and does not sample itself.
         unsafe {
             self.gl
                 .bind_framebuffer(gl::FRAMEBUFFER, Some(self.targets[self.state.depth].fbo))
         }
+        if area.empty() {
+            return;
+        }
+        // Keep the original UV mapping at fractional scales. The scissor
+        // also bounds the contribution to an enclosing opacity group.
+        let clip = std::mem::replace(&mut self.clip, area);
         let saved = std::mem::take(&mut self.transform);
         let size = self.size();
         self.sampled(
@@ -523,15 +526,23 @@ impl Canvas for Renderer {
             5.,
             [0., 1., 1., -1.],
         );
-        self.transform = saved
+        self.transform = saved;
+        self.clip = clip;
     }
     fn fill_path(&mut self, p: &Path, rule: FillRule, c: Color) {
+        // Tessellated triangles bypass put. Bound them by the active clip.
+        if self.state.depth != 0 {
+            self.targets[self.state.depth].dirty.include(self.clip);
+        }
         self.batch(self.transform);
         self.state
             .paths
             .emit(&mut self.instances, p, rule, None, c, &mut self.fault)
     }
     fn stroke_path(&mut self, p: &Path, s: &Stroke, c: Color) {
+        if self.state.depth != 0 {
+            self.targets[self.state.depth].dirty.include(self.clip);
+        }
         self.batch(self.transform);
         self.state.paths.emit(
             &mut self.instances,

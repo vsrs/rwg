@@ -1,4 +1,4 @@
-use super::Instance;
+use super::{Instance, Region};
 use glow::{self as gl, HasContext as _};
 
 pub struct Pipeline {
@@ -80,6 +80,9 @@ impl Pipeline {
 pub struct Target {
     pub fbo: gl::Framebuffer,
     pub color: gl::Texture,
+    // Opacity targets are transparent outside this physical rectangle.
+    // A new texture has undefined contents until its first clear.
+    pub(super) dirty: Region,
 }
 
 pub fn texture(
@@ -145,7 +148,11 @@ impl Target {
                 gl::RENDERBUFFER,
                 stencil,
             );
-            let t = Self { fbo, color };
+            let t = Self {
+                fbo,
+                color,
+                dirty: Region { x: 0, y: 0, w, h },
+            };
             if g.check_framebuffer_status(gl::FRAMEBUFFER) != gl::FRAMEBUFFER_COMPLETE {
                 t.delete(g);
                 return Err("incomplete framebuffer".into());
