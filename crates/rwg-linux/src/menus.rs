@@ -255,6 +255,7 @@ impl Menus {
                 }
             });
         let Some(p) = target.filter(|p| doc.is_popup_instance(p.root, p.serial)) else {
+            pointer.tips.leave(doc);
             if doc.pointer_view().is_some() {
                 doc.pointer_left();
                 doc.set_pointer_view(None);

@@ -9,6 +9,7 @@ mod host;
 mod input;
 mod menus;
 mod surface;
+mod tooltip;
 #[cfg(feature = "wayland")]
 mod wayland;
 mod wm;

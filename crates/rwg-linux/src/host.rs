@@ -228,7 +228,28 @@ impl View {
                 self.pointer.end_scroll(&mut self.doc);
             }
             match request {
+                ViewRequest::Tip { root } => {
+                    let view = self.doc.pointer_view();
+                    let owner = self.menus.parent(&self.surface, view).or_else(|| {
+                        self.dialogs
+                            .iter()
+                            .find(|d| Some(d.root) == view)
+                            .map(|d| &d.surface)
+                    });
+                    if let Some(owner) = owner {
+                        self.pointer.tips.open(
+                            owner,
+                            &mut self.doc,
+                            &mut self.text,
+                            root,
+                            self.scale,
+                        );
+                    } else {
+                        self.pointer.tips.leave(&mut self.doc);
+                    }
+                }
                 ViewRequest::Open { root, title, modal } => {
+                    self.pointer.tips.leave(&mut self.doc);
                     let owner = self
                         .dialogs
                         .iter()
@@ -247,7 +268,9 @@ impl View {
                     }
                 }
                 ViewRequest::Close { root } => {
+                    self.pointer.tips.close(root, &self.doc);
                     if let Some(i) = self.dialogs.iter().position(|d| d.root == root) {
+                        self.pointer.tips.leave(&mut self.doc);
                         let dialog = self.dialogs.remove(i);
                         if self.doc.pointer_view() == Some(root) {
                             self.doc.set_pointer_view(None);
@@ -309,6 +332,9 @@ impl View {
         let view = dialog.map(|i| self.dialogs[i].root);
         if matches!(e.get_type(), x::FocusOut | x::UnmapNotify) {
             self.pointer.end_scroll(doc);
+            self.pointer.tips.leave(doc);
+        } else if e.get_type() == x::KeyPress {
+            self.pointer.tips.dismiss(doc);
         }
         if matches!(
             e.get_type(),
@@ -411,9 +437,12 @@ impl View {
                         )
                     {
                         self.pointer.motion(doc, e.motion, self.scale)
+                    } else {
+                        self.pointer.tips.leave(doc);
                     }
                 }
                 x::LeaveNotify if doc.pointer_view() == view => {
+                    self.pointer.tips.leave(doc);
                     if view.is_none() {
                         self.chrome.leave();
                     }
@@ -432,6 +461,8 @@ impl View {
                         )
                     {
                         self.pointer.button(doc, e.button, self.scale, selection)
+                    } else if e.get_type() == x::ButtonPress {
+                        self.pointer.tips.dismiss(doc);
                     }
                 }
                 x::KeyPress | x::KeyRelease => input::keyboard(
@@ -458,6 +489,7 @@ impl View {
         }
         // Input and script deadlines can pump independently between ticks.
         let now = Instant::now();
+        self.pointer.tips.tick(doc, now);
         let tick = self.clock.tick(doc, now);
         let blink = self.caret.tick(doc, now);
         let pump = tick
@@ -497,6 +529,7 @@ impl View {
                 }
             }
             if sync || stats.views {
+                self.pointer.tips.draw(doc)?;
                 self.menus.draw(doc)?;
                 for v in &mut self.dialogs {
                     if let Some(list) = doc.view_display_list(v.root) {
@@ -577,7 +610,9 @@ impl View {
         let now = Instant::now();
         self.caret
             .sync(doc, self.visible && self.focused.is_some(), now);
-        Ok(wait.min(self.caret.timeout(now)))
+        Ok(wait
+            .min(self.caret.timeout(now))
+            .min(self.pointer.tips.timeout(now)))
     }
 }
 
@@ -696,6 +731,9 @@ impl Host {
                         surface,
                         ..
                     } = &mut *view;
+                    if event.get_type() == x::Expose && pointer.tips.expose(id)? {
+                        break;
+                    }
                     if let Some(p) = popup
                         && (p.owns(id)
                             || (surface.window == id
@@ -1147,9 +1185,39 @@ mod tests {
         split_panels(&mut host.view(parent).unwrap().borrow_mut(), parent);
         dialog_windows(&mut host.view(parent).unwrap().borrow_mut(), parent);
         title_modes(&mut host.view(parent).unwrap().borrow_mut(), parent);
+        tooltip_window(&mut host.view(parent).unwrap().borrow_mut(), parent);
         parent.close();
         window::run_pending();
         assert!(host.views.borrow().is_empty());
+    }
+
+    fn tooltip_window(view: &mut View, window: Window) {
+        let c = view.surface.conn.clone();
+        view.doc
+            .load_html("<div title='Smoke tip' style='height:48px'>Hover</div>");
+        view.frame(window).unwrap();
+        let p = rwg_geom::Point::new(24., 24.);
+        view.doc.pointer_moved(p, Default::default(), 0);
+        let (x, y) = c.origin(view.surface.window);
+        let screen = rwg_geom::Point::new(x as f32 + p.x * view.scale, y as f32 + p.y * view.scale);
+        view.pointer.tips.motion(
+            &mut view.doc,
+            screen,
+            Instant::now() - Duration::from_secs(1),
+        );
+        view.frame(window).unwrap();
+        let tip = view.pointer.tips.window_id().unwrap();
+        assert_eq!(
+            c.read32(tip, c.atom(c"_NET_WM_WINDOW_TYPE"), x::XA_ATOM),
+            [c.atom(c"_NET_WM_WINDOW_TYPE_TOOLTIP")]
+        );
+        assert_eq!(
+            c.read32(tip, c.atom(c"WM_TRANSIENT_FOR"), x::XA_WINDOW),
+            [view.surface.window]
+        );
+        view.doc.load_html("<p>Replacement</p>");
+        view.frame(window).unwrap();
+        assert!(view.pointer.tips.window_id().is_none());
     }
 
     fn title_modes(view: &mut View, window: Window) {

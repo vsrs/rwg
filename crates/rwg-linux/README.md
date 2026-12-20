@@ -6,7 +6,7 @@ Ubuntu 22.04 development environment, install the following packages.
 
 ```sh
 sudo apt install build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
-  libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev \
+  libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
   fonts-dejavu-core fonts-noto-color-emoji xkb-data
 ```
 
@@ -25,7 +25,8 @@ cargo run -p xtask -- gui-smoke
 
 - With default features disabled, enable `linux` for the base host. It
   includes XKB, XIM, text selections, window management, select lists
-  and SplitButton popups.
+  and SplitButton popups. Scrollbar thumbs drag in both directions.
+  Clicking the track moves by 90% of the local track length.
   `RWG_SCALE` overrides Xft.dpi with a scale between 0.5 and 4.
   Use `rwg::linux::set_icon` on a live X11 window for a taskbar icon.
 - `linux-desktop` enables `linux`, reads GNOME preferences when creating
@@ -43,6 +44,17 @@ cargo run -p xtask -- gui-smoke
   libwayland-dev, libegl-dev and libxkbcommon-dev. With this feature
   `RWG_BACKEND=auto` tries an advertised Wayland display first.
   Set `RWG_BACKEND=x11` to use the desktop services described above.
+
+## Hover tips on X11
+
+The host displays `title`, `tooltip`, `tooltipid` and behavior tips in a
+view of the page. A `tooltiprequest` listener runs after the 500 ms hover
+delay. The tip closes after five seconds, on input or when the pointer
+leaves its region. It uses XFixes to pass clicks through to the owner.
+If XFixes is unavailable, the host skips the tip.
+
+Try `cargo run -p rwg-example-smoke` and hover over "hover me". In the
+inputs example, hover over the button, click count or external link.
 
 ## Title bars on X11
 
