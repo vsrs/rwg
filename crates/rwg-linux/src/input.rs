@@ -147,6 +147,7 @@ pub fn keyboard(
 /// chain shares one grab, so remember which panel owns the scrollbar.
 #[derive(Default)]
 pub(crate) struct Pointer {
+    pub tips: crate::tooltip::Tips,
     pressed: Option<(ScrollbarPart, f32)>,
     pub scroll_view: Option<rwg_dom::NodeId>,
 }
@@ -229,6 +230,15 @@ impl Pointer {
             self.drag(doc, p);
         }
         doc.pointer_moved(p, modifiers(e.state), held);
+        if held == 0 && doc.pointer_capture_element().is_none() {
+            self.tips.motion(
+                doc,
+                Point::new(e.x_root as _, e.y_root as _),
+                std::time::Instant::now(),
+            );
+        } else {
+            self.tips.dismiss(doc);
+        }
     }
     pub fn button(
         &mut self,
@@ -240,6 +250,9 @@ impl Pointer {
         let p = Point::new(e.x as f32 / scale, e.y as f32 / scale);
         let mods = modifiers(e.state);
         let down = e.type_ == x::ButtonPress;
+        if down {
+            self.tips.dismiss(doc);
+        }
         let b = match e.button {
             1 => MouseButton::Left,
             2 => MouseButton::Middle,
