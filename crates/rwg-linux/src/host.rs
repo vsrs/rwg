@@ -106,6 +106,7 @@ struct View {
     visible: bool,
     exposed: bool,
     dirty: bool,
+    chrome: crate::chrome::Chrome,
     clock: FrameClock,
     caret: CaretTimer,
 }
@@ -123,7 +124,10 @@ impl View {
         let mut text = Text::default();
         let scale = crate::scale_override().unwrap_or_else(|| conn.dpi_scale());
         #[cfg(feature = "desktop")]
-        crate::desktop::apply(&mut doc);
+        let desktop_dark = crate::desktop::apply(&mut doc);
+        #[cfg(not(feature = "desktop"))]
+        let desktop_dark = false;
+        let chrome = crate::chrome::Chrome::new(&mut doc, desktop_dark);
         let d = conn.d;
         let (sx, sy, sw, sh) = conn.monitor(owner.map(|id| conn.origin(id)));
         let mut size = spec.size;
@@ -155,8 +159,10 @@ impl View {
         if let Ok(t) = CString::new(title) {
             conn.title(win, &t);
         }
+        chrome.decorations(&surface);
         conn.map_toplevel(win, position);
         Ok(Self {
+            chrome,
             clock: FrameClock::new(&mut doc, spec.frame_pacing),
             caret: CaretTimer::default(),
             popup: None,
@@ -335,6 +341,7 @@ impl View {
                 {
                     let c = &self.surface.conn;
                     let state = c.read32(self.surface.window, e.property.atom, x::XA_ATOM);
+                    self.chrome.invalidate();
                     self.maximized = state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_VERT"))
                         && state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_HORZ"));
                 }
@@ -379,31 +386,41 @@ impl View {
                     doc.close_popups();
                     self.pressed.fill(false);
                     self.focused = None;
+                    self.chrome.cancel();
                     self.focus_changed = true;
                 }
-                x::MotionNotify => input::motion(doc, e.motion, self.scale),
+                x::MotionNotify => {
+                    if view.is_some()
+                        || !self.chrome.motion(
+                            doc,
+                            &self.surface,
+                            e.motion,
+                            self.scale,
+                            self.maximized,
+                        )
+                    {
+                        input::motion(doc, e.motion, self.scale)
+                    }
+                }
                 x::LeaveNotify if doc.pointer_view() == view => {
+                    if view.is_none() {
+                        self.chrome.leave();
+                    }
                     doc.pointer_left();
                 }
-                x::ButtonPress
-                    if view.is_none()
-                        && e.button.button == 1
-                        && doc.hit_test_chrome(rwg_geom::Point::new(
-                            e.button.x as f32 / self.scale,
-                            e.button.y as f32 / self.scale,
-                        )) == rwg_engine::events::ChromeHit::Drag =>
-                {
-                    let c = &self.surface.conn;
-                    (c.x.XUngrabPointer)(c.d, e.button.time);
-                    c.message(
-                        c.root(),
-                        self.surface.window,
-                        c"_NET_WM_MOVERESIZE",
-                        [e.button.x_root as _, e.button.y_root as _, 8, 1, 1],
-                    );
-                }
                 x::ButtonPress | x::ButtonRelease => {
-                    input::button(doc, e.button, self.scale, selection)
+                    if view.is_some()
+                        || !self.chrome.button(
+                            doc,
+                            &self.surface,
+                            win,
+                            e.button,
+                            self.scale,
+                            self.maximized,
+                        )
+                    {
+                        input::button(doc, e.button, self.scale, selection)
+                    }
                 }
                 x::KeyPress | x::KeyRelease => input::keyboard(
                     &self.surface.conn,
@@ -424,6 +441,7 @@ impl View {
         // document activation. Publish focus even if no style changed.
         let focus_changed = std::mem::take(&mut self.focus_changed);
         if focus_changed {
+            self.chrome.invalidate();
             doc.set_window_active(self.focused.is_some());
         }
         // Input and script deadlines can pump independently between ticks.
@@ -441,7 +459,12 @@ impl View {
             Default::default()
         };
         let sync = self.sync_views()?;
-        if pump || sync || focus_changed {
+        if (pump || sync) && self.chrome.sync(&mut self.doc, &self.surface) {
+            self.doc.pump(&mut self.text);
+            self.dirty = true;
+        }
+        let caption = std::mem::take(&mut self.chrome.dirty);
+        if pump || sync || focus_changed || caption {
             self.sync_ime();
             let doc = &self.doc;
             #[cfg(feature = "a11y")]
@@ -467,14 +490,19 @@ impl View {
                     }
                 }
             }
-            if sync || self.dirty || stats.changed {
+            if sync || self.dirty || stats.changed || caption {
                 let damage = if self.dirty || sync {
                     None
+                } else if caption && !stats.changed {
+                    Some(self.chrome.strip(doc))
+                } else if caption {
+                    stats.damage.map(|rect| rect.union(self.chrome.strip(doc)))
                 } else {
                     stats.damage
                 };
-                self.surface
-                    .draw(|r| r.replay(doc.display_list(), damage, doc.background()))?;
+                let active = self.focused == Some(self.surface.window);
+                self.chrome
+                    .draw(&mut self.surface, doc, damage, active, self.maximized)?;
                 self.exposed = true;
                 self.dirty = false;
             }
@@ -493,7 +521,7 @@ impl View {
         {
             self.popup = crate::popup::Popup::open(parent, doc, req, self.scale, self.placement)?;
         }
-        let cursor = doc.cursor();
+        let cursor = self.chrome.cursor.unwrap_or_else(|| doc.cursor());
         if self.cursor != cursor || sync {
             self.surface.conn.cursor(self.surface.window, cursor);
             self.menus.cursor(cursor);
@@ -1102,9 +1130,41 @@ mod tests {
         }
         split_panels(&mut host.view(parent).unwrap().borrow_mut(), parent);
         dialog_windows(&mut host.view(parent).unwrap().borrow_mut(), parent);
+        title_modes(&mut host.view(parent).unwrap().borrow_mut(), parent);
         parent.close();
         window::run_pending();
         assert!(host.views.borrow().is_empty());
+    }
+
+    fn title_modes(view: &mut View, window: Window) {
+        let c = view.surface.conn.clone();
+        let id = view.surface.window;
+        let hints = c.atom(c"_MOTIF_WM_HINTS");
+        for title in [
+            "<title>Plain</title>",
+            "<title><span role=label>Custom</span></title>",
+            "<title type=system><span role=label>System</span></title>",
+            "<title>Plain again</title>",
+        ] {
+            view.doc.load_html(title);
+            view.frame(window).unwrap();
+            let data = c.read32(id, hints, hints);
+            if title.contains("role=label") {
+                assert_eq!(data, [2, 0, 0, 0, 0]);
+            } else {
+                assert!(data.is_empty());
+            }
+            view.doc.set_title("Updated");
+            view.frame(window).unwrap();
+            // SAFETY: XFetchName returns a NUL-terminated Xlib allocation.
+            unsafe {
+                let mut name = std::ptr::null_mut();
+                assert_ne!((c.x.XFetchName)(c.d, id, &mut name), 0);
+                let matches = std::ffi::CStr::from_ptr(name) == c"Updated";
+                (c.x.XFree)(name.cast());
+                assert!(matches);
+            }
+        }
     }
 
     fn dialog_windows(view: &mut View, window: Window) {

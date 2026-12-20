@@ -2,6 +2,7 @@
 //! Linux desktop host. X11 is always available, Wayland is optional.
 #[cfg(feature = "a11y")]
 mod a11y;
+mod chrome;
 mod clipboard;
 mod dialog_view;
 mod host;
