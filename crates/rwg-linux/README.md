@@ -44,6 +44,20 @@ cargo run -p xtask -- gui-smoke
   `RWG_BACKEND=auto` tries an advertised Wayland display first.
   Set `RWG_BACKEND=x11` to use the desktop services described above.
 
+## Title bars on X11
+
+Text-only `<title>` uses the window manager's decorations. With elements
+inside `<title>`, rwg requests an undecorated managed window. Supply your
+own `app-region` buttons in custom mode, or choose `type="system"` for
+host-drawn minimize, maximize/restore and close buttons. The latter follows
+the document's color scheme. Use `system-light` or `system-dark` to force
+the caption theme. Platform-specific backdrop materials are ignored.
+
+Drag an `app-region: drag` area to move the window or double-click it to
+maximize or restore. The window manager must honor Motif decoration hints
+and EWMH move/resize and state messages. Try the examples with
+`cargo run -p rwg-example-titlebar --bin titlebar-system`.
+
 ## SplitButton popups on X11
 
 The calculator's f(x) panel and the split-button example use native
