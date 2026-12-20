@@ -620,7 +620,9 @@ impl Document {
         let d = self.inner.borrow();
         let mut cur = Some(start);
         while let Some(n) = cur {
-            if !d.dom.node(n).is_element() {
+            // A mousemove listener can remove the target before the host
+            // queries its tooltip, ahead of the next interaction cleanup.
+            if !d.dom.get(n)?.is_element() {
                 break; // reached the document node
             }
             let off = d.viewport_offset_of(n);

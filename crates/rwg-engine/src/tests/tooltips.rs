@@ -331,4 +331,28 @@ fn a_tip_is_a_view_of_the_page() {
         doc.take_view_requests(),
         [ViewRequest::Close { root: second }]
     );
+
+    // Replacing a page while the host's auto-hide timer is armed must
+    // forget the old root before the new DOM can reuse its node ID.
+    let third = doc.open_tip(&t);
+    doc.take_view_requests();
+    doc.load_html("<p>Replacement</p>");
+    assert_eq!(doc.tip_view(), None);
+    doc.close_tip(third);
+    assert_eq!(
+        doc.take_view_requests(),
+        [ViewRequest::Close { root: third }]
+    );
+}
+
+#[test]
+fn tooltip_lookup_after_hover_target_removal() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=a title=tip style='height:60px'>hover</div>");
+    doc.set_viewport(Size::new(300., 200.));
+    doc.pump(&mut m());
+    doc.pointer_moved(Point::new(20., 20.), Modifiers::default(), 0);
+    assert!(doc.tooltip().is_some());
+    doc.remove(doc.query("#a").unwrap());
+    assert!(doc.tooltip().is_none());
 }

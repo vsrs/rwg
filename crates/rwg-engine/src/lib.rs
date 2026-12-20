@@ -868,6 +868,7 @@ impl DocInner {
             self.view_requests.push(request);
         }
         self.picker = None;
+        self.tip = None;
         // what the old page asked for is no longer this document's
         host::release_resources(self.doc_id);
         // a new page, a new `<title>` (the new DOM's epoch starts over)
