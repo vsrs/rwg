@@ -10,7 +10,7 @@ name = "bytecode"
 path = "src/main.rs"
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["script", "js-macros", "rust-embed", "win", "mac"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["script", "js-macros", "rust-embed", "win", "mac", "linux"] }
 rust-embed = { version = "8" }
 
 [build-dependencies]

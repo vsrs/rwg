@@ -1,0 +1,53 @@
+[package]
+name = "rwg-linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "Linux desktop host for rwg"
+
+[features]
+desktop = []
+a11y = ["rwg-engine/a11y", "dep:accesskit_unix"]
+system-dialogs = ["rwg-engine/system-dialogs"]
+system-drag-drop = ["rwg-engine/system-drag-drop"]
+
+wayland = ["dep:wayland-client", "dep:wayland-egl", "dep:khronos-egl", "dep:smithay-client-toolkit", "dep:smithay-clipboard"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rwg-gl.workspace = true
+rwg-gfx.workspace = true
+rwg-geom.workspace = true
+rwg-value.workspace = true
+x11-dl = "2.21"
+rwg-linux-text.workspace = true
+rwg-layout.workspace = true
+rwg-css.workspace = true
+rwg-engine = { workspace = true, features = ["vsync"] }
+rwg-clipboard.workspace = true
+libc = "0.2"
+accesskit_unix = { version = "0.24.2", optional = true }
+xkeysym = "0.2"
+wayland-client = { version = "0.31", optional = true }
+wayland-egl = { version = "0.32", optional = true }
+khronos-egl = { version = "6", features = ["static"], optional = true }
+smithay-client-toolkit = { version = "0.20", features = ["calloop", "xkbcommon"], optional = true }
+smithay-clipboard = { version = "0.7", optional = true }
+
+[[test]]
+name = "gpu"
+harness = false
+
+[[test]]
+name = "live"
+harness = false
+
+[[test]]
+name = "wayland"
+harness = false
+required-features = ["wayland"]
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"

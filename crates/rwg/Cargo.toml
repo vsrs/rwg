@@ -10,7 +10,7 @@ documentation = "https://rwg.rs/api/rwg/"
 readme = "README.md"
 keywords = ["gui", "desktop", "html", "css", "javascript"]
 categories = ["gui", "rendering"]
-description = "Desktop UI engine for Rust with HTML, CSS, optional JavaScript and native Windows and macOS hosts."
+description = "Desktop UI engine for Rust with HTML, CSS, optional JavaScript and native Windows, macOS and Linux hosts."
 
 [dependencies]
 rwg-diagnostics = { workspace = true }
@@ -34,7 +34,13 @@ rwg-win = { workspace = true, optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 rwg-mac = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rwg-linux = { workspace = true, optional = true }
+
 [features]
+linux = ["dep:rwg-linux"]
+linux-desktop = ["linux","rwg-linux?/desktop"]
+wayland = ["linux", "rwg-linux?/wayland"]
 vsync = ["rwg-engine/vsync", "rwg-win?/vsync", "rwg-mac?/vsync"]
 # Rust-backed ES modules registered by #[rwg::es_module] (ADR-0322).
 native-modules = ["script", "rwg-engine/native-modules", "dep:rwg-script-macros"]
@@ -42,13 +48,13 @@ js-macros = ["script", "dep:rwg-js-macros"]
 rust-embed = ["rwg-resources/rust-embed", "dep:rwg-embed-macros"]
 # Native receiving and typed payload hooks, on by default (ADR-0302).
 # Independent of script; forwards only to hosts already enabled.
-system-drag-drop = ["rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop"]
-system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs", "rwg-mac?/system-dialogs"]
-default = ["a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
+system-drag-drop = ["rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop", "rwg-linux?/system-drag-drop"]
+system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs", "rwg-mac?/system-dialogs", "rwg-linux?/system-dialogs"]
+default = ["linux-desktop", "a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
 # Accessibility (ADR-0201): the document's accessibility tree, and with
 # `win` UI Automation, so screen readers read and drive the window. On by
 # default; off, nothing of it is built in.
-a11y = ["rwg-engine/a11y", "rwg-win?/a11y", "rwg-mac?/a11y"]
+a11y = ["rwg-engine/a11y", "rwg-win?/a11y", "rwg-mac?/a11y", "rwg-linux?/a11y"]
 # Right-to-left text (ADR-0202): `direction`, `unicode-bidi`, the `dir`
 # attribute, `<bdi>` / `<bdo>`. On by default; off, every page lays out
 # left to right (the logical properties resolve as LTR).

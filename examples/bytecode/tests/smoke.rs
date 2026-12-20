@@ -175,6 +175,9 @@ fn render_prepared_bytecode_page() {
         rwg::Url::parse("app:///page.html").unwrap(),
     );
     settle(&mut doc);
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     for _ in 0..10 {
         doc.pump(text.as_mut());
@@ -184,6 +187,8 @@ fn render_prepared_bytecode_page() {
     let shot = rwg::win::snapshot(&doc, size, 2.0).unwrap();
     #[cfg(target_os = "macos")]
     let shot = rwg::mac::snapshot(&doc, size, 2.0).unwrap();
+    #[cfg(target_os = "linux")]
+    let shot = rwg::linux::snapshot(&doc, size, 2.0).unwrap();
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shots");
     std::fs::create_dir_all(&directory).unwrap();
     image::save_buffer(

@@ -18,3 +18,6 @@ rwg = { path = "../../crates/rwg", default-features = false, features = ["win"] 
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rwg = { path = "../../crates/rwg", default-features = false, features = ["mac"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rwg = { path = "../../crates/rwg", default-features = false, features = ["linux"] }

@@ -1,0 +1,15 @@
+[package]
+name = "rwg-gl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+description = "OpenGL renderer for rwg"
+
+[dependencies]
+glow = "0.18"
+lyon_tessellation = "1"
+rwg-gfx.workspace = true
+rwg-geom.workspace = true
+rwg-value.workspace = true

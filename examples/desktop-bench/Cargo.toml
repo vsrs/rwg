@@ -14,7 +14,7 @@ script = ["rwg/script"]
 a11y = ["rwg/a11y"]
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "vsync", "table", "vtree", "textarea", "bidi"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "linux", "vsync", "table", "vtree", "textarea", "bidi"] }
 rwg-text = { path = "../../crates/rwg-text" }
 
 [target.'cfg(windows)'.dependencies]

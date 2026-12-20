@@ -48,6 +48,9 @@ fn render_parent_inputs() {
     let size = rwg::Size::new(620.0, 460.0);
     doc.set_viewport(size);
     doc.load_html(rwg_example_components::UPDATES_PAGE);
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     for _ in 0..4 {
         doc.pump(text.as_mut());
@@ -59,7 +62,9 @@ fn render_parent_inputs() {
     let shot = rwg::win::snapshot(&doc, size, 1.0).unwrap();
     #[cfg(target_os = "macos")]
     let shot = rwg::mac::snapshot(&doc, size, 1.0).unwrap();
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    let shot = rwg::linux::snapshot(&doc, size, 1.0).unwrap();
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/shots/components-inputs.png");

@@ -78,6 +78,31 @@ fn main() {
             let check = args.any(|a| a == "--check");
             std::process::exit(gen_keys::run(&repo_root(), check))
         }
+        #[cfg(target_os = "linux")]
+        Some("gui-smoke") => {
+            if std::env::var_os("DISPLAY").is_none() {
+                eprintln!("gui-smoke requires DISPLAY");
+                std::process::exit(1);
+            }
+            let status = Command::new("cargo")
+                .args([
+                    "test",
+                    "--locked",
+                    "-p",
+                    "rwg-linux",
+                    "--features",
+                    "a11y,system-dialogs,system-drag-drop",
+                    "--",
+                    "--include-ignored",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env("RWG_LIVE_X11", "1")
+                .env("RWG_BACKEND", "x11")
+                .current_dir(repo_root())
+                .status();
+            std::process::exit(i32::from(!status.is_ok_and(|s| s.success())));
+        }
         #[cfg(windows)]
         Some("gui-smoke") => std::process::exit(gui_smoke::run(&repo_root())),
         #[cfg(target_os = "macos")]
@@ -156,7 +181,7 @@ const ENGINE_FEATURE_SETS: &[&str] = &[
 
 /// `rwg` builds an app may pick (`--no-default-features --features ...`):
 /// with this host's platform feature (`host`: `win` on Windows, `mac` on
-/// macOS), and without it (a crate that opens no window).
+/// macOS, `linux` on Linux), and without it (a crate that opens no window).
 const APP_FEATURE_SETS: &[&str] = &[
     "vsync",
     "host,vsync,script",
@@ -204,6 +229,8 @@ const APP_FEATURE_SETS: &[&str] = &[
 /// The `rwg` feature of the host this runs on, for [`APP_FEATURE_SETS`].
 const HOST_FEATURE: &str = if cfg!(target_os = "macos") {
     "mac"
+} else if cfg!(target_os = "linux") {
+    "linux"
 } else {
     "win"
 };

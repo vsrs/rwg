@@ -1,7 +1,7 @@
 //! # rwg
 //!
 //! rwg is an HTML/CSS UI engine in Rust with native hosts for Windows
-//! (`win`) and macOS (`mac`). Both features are enabled by default.
+//! (`win`), macOS (`mac`) and Linux (`linux`). These features are enabled by default.
 //!
 //! The `rwg` crate re-exports the engine API. See the [installation
 //! guide](https://rwg.rs/getting-started/installation/) for dependencies
@@ -47,6 +47,10 @@
 #![forbid(unsafe_code)]
 
 extern crate self as rwg;
+
+/// Open a Linux desktop window or start the platform loop.
+#[cfg(all(target_os = "linux", feature = "linux"))]
+pub use rwg_linux::{run, run_window};
 
 #[cfg(feature = "table")]
 pub use rwg_engine::table;
@@ -315,4 +319,12 @@ mod tests {
         let a = doc.query("#a").unwrap();
         assert_eq!(doc.box_of(a).unwrap().w, 80.0);
     }
+}
+
+/// Linux desktop services, text measurement and GLX snapshots.
+#[cfg(all(target_os = "linux", feature = "linux"))]
+pub mod linux {
+    #[cfg(feature = "linux-desktop")]
+    pub use rwg_linux::notify;
+    pub use rwg_linux::{Snapshot, Text, set_icon, snapshot};
 }

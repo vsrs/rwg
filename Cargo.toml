@@ -3,6 +3,9 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/rwg-linux",
+    "crates/rwg-linux-text",
+    "crates/rwg-gl",
     "crates/rwg-diagnostics",
     "crates/rwg-value",
     "crates/rwg-geom",
@@ -89,6 +92,9 @@ repository = "https://github.com/vsrs/rwg"
 authors = ["vsrs <vit@conrlab.com>", "rwg contributors"]
 
 [workspace.dependencies]
+rwg-linux = { path = "crates/rwg-linux", version = "=0.1.1" }
+rwg-linux-text = { path = "crates/rwg-linux-text", version = "=0.1.1" }
+rwg-gl = { path = "crates/rwg-gl", version = "=0.1.1" }
 # Keep the release in lockstep. Cargo uses paths in this checkout and
 # exact registry versions in published packages.
 rwg-accesskit-macos = { path = "crates/rwg-accesskit-macos", version = "=0.27.1" }

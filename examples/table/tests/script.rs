@@ -84,6 +84,9 @@ fn script_source_has_bounded_rows_and_native_sort_and_end() {
 #[ignore = "writes a real-render PNG for visual review"]
 fn render_script_snapshot() {
     let (mut doc, capture) = ready();
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     doc.set_viewport(Size::new(899.0, 620.0));
     doc.pump(text.as_mut());
@@ -95,6 +98,8 @@ fn render_script_snapshot() {
     let shot = rwg::win::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
     #[cfg(target_os = "macos")]
     let shot = rwg::mac::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
+    #[cfg(target_os = "linux")]
+    let shot = rwg::linux::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/shots/native-table-js.png");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
