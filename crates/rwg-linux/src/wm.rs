@@ -171,18 +171,25 @@ impl Connection {
         (left, top)
     }
     pub fn title(&self, id: x::Window, title: &CStr) {
-        // SAFETY: both calls copy the title while its storage is alive.
+        // SAFETY: Xlib copies the title while its storage is alive.
         unsafe {
             (self.x.XStoreName)(self.d, id, title.as_ptr());
+        }
+        self.utf8(id, c"_NET_WM_NAME", title.to_bytes());
+    }
+
+    pub fn utf8(&self, id: x::Window, property: &CStr, value: &[u8]) {
+        // SAFETY: Xlib copies the provided bytes synchronously.
+        unsafe {
             (self.x.XChangeProperty)(
                 self.d,
                 id,
-                self.atom(c"_NET_WM_NAME"),
+                self.atom(property),
                 self.atom(c"UTF8_STRING"),
                 8,
                 x::PropModeReplace,
-                title.as_ptr().cast(),
-                title.to_bytes().len() as i32,
+                value.as_ptr(),
+                value.len() as i32,
             );
         }
     }

@@ -60,6 +60,11 @@ impl Chrome {
         matches!(self.mode, Some(Mode::System(_)))
     }
 
+    pub fn frame_dark(&self, doc: &Document) -> bool {
+        let dark = doc.dark_scheme();
+        self.mode.map_or(dark, |mode| mode.frame_dark_scheme(dark))
+    }
+
     fn configure(&mut self, doc: &mut Document, mode: Option<Mode>) {
         if self.mode == mode {
             return;
@@ -274,11 +279,11 @@ impl Chrome {
     ) -> Result<(), String> {
         let list = doc.display_list();
         surface.draw(|r| {
-            let Some(mode @ Mode::System(_)) = self.mode else {
+            if !self.system() {
                 return r.replay(list, damage, doc.background()).map(|_| ());
-            };
+            }
             let strip = self.strip(doc);
-            let dark = mode.frame_dark_scheme(doc.dark_scheme());
+            let dark = self.frame_dark(doc);
             r.paint(damage, doc.background(), |r, clip| {
                 list.replay_clipped(r, clip);
                 if clip.intersection(strip).is_none() {

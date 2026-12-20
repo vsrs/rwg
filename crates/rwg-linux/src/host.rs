@@ -233,6 +233,7 @@ impl View {
                         owner,
                         &mut self.doc,
                         &mut self.text,
+                        &self.chrome,
                         self.scale,
                         (root, title, modal),
                     )? {
@@ -467,6 +468,9 @@ impl View {
         if pump || sync || focus_changed || caption {
             self.sync_ime();
             let doc = &self.doc;
+            for dialog in &mut self.dialogs {
+                dialog.sync_theme(self.chrome.frame_dark(doc));
+            }
             #[cfg(feature = "a11y")]
             {
                 let active = self.focused.is_some();
@@ -1170,7 +1174,8 @@ mod tests {
     fn dialog_windows(view: &mut View, window: Window) {
         use rwg_value::Value;
         view.doc.load_html(
-            "<button id=back>Open</button><dialog id=a title=Outer><button id=next>Next</button></dialog>\
+            "<style>html{color-scheme:dark}html.light{color-scheme:light}</style>\
+             <button id=back>Open</button><dialog id=a title=Outer><button id=next>Next</button></dialog>\
              <dialog id=b title=Inner><input id=field></dialog>",
         );
         view.frame(window).unwrap();
@@ -1201,7 +1206,22 @@ mod tests {
         };
         let page = view.surface.window;
         let outer = open(view, "#a", page);
-        open(view, "#b", outer);
+        let inner = open(view, "#b", outer);
+        let c = view.surface.conn.clone();
+        let check_theme = |expected: &[u8]| {
+            for id in [outer, inner] {
+                // This helper consumes the property. A scheme change must set it again.
+                let (ty, value) =
+                    crate::clipboard::property(&c, id, c.atom(c"_GTK_THEME_VARIANT"), 16).unwrap();
+                assert_eq!(ty, c.atom(c"UTF8_STRING"));
+                assert_eq!(value, expected);
+            }
+        };
+        check_theme(b"dark");
+        let html = view.doc.query("html").unwrap();
+        view.doc.set_attribute(html, "class", "light");
+        view.frame(window).unwrap();
+        check_theme(b"light");
         assert_eq!(view.doc.focused(), view.doc.query("#field"));
         for expected in [view.doc.query("#next"), opener] {
             let root = view.modal().unwrap().root;

@@ -12,6 +12,7 @@ pub(crate) struct Dialog {
     pub modal: bool,
     pub ime: ime::Input,
     pub surface: Surface,
+    frame_dark: bool,
     #[cfg(feature = "a11y")]
     pub access: crate::a11y::Accessibility,
 }
@@ -21,6 +22,7 @@ impl Dialog {
         owner: &Surface,
         doc: &mut Document,
         text: &mut Text,
+        chrome: &crate::chrome::Chrome,
         scale: f32,
         (root, title, modal): (NodeId, String, bool),
     ) -> Result<Option<Self>, String> {
@@ -66,8 +68,13 @@ impl Dialog {
         let id = surface.window;
         c.title(id, &CString::new(title).unwrap());
         c.hints(id, Some(owner.window), modal, false);
+        // Each new frame needs the owner's current theme before mapping,
+        // even if the owner has not changed since its last pump (ADR-0306).
+        let frame_dark = chrome.frame_dark(doc);
+        Self::set_theme(&surface, frame_dark);
         c.map_toplevel(id, pos);
         let mut result = Self {
+            frame_dark,
             root,
             modal,
             ime: ime::Input::new(c.d, id),
@@ -77,6 +84,21 @@ impl Dialog {
         };
         result.bounds(w as _, h as _);
         Ok(Some(result))
+    }
+
+    fn set_theme(surface: &Surface, dark: bool) {
+        surface.conn.utf8(
+            surface.window,
+            c"_GTK_THEME_VARIANT",
+            if dark { b"dark" } else { b"light" },
+        );
+    }
+
+    pub fn sync_theme(&mut self, dark: bool) {
+        if self.frame_dark != dark {
+            Self::set_theme(&self.surface, dark);
+            self.frame_dark = dark;
+        }
     }
 
     pub fn bounds(&mut self, _width: i32, _height: i32) {
