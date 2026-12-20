@@ -33,7 +33,8 @@ impl DeactivationHandler for Deactivate {
 }
 
 pub struct Accessibility {
-    pub adapter: Adapter,
+    adapter: Adapter,
+    focused: bool,
     initial: Arc<AtomicBool>,
     sent: AccessibilitySent,
 }
@@ -47,14 +48,23 @@ impl Accessibility {
         );
         Self {
             adapter,
+            focused: false,
             initial,
             sent: Default::default(),
         }
     }
-    pub fn update(&mut self, doc: &Document, scale: f32) {
+    pub fn focus(&mut self, focused: bool) {
+        if self.focused != focused {
+            self.focused = focused;
+            self.adapter.update_window_focus_state(focused);
+        }
+    }
+    pub fn update(&mut self, doc: &Document, scale: f32, view: Option<rwg_dom::NodeId>) {
         self.adapter.update_if_active(|| {
             if self.initial.swap(false, Ordering::AcqRel) {
-                doc.accessibility_initial(None, scale.into(), &mut self.sent)
+                doc.accessibility_initial(view, scale.into(), &mut self.sent)
+            } else if let Some(root) = view {
+                doc.accessibility_view_update(root, scale.into(), &mut self.sent)
             } else {
                 doc.accessibility_update(scale.into(), &mut self.sent)
             }

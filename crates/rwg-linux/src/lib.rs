@@ -5,6 +5,7 @@ mod a11y;
 mod clipboard;
 mod host;
 mod input;
+mod menus;
 mod surface;
 #[cfg(feature = "wayland")]
 mod wayland;

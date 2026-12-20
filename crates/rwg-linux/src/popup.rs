@@ -5,6 +5,44 @@ use rwg_engine::{Document, behavior::PendingSelectPopup, window::SelectPopupPlac
 use rwg_linux_text::Text;
 use x11_dl::{keysym as k, xlib as x};
 
+const POINTER: libc::c_long = x::ButtonPressMask | x::ButtonReleaseMask | x::PointerMotionMask;
+
+impl Surface {
+    pub(crate) fn map_popup(&self, parent: x::Window, left: i32, top: i32) {
+        let c = &self.conn;
+        let id = self.window;
+        // SAFETY: set override_redirect before mapping a live, owned XID.
+        unsafe {
+            let mut a: x::XSetWindowAttributes = std::mem::zeroed();
+            a.override_redirect = 1;
+            (c.x.XChangeWindowAttributes)(c.d, id, x::CWOverrideRedirect, &mut a);
+            (c.x.XSetTransientForHint)(c.d, id, parent);
+            (c.x.XSelectInput)(c.d, id, POINTER | x::ExposureMask);
+            (c.x.XMoveWindow)(c.d, id, left, top);
+            (c.x.XMapRaised)(c.d, id);
+        }
+    }
+
+    pub(crate) fn grab_popup(&self) -> bool {
+        let c = &self.conn;
+        // SAFETY: mapping precedes the request. Destroying the grab window
+        // releases the pointer. The page keeps keyboard focus and its XIC.
+        unsafe {
+            (c.x.XGrabPointer)(
+                c.d,
+                self.window,
+                0,
+                POINTER as _,
+                x::GrabModeAsync,
+                x::GrabModeAsync,
+                0,
+                0,
+                x::CurrentTime,
+            ) == x::GrabSuccess
+        }
+    }
+}
+
 pub struct Popup {
     surface: Surface,
     request: PendingSelectPopup,
@@ -57,32 +95,9 @@ impl Popup {
             r.set_fonts(Box::<Text>::default());
             Ok(())
         })?;
-        let id = surface.window;
-        // SAFETY: set override_redirect before mapping. A failed grab closes
-        // this popup immediately. Destruction releases a successful grab.
-        unsafe {
-            let mut a: x::XSetWindowAttributes = std::mem::zeroed();
-            a.override_redirect = 1;
-            (c.x.XChangeWindowAttributes)(c.d, id, x::CWOverrideRedirect, &mut a);
-            (c.x.XSetTransientForHint)(c.d, id, parent.window);
-            let mask = x::ButtonPressMask | x::ButtonReleaseMask | x::PointerMotionMask;
-            (c.x.XSelectInput)(c.d, id, mask | x::ExposureMask);
-            (c.x.XMoveWindow)(c.d, id, x, y);
-            (c.x.XMapRaised)(c.d, id);
-            if (c.x.XGrabPointer)(
-                c.d,
-                id,
-                0,
-                mask as _,
-                x::GrabModeAsync,
-                x::GrabModeAsync,
-                0,
-                0,
-                x::CurrentTime,
-            ) != x::GrabSuccess
-            {
-                return Ok(None);
-            }
+        surface.map_popup(parent.window, x, y);
+        if !surface.grab_popup() {
+            return Ok(None);
         }
         let mut p = Self {
             surface,

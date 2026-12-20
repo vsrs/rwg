@@ -2344,6 +2344,7 @@ dependencies = [
  "pkg-config",
  "rwg-clipboard",
  "rwg-css",
+ "rwg-dom",
  "rwg-engine",
  "rwg-geom",
  "rwg-gfx",

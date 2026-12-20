@@ -100,7 +100,13 @@ impl Input {
             buf: vec![0; 64],
         }
     }
-    pub fn sync(&mut self, doc: &mut Document, focused: bool, scale: f32) {
+    pub fn sync(
+        &mut self,
+        doc: &mut Document,
+        focused: bool,
+        scale: f32,
+        menus: &crate::menus::Menus,
+    ) {
         if self.ic.is_null() {
             return;
         }
@@ -114,10 +120,13 @@ impl Input {
                 self.spot = None;
             }
         }
-        if let Some(rc) = field.and_then(|s| s.caret) {
+        if let Some(field) = field
+            && let Some(rc) = field.caret
+        {
+            let (left, top) = menus.input_offset(doc, field.node);
             let xy = (
-                (rc.x * scale).round() as i16,
-                (rc.bottom() * scale).round() as i16,
+                (left as f32 + rc.x * scale).round() as i16,
+                (top as f32 + rc.bottom() * scale).round() as i16,
             );
             if self.spot != Some(xy) {
                 self.spot = Some(xy);

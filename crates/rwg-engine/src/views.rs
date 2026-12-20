@@ -164,6 +164,13 @@ impl Document {
         self.inner.borrow_mut().window_views = on;
     }
 
+    /// Opt in to SplitButton windows alone. Hosts that already enable
+    /// [`Self::set_window_views`] receive these requests automatically.
+    /// This leaves the select and dialog presentation policies unchanged.
+    pub fn set_split_popup_views(&mut self, on: bool) {
+        self.inner.borrow_mut().split_popup_views = on;
+    }
+
     /// The windows to open or close since the last call.
     pub fn take_view_requests(&mut self) -> Vec<ViewRequest> {
         std::mem::take(&mut self.inner.borrow_mut().view_requests)

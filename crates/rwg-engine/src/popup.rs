@@ -561,7 +561,7 @@ impl Document {
     pub(crate) fn open_popup_with_keyboard(&mut self, owner: NodeId, keyboard: bool) -> bool {
         let (root, existing) = {
             let d = self.inner.borrow();
-            if !d.window_views
+            if !(d.window_views || d.split_popup_views)
                 || d.dom.is_disabled(owner)
                 || d.popups.as_ref().is_some_and(|p| p.opening)
             {
