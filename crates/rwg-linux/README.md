@@ -14,6 +14,7 @@ From the workspace root, run an example or the native smoke tests.
 
 ```sh
 RWG_BACKEND=x11 cargo run -p rwg-example-anim
+cargo run -p rwg-example-calculator
 cargo run -p rwg-example-inputs
 cargo run -p rwg-example-system-dialogs
 cargo run -p rwg-example-drag-drop
@@ -23,7 +24,8 @@ cargo run -p xtask -- gui-smoke
 ## Choosing features on the rwg crate
 
 - With default features disabled, enable `linux` for the base host. It
-  includes XKB, XIM, text selections, window management and select popups.
+  includes XKB, XIM, text selections, window management, select lists
+  and SplitButton popups.
   `RWG_SCALE` overrides Xft.dpi with a scale between 0.5 and 4.
   Use `rwg::linux::set_icon` on a live X11 window for a taskbar icon.
 - `linux-desktop` enables `linux`, reads GNOME preferences when creating
@@ -41,6 +43,15 @@ cargo run -p xtask -- gui-smoke
   libwayland-dev, libegl-dev and libxkbcommon-dev. With this feature
   `RWG_BACKEND=auto` tries an advertised Wayland display first.
   Set `RWG_BACKEND=x11` to use the desktop services described above.
+
+## SplitButton popups on X11
+
+The calculator's f(x) panel and the split-button example use native
+popup windows. The menu stays in the original document, including its
+event handlers and editable controls. Escape dismisses the innermost
+panel. A click outside the chain dismisses all panels. The page retains
+X11 keyboard focus while the document routes keys to the focused control.
+With `a11y`, each popup has its own AT-SPI tree.
 
 ## Text input and clipboard
 

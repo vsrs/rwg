@@ -51,6 +51,7 @@ impl FrameClock {
 
 struct View {
     popup: Option<crate::popup::Popup>,
+    menus: crate::menus::Menus,
     placement: window::SelectPopupPlacement,
     owner: Option<Window>,
     modal: bool,
@@ -82,6 +83,7 @@ impl View {
         owner: Option<x::Window>,
     ) -> Result<Self, String> {
         doc.set_host_text_input(true);
+        doc.set_split_popup_views(true);
         let mut text = Text::default();
         let scale = crate::scale_override().unwrap_or_else(|| conn.dpi_scale());
         #[cfg(feature = "desktop")]
@@ -150,6 +152,7 @@ impl View {
         Ok(Self {
             clock: FrameClock::new(&mut doc, spec.frame_pacing),
             popup: None,
+            menus: Default::default(),
             placement: spec.select_popup_placement,
             owner: spec.owner,
             modal: spec.modal,
@@ -188,7 +191,10 @@ impl View {
                     self.visible = true;
                     self.exposed = true;
                 }
-                x::UnmapNotify => self.visible = false,
+                x::UnmapNotify => {
+                    doc.close_popups();
+                    self.visible = false;
+                }
                 x::PropertyNotify
                     if e.property.atom == self.surface.conn.atom(c"_NET_WM_STATE") =>
                 {
@@ -198,6 +204,7 @@ impl View {
                         && state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_HORZ"));
                 }
                 x::ConfigureNotify => {
+                    doc.close_popups();
                     let c = e.configure;
                     let conn = &self.surface.conn;
                     let origin = conn.origin(self.surface.window);
@@ -241,14 +248,15 @@ impl View {
                     self.focused = true;
                     doc.set_window_active(true);
                     #[cfg(feature = "a11y")]
-                    self.access.adapter.update_window_focus_state(true);
+                    self.access.focus(true);
                 }
                 x::FocusOut => {
+                    doc.close_popups();
                     self.pressed.fill(false);
                     self.focused = false;
                     doc.set_window_active(false);
                     #[cfg(feature = "a11y")]
-                    self.access.adapter.update_window_focus_state(false);
+                    self.access.focus(false);
                 }
                 x::MotionNotify => input::motion(doc, e.motion, self.scale),
                 x::LeaveNotify => {
@@ -283,33 +291,52 @@ impl View {
                 _ => {}
             }
         }
-        self.ime.sync(doc, self.focused, self.scale);
+        self.ime.sync(doc, self.focused, self.scale, &self.menus);
         Ok(())
     }
     fn frame(&mut self, win: Window) -> Result<i32, String> {
         let doc = &mut self.doc;
         // Input and script deadlines can pump independently between ticks.
         let tick = self.clock.tick(doc, Instant::now());
-        if tick || self.dirty || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.) {
-            let stats = doc.pump_timed(&mut self.text);
-            self.ime.sync(doc, self.focused, self.scale);
+        let pump =
+            tick || self.dirty || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.);
+        let stats = if pump {
+            doc.pump_timed(&mut self.text)
+        } else {
+            Default::default()
+        };
+        let sync = self
+            .menus
+            .sync(&self.surface, doc, &mut self.text, self.scale);
+        if pump || sync {
+            self.ime.sync(doc, self.focused, self.scale, &self.menus);
             #[cfg(feature = "a11y")]
-            self.access.update(doc, self.scale);
-            if stats.changed || self.dirty {
-                let damage = if self.dirty { None } else { stats.damage };
+            self.menus
+                .update_accessibility(doc, self.scale, self.focused, &mut self.access);
+            if sync || stats.views {
+                self.menus.draw(doc)?;
+            }
+            if sync || self.dirty || stats.changed {
+                let damage = if self.dirty || sync {
+                    None
+                } else {
+                    stats.damage
+                };
                 self.surface
                     .draw(|r| r.replay(doc.display_list(), damage, doc.background()))?;
                 self.exposed = true;
                 self.dirty = false;
             }
         }
-        if let Some(req) = doc.take_pending_select_popup() {
-            self.popup =
-                crate::popup::Popup::open(&self.surface, doc, req, self.scale, self.placement)?;
+        if let Some(req) = doc.take_pending_select_popup()
+            && let Some(parent) = self.menus.parent(&self.surface, doc.view_of(req.anchor))
+        {
+            self.popup = crate::popup::Popup::open(parent, doc, req, self.scale, self.placement)?;
         }
         let cursor = doc.cursor();
-        if self.cursor != cursor {
+        if self.cursor != cursor || sync {
             self.surface.conn.cursor(self.surface.window, cursor);
+            self.menus.cursor(cursor);
             self.cursor = cursor;
         }
         if let Some(cmd) = doc.take_pending_chrome_command() {
@@ -327,7 +354,7 @@ impl View {
         let mut wait = doc
             .next_timer_in()
             .map_or(i32::MAX, |t| t.ceil().max(0.) as i32);
-        if doc.needs_pump() {
+        if sync || doc.needs_pump() {
             wait = 0
         }
         if doc.animating() {
@@ -447,6 +474,10 @@ impl Host {
                     let mut view = v.borrow_mut();
                     let View {
                         popup,
+                        menus,
+                        scale,
+                        ime,
+                        focused,
                         doc,
                         surface,
                         ..
@@ -461,10 +492,17 @@ impl Host {
                     {
                         if p.event(event, doc)? {
                             *popup = None;
+                            if !matches!(event.get_type(), x::FocusOut | x::UnmapNotify) {
+                                menus.restore_grab(doc);
+                            }
                         }
                         if !matches!(event.get_type(), x::FocusOut | x::UnmapNotify) {
                             break;
                         }
+                    }
+                    if menus.event(id, event, doc, *scale, &self.selection)? {
+                        ime.sync(doc, *focused, *scale, menus);
+                        break;
                     }
                 }
                 if v.borrow().surface.window == id {
@@ -857,8 +895,57 @@ mod tests {
             assert!(popup.event(click.into(), doc).unwrap());
             assert_eq!(doc.dom().get_attribute(select, "value"), Some("b"));
         }
+        split_panels(&mut host.view(parent).unwrap().borrow_mut(), parent);
         parent.close();
         window::run_pending();
         assert!(host.views.borrow().is_empty());
+    }
+
+    // Use the managed display from the select test. Both exercise the one
+    // X11 pointer grab and must never compete for it in parallel tests.
+    fn split_panels(view: &mut View, window: Window) {
+        use rwg_engine::{Code, NamedKey};
+        view.doc.load_html(
+            "<button id=b type=split menu=m>More</button>\
+             <menu popup id=m role=dialog><button id=c type=split menu=n>Child</button></menu>\
+             <menu popup id=n role=dialog><input id=field autofocus></menu>",
+        );
+        view.frame(window).unwrap();
+        let open = |v: &mut View, selector| {
+            let button = v.doc.query(selector).unwrap();
+            v.doc.set_focus(Some(button), true);
+            v.doc
+                .key_down(NamedKey::F4, Code::F4, Default::default(), false);
+            v.frame(window).unwrap();
+            let (owner, root, _) = v.doc.popup().unwrap();
+            assert_eq!(owner, button);
+            let surface = v.menus.parent(&v.surface, Some(root)).unwrap();
+            let parent = v.menus.parent(&v.surface, v.doc.view_of(button)).unwrap();
+            let c = &surface.conn;
+            assert_eq!(
+                c.read32(surface.window, c.atom(c"WM_TRANSIENT_FOR"), x::XA_WINDOW),
+                [parent.window]
+            );
+            assert!(v.doc.view_display_list(root).is_some());
+            root
+        };
+        let outer = open(view, "#b");
+        let inner = open(view, "#c");
+        assert_eq!(view.doc.focused(), view.doc.query("#field"));
+        assert_eq!(view.doc.popup_parent(inner), Some(outer));
+        view.doc.text_input("abc");
+        for (root, owner) in [(inner, "#c"), (outer, "#b")] {
+            view.doc
+                .key_down(NamedKey::Escape, Code::Escape, Default::default(), false);
+            view.frame(window).unwrap();
+            assert!(view.menus.parent(&view.surface, Some(root)).is_none());
+            assert_eq!(view.doc.focused(), view.doc.query(owner));
+        }
+        let field = view.doc.query("#field").unwrap();
+        assert_eq!(view.doc.dom().get_attribute(field, "value"), Some("abc"));
+        open(view, "#b");
+        view.doc.load_html("<p>Replacement page</p>");
+        view.frame(window).unwrap();
+        assert!(view.menus.parent(&view.surface, Some(outer)).is_none());
     }
 }

@@ -18,6 +18,7 @@ wayland = ["dep:wayland-client", "dep:wayland-egl", "dep:khronos-egl", "dep:smit
 [target.'cfg(target_os = "linux")'.dependencies]
 rwg-gl.workspace = true
 rwg-gfx.workspace = true
+rwg-dom.workspace = true
 rwg-geom.workspace = true
 rwg-value.workspace = true
 x11-dl = "2.21"
