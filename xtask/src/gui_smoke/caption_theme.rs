@@ -4,10 +4,10 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmFlush, DwmGetWindowAttribute,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GW_OWNER, GetWindow, HTCLOSE, HTMAXBUTTON, HTMINBUTTON,
-    IsIconic, SC_CLOSE, SW_MAXIMIZE, SW_RESTORE, SendMessageW, ShowWindow, WINDOW_EX_STYLE,
-    WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_NCACTIVATE, WM_NCHITTEST, WM_SYSCOMMAND, WS_OVERLAPPEDWINDOW,
-    WS_VISIBLE,
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GW_OWNER, GetMessageW, GetWindow, HTCLOSE,
+    HTMAXBUTTON, HTMINBUTTON, IsIconic, MSG, PostThreadMessageW, SC_CLOSE, SW_MAXIMIZE, SW_RESTORE,
+    SendMessageW, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+    WM_NCACTIVATE, WM_NCHITTEST, WM_QUIT, WM_SYSCOMMAND, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -107,7 +107,7 @@ impl Session {
             // one. Its caption must remain readable with inactive DWM paint.
             let helper = ActivationWindow::new()?;
             if poll(3, || {
-                (unsafe { GetForegroundWindow() } == helper.0).then_some(())
+                (unsafe { GetForegroundWindow() } == helper.hwnd).then_some(())
             })
             .is_none()
             {
@@ -123,7 +123,7 @@ impl Session {
                 let used = self.caption_report(&format!("CAPTION_THEME {scheme} "))?;
                 self.caption_dark_matches(fixed.unwrap_or(used))?;
                 caption_composition_settled()?;
-                if unsafe { GetForegroundWindow() } != helper.0 {
+                if unsafe { GetForegroundWindow() } != helper.hwnd {
                     return Err("theme switch stole activation".into());
                 }
                 self.shot(&format!(
@@ -485,39 +485,73 @@ fn caption_button(hwnd: HWND, index: usize) -> Result<POINT, String> {
     })
 }
 
-struct ActivationWindow(HWND);
+/// The driver blocks on fixture output and DWM. Keep the helper's queue
+/// responsive during those waits or Windows may activate a ghost window.
+struct ActivationWindow {
+    hwnd: HWND,
+    thread_id: u32,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
 impl ActivationWindow {
     fn new() -> Result<Self, String> {
-        // SAFETY: the OS STATIC class needs no custom callback. This helper
-        // belongs to this test thread and is destroyed before the next step.
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("STATIC"),
-                w!("Caption activation helper"),
-                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                20,
-                200,
-                280,
-                160,
-                None,
-                None,
-                None,
-                None,
-            )
-        }
-        .map_err(|e| e.to_string())?;
-        unsafe {
-            let _ = SetForegroundWindow(hwnd);
-        }
-        Ok(Self(hwnd))
+        let (ready, rx) = channel();
+        let worker = std::thread::spawn(move || {
+            // SAFETY: the OS STATIC class needs no custom callback. Only
+            // this thread dispatches messages and destroys the window.
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!("Caption activation helper"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    20,
+                    200,
+                    280,
+                    160,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            let hwnd = match hwnd {
+                Ok(hwnd) => hwnd,
+                Err(e) => {
+                    let _ = ready.send(Err(e.to_string()));
+                    return;
+                }
+            };
+            // SAFETY: publish the HWND value for identity checks only.
+            // The window already exists, so the thread has a message queue.
+            unsafe {
+                let id = GetWindowThreadProcessId(hwnd, None);
+                let _ = SetForegroundWindow(hwnd);
+                if ready.send(Ok((hwnd.0 as usize, id))).is_ok() {
+                    let mut msg = MSG::default();
+                    while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                let _ = DestroyWindow(hwnd);
+            }
+        });
+        let (handle, thread_id) = rx.recv().map_err(|e| e.to_string())??;
+        Ok(Self {
+            hwnd: HWND(handle as _),
+            thread_id,
+            worker: Some(worker),
+        })
     }
 }
 impl Drop for ActivationWindow {
     fn drop(&mut self) {
-        // SAFETY: only destroys the helper this test created, on its thread.
-        unsafe {
-            let _ = DestroyWindow(self.0);
+        // SAFETY: stop our helper even on an early assertion failure.
+        if let Some(worker) = self.worker.take()
+            && unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) }.is_ok()
+        {
+            let _ = worker.join();
         }
     }
 }
