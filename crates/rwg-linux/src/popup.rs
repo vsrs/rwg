@@ -1,11 +1,31 @@
 //! An override-redirect X11 picker. The owner retains keyboard focus.
 //! Only the visible slice is materialized even for very large option lists.
 use crate::Surface;
-use rwg_engine::{Document, behavior::PendingSelectPopup, window::SelectPopupPlacement};
+use rwg_engine::{
+    Document,
+    behavior::{PendingSelectPopup, SelectOption},
+    window::SelectPopupPlacement,
+};
+use rwg_geom::Size;
 use rwg_linux_text::Text;
 use x11_dl::{keysym as k, xlib as x};
 
 const POINTER: libc::c_long = x::ButtonPressMask | x::ButtonReleaseMask | x::PointerMotionMask;
+
+const ROW_HEIGHT: f32 = 28.;
+
+// Round each edge from the top of the list. Rounding individual row
+// heights would accumulate an offset at fractional display scales.
+fn row_edge(index: usize, scale: f32) -> i32 {
+    (index as f32 * ROW_HEIGHT * scale).round() as i32
+}
+
+fn row_at(y: i32, count: usize, scale: f32) -> Option<usize> {
+    if y < 0 {
+        return None;
+    }
+    (0..count).find(|i| y < row_edge(i + 1, scale))
+}
 
 impl Surface {
     pub(crate) fn map_popup(&self, parent: x::Window, left: i32, top: i32) {
@@ -46,7 +66,7 @@ impl Surface {
 pub struct Popup {
     surface: Surface,
     request: PendingSelectPopup,
-    row: i32,
+    scale: f32,
     width: i32,
     count: usize,
     first: usize,
@@ -70,12 +90,14 @@ impl Popup {
             let n = (c.x.XDefaultScreen)(c.d);
             ((c.x.XDisplayWidth)(c.d, n), (c.x.XDisplayHeight)(c.d, n))
         };
-        let row = (28. * scale).round() as i32;
-        let count = req.options.len().min(12).min((sh / row) as usize);
+        let mut count = req.options.len().min(12);
+        while row_edge(count, scale) > sh {
+            count -= 1;
+        }
         if count == 0 {
             return Ok(None);
         }
-        let height = row * count as i32;
+        let height = row_edge(count, scale);
         let width = ((anchor.w.max(160.) * scale).round() as i32).min(sw);
         let current = req.selected.unwrap_or(0);
         let first = current
@@ -85,7 +107,7 @@ impl Popup {
         let y = top + (anchor.y * scale) as i32;
         let below = top + (anchor.bottom() * scale) as i32;
         let y = match placement {
-            SelectPopupPlacement::Centered => y - (current - first) as i32 * row,
+            SelectPopupPlacement::Centered => y - row_edge(current - first, scale),
             _ if below + height <= sh => below,
             _ => y - height,
         }
@@ -102,7 +124,7 @@ impl Popup {
         let mut p = Self {
             surface,
             request: req,
-            row,
+            scale,
             width,
             count,
             first,
@@ -112,27 +134,9 @@ impl Popup {
         Ok(Some(p))
     }
     fn draw(&mut self) -> Result<(), String> {
-        let mut html = String::from(
-            "<style>body{background:white;color:#111;padding:0;margin:0}div{height:28px;padding:4px 8px;white-space:nowrap;overflow:hidden} .picked{background:#2064b0;color:white}</style>",
-        );
-        for i in self.first..self.first + self.count {
-            html.push_str(if i == self.current {
-                "<div class=picked>"
-            } else {
-                "<div>"
-            });
-            html.push_str(
-                &self.request.options[i]
-                    .label
-                    .replace('&', "&amp;")
-                    .replace('<', "&lt;"),
-            );
-            html.push_str("</div>");
-        }
-        let mut d = Document::new();
-        d.load_html(&html);
+        let options = &self.request.options[self.first..self.first + self.count];
         self.surface.draw(|r| {
-            d.set_viewport(r.size());
+            let mut d = picker_document(r.size().w, options, self.current - self.first);
             d.pump(&mut Text::default());
             r.replay(d.display_list(), None, d.background())?;
             Ok(())
@@ -143,8 +147,10 @@ impl Popup {
         self.surface.window == id
     }
     fn at(&self, x: i32, y: i32) -> Option<usize> {
-        (x >= 0 && x < self.width && y >= 0 && y < self.row * self.count as i32)
-            .then(|| self.first + (y / self.row) as usize)
+        if !(0..self.width).contains(&x) {
+            return None;
+        }
+        row_at(y, self.count, self.scale).map(|i| self.first + i)
     }
     pub fn event(&mut self, e: x::XEvent, doc: &mut Document) -> Result<bool, String> {
         let old = self.current;
@@ -198,5 +204,62 @@ impl Popup {
             self.draw()?;
         }
         Ok(false)
+    }
+}
+
+fn picker_document(width: f32, options: &[SelectOption], picked: usize) -> Document {
+    // Keep the viewport in CSS pixels. Converting the rounded X11 height
+    // back to CSS pixels can leave the last row overflowing the viewport.
+    let size = Size::new(width, ROW_HEIGHT * options.len() as f32);
+    let mut html = format!(
+        "<style>body{{background:white;color:#111;padding:0;margin:0}}\
+         div{{box-sizing:border-box;height:{ROW_HEIGHT}px;padding:4px 8px;white-space:nowrap;overflow:hidden}}\
+         .picked{{background:#2064b0;color:white}}</style>"
+    );
+    for (i, option) in options.iter().enumerate() {
+        html.push_str(if i == picked {
+            "<div class=picked>"
+        } else {
+            "<div>"
+        });
+        html.push_str(&option.label.replace('&', "&amp;").replace('<', "&lt;"));
+        html.push_str("</div>");
+    }
+    let mut doc = Document::new();
+    doc.load_html(&html);
+    doc.set_viewport(size);
+    doc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn option_boxes_match_pixel_rows_through_the_last_item() {
+        let options = ["Friends", "Work", "Family"].map(|label| SelectOption {
+            value: label.into(),
+            label: label.into(),
+        });
+        let mut doc = picker_document(300., &options, 2);
+        doc.pump(&mut rwg_engine::CrudeText);
+        let items = doc.query_all("div");
+        let count = items.len();
+        assert_eq!(count, options.len());
+        for (i, item) in items.into_iter().enumerate() {
+            let b = doc.box_of(item).unwrap();
+            assert_eq!(b.w, 300., "unexpected scrollbar");
+            assert_eq!(b.h, 28.);
+            for scale in [1., 1.1, 1.25, 1.5, 2.] {
+                let top = (b.y * scale).round() as i32;
+                let bottom = (b.bottom() * scale).round() as i32;
+                assert_eq!(row_at(top, count, scale), Some(i));
+                assert_eq!(row_at(bottom - 1, count, scale), Some(i));
+                assert_eq!(bottom, row_edge(i + 1, scale));
+                if i + 1 == count {
+                    assert_eq!(row_at(bottom, count, scale), None);
+                }
+            }
+        }
     }
 }
