@@ -53,6 +53,14 @@ panel. A click outside the chain dismisses all panels. The page retains
 X11 keyboard focus while the document routes keys to the focused control.
 With `a11y`, each popup has its own AT-SPI tree.
 
+## HTML dialogs on X11
+
+`dialog.showModal({ window: true })` and `window.showModal(markup, { window: true })`
+use managed X11 windows. A nested modal blocks the previous dialog until
+it closes. Each window uses the same document, its own input context and,
+with `a11y`, its own AT-SPI tree. Escape and the title bar close button
+use the document's cancellation path. Ordinary `showModal()` stays inline.
+
 ## Text input and clipboard
 
 Use a UTF-8 session and the XIM server for your input method. For IBus,

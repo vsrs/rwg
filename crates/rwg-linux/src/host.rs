@@ -1,8 +1,8 @@
-use crate::{Surface, clipboard::Selection, input, surface::Connection};
+use crate::{Surface, clipboard::Selection, dialog_view::Dialog, input, surface::Connection};
 #[cfg(feature = "system-dialogs")]
 use rwg_engine::system_dialogs::*;
 use rwg_engine::{
-    Document, FramePacing, Window, WindowError, WindowPlacement, WindowSpec, host,
+    Document, FramePacing, ViewRequest, Window, WindowError, WindowPlacement, WindowSpec, host,
     window::{self, Platform},
 };
 use rwg_geom::Size;
@@ -94,7 +94,9 @@ struct View {
     #[cfg(feature = "a11y")]
     access: crate::a11y::Accessibility,
     ime: crate::ime::Input,
-    focused: bool,
+    focused: Option<x::Window>,
+    focus_changed: bool,
+    dialogs: Vec<Dialog>,
     surface: Surface,
     doc: Document,
     text: Text,
@@ -113,16 +115,16 @@ impl View {
         conn: Rc<Connection>,
         mut doc: Document,
         spec: &WindowSpec,
-        delete: x::Atom,
         owner: Option<x::Window>,
     ) -> Result<Self, String> {
         doc.set_host_text_input(true);
         doc.set_split_popup_views(true);
+        doc.set_dialog_views(true);
         let mut text = Text::default();
         let scale = crate::scale_override().unwrap_or_else(|| conn.dpi_scale());
         #[cfg(feature = "desktop")]
         crate::desktop::apply(&mut doc);
-        let (x, d) = (&conn.x, conn.d);
+        let d = conn.d;
         let (sx, sy, sw, sh) = conn.monitor(owner.map(|id| conn.origin(id)));
         let mut size = spec.size;
         if spec.size_to_content {
@@ -153,36 +155,7 @@ impl View {
         if let Ok(t) = CString::new(title) {
             conn.title(win, &t);
         }
-        let mask = x::ExposureMask
-            | x::PropertyChangeMask
-            | x::StructureNotifyMask
-            | x::PointerMotionMask
-            | x::ButtonPressMask
-            | x::ButtonReleaseMask
-            | x::LeaveWindowMask
-            | x::FocusChangeMask
-            | x::KeyPressMask
-            | x::KeyReleaseMask;
-        // SAFETY: one valid XID and a one-element WM_PROTOCOLS list.
-        unsafe {
-            let mut protocol = delete;
-            let pid = std::process::id() as libc::c_ulong;
-            (x.XChangeProperty)(
-                d,
-                win,
-                conn.atom(c"_NET_WM_PID"),
-                x::XA_CARDINAL,
-                32,
-                x::PropModeReplace,
-                (&pid as *const libc::c_ulong).cast(),
-                1,
-            );
-            (x.XSetWMProtocols)(d, win, &mut protocol, 1);
-            (x.XSelectInput)(d, win, mask);
-            (x.XMoveWindow)(d, win, position.0, position.1);
-            (x.XMapWindow)(d, win);
-            (x.XFlush)(d);
-        }
+        conn.map_toplevel(win, position);
         Ok(Self {
             clock: FrameClock::new(&mut doc, spec.frame_pacing),
             caret: CaretTimer::default(),
@@ -197,7 +170,9 @@ impl View {
             #[cfg(feature = "a11y")]
             access: crate::a11y::Accessibility::new(&doc),
             ime: crate::ime::Input::new(d, win),
-            focused: false,
+            focused: None,
+            focus_changed: false,
+            dialogs: Vec::new(),
             surface,
             doc,
             text,
@@ -209,6 +184,86 @@ impl View {
             dirty: true,
         })
     }
+    fn dialog_for(&self, id: x::Window) -> Option<usize> {
+        self.dialogs.iter().position(|v| v.surface.window == id)
+    }
+
+    fn modal(&self) -> Option<&Dialog> {
+        self.dialogs.iter().rev().find(|v| v.modal)
+    }
+
+    fn sync_ime(&mut self) {
+        self.ime.sync(
+            &mut self.doc,
+            self.focused == Some(self.surface.window),
+            self.scale,
+            &self.menus,
+        );
+        for v in &mut self.dialogs {
+            v.ime.sync(
+                &mut self.doc,
+                self.focused == Some(v.surface.window),
+                self.scale,
+                &self.menus,
+            );
+        }
+    }
+
+    fn sync_views(&mut self) -> Result<bool, String> {
+        let requests = self.doc.take_view_requests();
+        if requests.is_empty() {
+            return Ok(false);
+        }
+        for request in requests {
+            match request {
+                ViewRequest::Open { root, title, modal } => {
+                    let owner = self
+                        .dialogs
+                        .iter()
+                        .rev()
+                        .find(|d| d.modal)
+                        .map_or(&self.surface, |d| &d.surface);
+                    if let Some(dialog) = Dialog::open(
+                        owner,
+                        &mut self.doc,
+                        &mut self.text,
+                        self.scale,
+                        (root, title, modal),
+                    )? {
+                        self.dialogs.push(dialog);
+                    }
+                }
+                ViewRequest::Close { root } => {
+                    if let Some(i) = self.dialogs.iter().position(|d| d.root == root) {
+                        let dialog = self.dialogs.remove(i);
+                        if self.doc.pointer_view() == Some(root) {
+                            self.doc.set_pointer_view(None);
+                        }
+                        if self.focused == Some(dialog.surface.window) {
+                            self.focused = None;
+                            self.pressed.fill(false);
+                            let owner = self.modal().map_or(&self.surface, |d| &d.surface);
+                            owner.conn.activate(owner.window);
+                        }
+                    }
+                }
+                _ => {
+                    let owner = self
+                        .dialogs
+                        .iter()
+                        .rev()
+                        .find(|d| Some(d.surface.window) == self.focused)
+                        .map_or(&self.surface, |d| &d.surface);
+                    self.menus
+                        .request(request, owner, &mut self.doc, &mut self.text, self.scale);
+                }
+            }
+        }
+        // Measurement may pump and enqueue more requests. Replay current lists
+        // now and poll again without sleeping.
+        Ok(true)
+    }
+
     fn event(
         &mut self,
         win: Window,
@@ -217,10 +272,55 @@ impl View {
         delete: x::Atom,
         selection: &Selection,
     ) -> Result<(), String> {
+        // SAFETY: each handled X event carries its target in XAnyEvent.
+        let id = unsafe { e.any.window };
+        let dialog = self.dialog_for(id);
+        if matches!(
+            e.get_type(),
+            x::ButtonPress
+                | x::ButtonRelease
+                | x::MotionNotify
+                | x::KeyPress
+                | x::KeyRelease
+                | x::FocusIn
+                | x::ClientMessage
+        ) && let Some(top) = self.modal()
+            && top.surface.window != id
+        {
+            if matches!(e.get_type(), x::ButtonPress | x::FocusIn | x::ClientMessage) {
+                top.surface.conn.activate(top.surface.window);
+            }
+            return Ok(());
+        }
         let doc = &mut self.doc;
+        let view = dialog.map(|i| self.dialogs[i].root);
+        if matches!(
+            e.get_type(),
+            x::ButtonPress | x::ButtonRelease | x::MotionNotify
+        ) {
+            doc.set_pointer_view(view);
+        }
         // SAFETY: union members are read only for their X event tags.
         unsafe {
             match e.get_type() {
+                x::Expose if let Some(i) = dialog => self.dialogs[i].surface.swap()?,
+                x::MapNotify if dialog.is_some() => {
+                    if self.modal().is_none_or(|v| v.surface.window == id) {
+                        self.surface.conn.activate(id);
+                    }
+                }
+                x::UnmapNotify | x::PropertyNotify if dialog.is_some() => {}
+                x::ConfigureNotify if let Some(i) = dialog => {
+                    doc.close_popups();
+                    let v = &mut self.dialogs[i];
+                    let (w, h) = (e.configure.width, e.configure.height);
+                    v.bounds(w, h);
+                    let size = v.surface.draw(|r| {
+                        r.resize(w, h, self.scale)?;
+                        Ok(r.size())
+                    })?;
+                    doc.set_view_size(v.root, size);
+                }
                 x::Expose => self.exposed = true,
                 x::MapNotify => {
                     self.visible = true;
@@ -243,17 +343,7 @@ impl View {
                     let c = e.configure;
                     let conn = &self.surface.conn;
                     let origin = conn.origin(self.surface.window);
-                    let extents: [i32; 4] = conn
-                        .read32(
-                            self.surface.window,
-                            conn.atom(c"_NET_FRAME_EXTENTS"),
-                            x::XA_CARDINAL,
-                        )
-                        .into_iter()
-                        .map(|n| n as i32)
-                        .collect::<Vec<_>>()
-                        .try_into()
-                        .unwrap_or_default();
+                    let extents = conn.frame_extents(self.surface.window);
                     if !self.maximized {
                         self.position = (origin.0 - extents[0], origin.1 - extents[2]);
                     }
@@ -275,30 +365,29 @@ impl View {
                     if e.client_message.message_type == protocols
                         && e.client_message.data.get_long(0) as x::Atom == delete =>
                 {
-                    if window::close_requested(win, doc) {
+                    if let Some(root) = view {
+                        doc.view_close_requested(root);
+                    } else if window::close_requested(win, doc) {
                         win.close()
                     }
                 }
                 x::FocusIn => {
-                    self.focused = true;
-                    doc.set_window_active(true);
-                    #[cfg(feature = "a11y")]
-                    self.access.focus(true);
+                    self.focused = Some(id);
+                    self.focus_changed = true;
                 }
-                x::FocusOut => {
+                x::FocusOut if self.focused == Some(id) => {
                     doc.close_popups();
                     self.pressed.fill(false);
-                    self.focused = false;
-                    doc.set_window_active(false);
-                    #[cfg(feature = "a11y")]
-                    self.access.focus(false);
+                    self.focused = None;
+                    self.focus_changed = true;
                 }
                 x::MotionNotify => input::motion(doc, e.motion, self.scale),
-                x::LeaveNotify => {
+                x::LeaveNotify if doc.pointer_view() == view => {
                     doc.pointer_left();
                 }
                 x::ButtonPress
-                    if e.button.button == 1
+                    if view.is_none()
+                        && e.button.button == 1
                         && doc.hit_test_chrome(rwg_geom::Point::new(
                             e.button.x as f32 / self.scale,
                             e.button.y as f32 / self.scale,
@@ -321,16 +410,22 @@ impl View {
                     doc,
                     e.key,
                     &mut self.pressed,
-                    &mut self.ime,
+                    dialog.map_or(&mut self.ime, |i| &mut self.dialogs[i].ime),
                 ),
                 _ => {}
             }
         }
-        self.ime.sync(doc, self.focused, self.scale, &self.menus);
+        self.sync_ime();
         Ok(())
     }
     fn frame(&mut self, win: Window) -> Result<i32, String> {
         let doc = &mut self.doc;
+        // A transfer between the page and a child window is a single
+        // document activation. Publish focus even if no style changed.
+        let focus_changed = std::mem::take(&mut self.focus_changed);
+        if focus_changed {
+            doc.set_window_active(self.focused.is_some());
+        }
         // Input and script deadlines can pump independently between ticks.
         let now = Instant::now();
         let tick = self.clock.tick(doc, now);
@@ -345,16 +440,32 @@ impl View {
         } else {
             Default::default()
         };
-        let sync = self
-            .menus
-            .sync(&self.surface, doc, &mut self.text, self.scale);
-        if pump || sync {
-            self.ime.sync(doc, self.focused, self.scale, &self.menus);
+        let sync = self.sync_views()?;
+        if pump || sync || focus_changed {
+            self.sync_ime();
+            let doc = &self.doc;
             #[cfg(feature = "a11y")]
-            self.menus
-                .update_accessibility(doc, self.scale, self.focused, &mut self.access);
+            {
+                let active = self.focused.is_some();
+                self.menus
+                    .update_accessibility(doc, self.scale, active, &mut self.access);
+                let focused = doc.focused().and_then(|n| doc.view_of(n));
+                for v in &mut self.dialogs {
+                    v.access.update(doc, self.scale, Some(v.root));
+                    // The document can focus a field before MapNotify.
+                    // Advertising it early sends AT-SPI keystrokes to the owner.
+                    v.access
+                        .focus(self.focused == Some(v.surface.window) && focused == Some(v.root));
+                }
+            }
             if sync || stats.views {
                 self.menus.draw(doc)?;
+                for v in &mut self.dialogs {
+                    if let Some(list) = doc.view_display_list(v.root) {
+                        v.surface.draw(|r| r.replay(list, None, doc.background()))?;
+                        v.surface.swap()?;
+                    }
+                }
             }
             if sync || self.dirty || stats.changed {
                 let damage = if self.dirty || sync {
@@ -368,8 +479,17 @@ impl View {
                 self.dirty = false;
             }
         }
+        let doc = &mut self.doc;
         if let Some(req) = doc.take_pending_select_popup()
-            && let Some(parent) = self.menus.parent(&self.surface, doc.view_of(req.anchor))
+            && let Some(parent) = self
+                .menus
+                .parent(&self.surface, doc.view_of(req.anchor))
+                .or_else(|| {
+                    self.dialogs
+                        .iter()
+                        .find(|v| Some(v.root) == doc.view_of(req.anchor))
+                        .map(|v| &v.surface)
+                })
         {
             self.popup = crate::popup::Popup::open(parent, doc, req, self.scale, self.placement)?;
         }
@@ -377,6 +497,9 @@ impl View {
         if self.cursor != cursor || sync {
             self.surface.conn.cursor(self.surface.window, cursor);
             self.menus.cursor(cursor);
+            for v in &self.dialogs {
+                v.surface.conn.cursor(v.surface.window, cursor);
+            }
             self.cursor = cursor;
         }
         if let Some(cmd) = doc.take_pending_chrome_command() {
@@ -409,7 +532,8 @@ impl View {
             )
         }
         let now = Instant::now();
-        self.caret.sync(doc, self.visible && self.focused, now);
+        self.caret
+            .sync(doc, self.visible && self.focused.is_some(), now);
         Ok(wait.min(self.caret.timeout(now)))
     }
 }
@@ -490,8 +614,13 @@ impl Host {
                 if (x.XFilterEvent)(&mut e, 0) != 0 {
                     let _guard = window::platform_enter();
                     for v in self.views.borrow().values() {
-                        let View { ime, doc, .. } = &mut *v.borrow_mut();
+                        let View {
+                            ime, doc, dialogs, ..
+                        } = &mut *v.borrow_mut();
                         ime.flush(doc, None);
+                        for dialog in dialogs {
+                            dialog.ime.flush(doc, None);
+                        }
                     }
                     continue;
                 }
@@ -518,15 +647,15 @@ impl Host {
                         popup,
                         menus,
                         scale,
-                        ime,
-                        focused,
+                        dialogs,
                         doc,
                         surface,
                         ..
                     } = &mut *view;
                     if let Some(p) = popup
                         && (p.owns(id)
-                            || surface.window == id
+                            || (surface.window == id
+                                || dialogs.iter().any(|d| d.surface.window == id))
                                 && matches!(
                                     event.get_type(),
                                     x::KeyPress | x::KeyRelease | x::FocusOut | x::UnmapNotify
@@ -543,11 +672,11 @@ impl Host {
                         }
                     }
                     if menus.event(id, event, doc, *scale, &self.selection)? {
-                        ime.sync(doc, *focused, *scale, menus);
+                        view.sync_ime();
                         break;
                     }
                 }
-                if v.borrow().surface.window == id {
+                if v.borrow().surface.window == id || v.borrow().dialog_for(id).is_some() {
                     if matches!(
                         event.get_type(),
                         x::ButtonPress
@@ -678,6 +807,7 @@ impl Platform for Host {
         self.dialogs.cancel(w);
     }
     fn prepare(&self, doc: &mut Document) {
+        doc.set_dialog_views(true);
         doc.set_host_text_input(true)
     }
     fn open(&self, w: Window, doc: Document, spec: &WindowSpec) -> Result<(), String> {
@@ -685,7 +815,7 @@ impl Platform for Host {
             .owner
             .and_then(|w| self.view(w))
             .map(|v| v.borrow().surface.window);
-        let v = View::new(self.conn.clone(), doc, spec, self.delete, owner)
+        let v = View::new(self.conn.clone(), doc, spec, owner)
             .inspect_err(|e| *self.failure.borrow_mut() = Some(e.clone()))?;
         self.ids.borrow_mut().insert(w, v.surface.window);
         self.views.borrow_mut().insert(w, Rc::new(RefCell::new(v)));
@@ -971,9 +1101,59 @@ mod tests {
             assert_eq!(doc.dom().get_attribute(select, "value"), Some("b"));
         }
         split_panels(&mut host.view(parent).unwrap().borrow_mut(), parent);
+        dialog_windows(&mut host.view(parent).unwrap().borrow_mut(), parent);
         parent.close();
         window::run_pending();
         assert!(host.views.borrow().is_empty());
+    }
+
+    fn dialog_windows(view: &mut View, window: Window) {
+        use rwg_value::Value;
+        view.doc.load_html(
+            "<button id=back>Open</button><dialog id=a title=Outer><button id=next>Next</button></dialog>\
+             <dialog id=b title=Inner><input id=field></dialog>",
+        );
+        view.frame(window).unwrap();
+        let opener = view.doc.query("#back");
+        view.doc.set_focus(opener, true);
+        let open = |v: &mut View, selector: &str, parent| {
+            let root = v.doc.query(selector).unwrap();
+            let options = Value::Map(vec![(Value::string("window"), Value::Bool(true))]);
+            v.doc
+                .invoke(root, "showModal", &[options])
+                .unwrap()
+                .unwrap();
+            v.frame(window).unwrap();
+            let d = v.modal().unwrap();
+            assert_eq!(d.root, root);
+            let id = d.surface.window;
+            let c = &d.surface.conn;
+            assert_eq!(
+                c.read32(id, c.atom(c"WM_TRANSIENT_FOR"), x::XA_WINDOW),
+                [parent]
+            );
+            assert!(
+                c.read32(id, c.atom(c"_NET_WM_STATE"), x::XA_ATOM)
+                    .contains(&c.atom(c"_NET_WM_STATE_MODAL"))
+            );
+            assert!(v.doc.view_display_list(root).is_some());
+            id
+        };
+        let page = view.surface.window;
+        let outer = open(view, "#a", page);
+        open(view, "#b", outer);
+        assert_eq!(view.doc.focused(), view.doc.query("#field"));
+        for expected in [view.doc.query("#next"), opener] {
+            let root = view.modal().unwrap().root;
+            view.doc.view_close_requested(root);
+            view.frame(window).unwrap();
+            assert_eq!(view.doc.focused(), expected);
+        }
+        assert!(view.dialogs.is_empty());
+        open(view, "#a", page);
+        view.doc.load_html("<p>Replacement</p>");
+        view.frame(window).unwrap();
+        assert!(view.dialogs.is_empty());
     }
 
     // Use the managed display from the select test. Both exercise the one

@@ -3,6 +3,7 @@
 #[cfg(feature = "a11y")]
 mod a11y;
 mod clipboard;
+mod dialog_view;
 mod host;
 mod input;
 mod menus;

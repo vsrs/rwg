@@ -6,6 +6,68 @@ use std::ffi::CStr;
 use x11_dl::xlib as x;
 
 impl Connection {
+    pub fn frame_extents(&self, id: x::Window) -> [i32; 4] {
+        let v = self.read32(id, self.atom(c"_NET_FRAME_EXTENTS"), x::XA_CARDINAL);
+        std::array::from_fn(|i| v.get(i).copied().unwrap_or(0) as i32)
+    }
+
+    pub fn activate(&self, id: x::Window) {
+        if self
+            .read32(
+                self.root(),
+                self.atom(c"_NET_SUPPORTING_WM_CHECK"),
+                x::XA_WINDOW,
+            )
+            .is_empty()
+        {
+            // Bare X servers have no window manager to honor _NET_ACTIVE_WINDOW.
+            // SAFETY: target is an owned window, focus only after mapping.
+            unsafe {
+                let mut a = std::mem::zeroed();
+                if (self.x.XGetWindowAttributes)(self.d, id, &mut a) != 0
+                    && a.map_state == x::IsViewable
+                {
+                    (self.x.XSetInputFocus)(self.d, id, x::RevertToParent, x::CurrentTime);
+                }
+            }
+        } else {
+            self.message(self.root(), id, c"_NET_ACTIVE_WINDOW", [1, 0, 0, 0, 0]);
+        }
+    }
+
+    pub fn map_toplevel(&self, win: x::Window, position: (i32, i32)) {
+        let (x, d) = (&self.x, self.d);
+        let mask = x::ExposureMask
+            | x::PropertyChangeMask
+            | x::StructureNotifyMask
+            | x::PointerMotionMask
+            | x::ButtonPressMask
+            | x::ButtonReleaseMask
+            | x::LeaveWindowMask
+            | x::FocusChangeMask
+            | x::KeyPressMask
+            | x::KeyReleaseMask;
+        // SAFETY: one valid XID and a one-element WM_PROTOCOLS list.
+        unsafe {
+            let mut protocol = self.atom(c"WM_DELETE_WINDOW");
+            let pid = std::process::id() as libc::c_ulong;
+            (x.XChangeProperty)(
+                d,
+                win,
+                self.atom(c"_NET_WM_PID"),
+                x::XA_CARDINAL,
+                32,
+                x::PropModeReplace,
+                (&pid as *const libc::c_ulong).cast(),
+                1,
+            );
+            (x.XSetWMProtocols)(d, win, &mut protocol, 1);
+            (x.XSelectInput)(d, win, mask);
+            (x.XMoveWindow)(d, win, position.0, position.1);
+            (x.XMapWindow)(d, win);
+            (x.XFlush)(d);
+        }
+    }
     pub fn root(&self) -> x::Window {
         // SAFETY: this connection is live.
         unsafe { (self.x.XDefaultRootWindow)(self.d) }
