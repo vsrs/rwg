@@ -9,7 +9,9 @@
 //! * moving within the same region (same [`TooltipKey`]) neither restarts
 //!   the delay nor moves a visible tip;
 //! * it auto-hides after 10x the initial delay (`TTDT_AUTOPOP`'s default);
-//! * a click, key press, wheel, or deactivation dismisses it, and it stays
+//! * the wheel hides the tip and restarts the delay. Resolve the final
+//!   hover target once scrolling settles, even if the pointer never moves;
+//! * a click or key press dismisses it, and it stays
 //!   dismissed until the pointer reaches a *different* tip (the common
 //!   controls behave the same: clicking a toolbar button doesn't re-pop its
 //!   tip while the cursor is still on it).
@@ -27,6 +29,7 @@
 use rwg_dom::NodeId;
 use rwg_engine::{Document, Tooltip, TooltipKey};
 use rwg_geom::Size;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
@@ -62,15 +65,35 @@ pub(crate) struct TooltipController {
     current: Option<Tooltip>,
     /// the tip this window shows: its `<rwg-tip>`
     shown: Option<NodeId>,
-    /// a tip dismissed by click / key / wheel / auto-hide: stays hidden until
+    /// a tip dismissed by click / key / auto-hide: stays hidden until
     /// the pointer moves to a tip with a different key
     suppressed: Option<TooltipKey>,
+    /// A show message queued before the last notch can outlive SetTimer.
+    wheel_deadline: Option<Instant>,
 }
 
 impl TooltipController {
-    /// Re-evaluate after a pointer move: `tip` is the engine's
-    /// [`Document::tooltip`] for the new position.
-    pub(crate) fn update(&mut self, owner: HWND, tip: Option<Tooltip>, doc: &mut Document) {
+    /// Reuse the show timer even if there is no tip at the start of the
+    /// scroll. The row that comes to rest under the pointer may have one.
+    pub(crate) fn wheel(&mut self, owner: HWND, doc: &mut Document) {
+        self.hide(owner, doc);
+        self.current = None;
+        self.suppressed = None;
+        let delay = initial_delay_ms();
+        self.wheel_deadline = Some(Instant::now() + Duration::from_millis(delay.into()));
+        // SAFETY: replaces the owner's existing timer, no callback or pointers.
+        if unsafe { SetTimer(Some(owner), TOOLTIP_SHOW_TIMER, delay, None) } == 0 {
+            self.wheel_deadline = None;
+        }
+    }
+
+    /// Re-evaluate after a pointer move.
+    pub(crate) fn update(&mut self, owner: HWND, doc: &mut Document) {
+        if self.wheel_deadline.is_some() {
+            // Mouse moves during a scroll must not arm a tip for a passing row.
+            return;
+        }
+        let tip = doc.tooltip();
         let new_key = tip.as_ref().map(|t| t.key);
         if new_key == self.current.as_ref().map(|t| t.key) {
             // same region; a dynamic tip may have changed its content in place
@@ -100,6 +123,15 @@ impl TooltipController {
 
     /// `TOOLTIP_SHOW_TIMER` fired.
     pub(crate) fn on_show_timer(&mut self, owner: HWND, doc: &mut Document) {
+        if let Some(deadline) = self.wheel_deadline {
+            // SetTimer repeats. Leave it armed for a stale message or if
+            // a short system delay elapsed before the last scroll frame.
+            if Instant::now() < deadline || doc.hover_scrolling() {
+                return;
+            }
+            self.wheel_deadline = None;
+            self.current = doc.tooltip();
+        }
         // SAFETY: timer calls on the owner's live window handle; no pointers involved
         unsafe {
             let _ = KillTimer(Some(owner), TOOLTIP_SHOW_TIMER);
@@ -111,12 +143,17 @@ impl TooltipController {
 
     /// `TOOLTIP_HIDE_TIMER` fired (auto-hide).
     pub(crate) fn on_hide_timer(&mut self, owner: HWND, doc: &mut Document) {
-        self.dismiss(owner, doc);
+        if self.shown.is_some() {
+            self.dismiss(owner, doc);
+        }
     }
 
-    /// Click / key / wheel / deactivation: hide, and keep this tip hidden
+    /// Click / key / auto-hide: hide, and keep this tip hidden
     /// until the pointer reaches a different one.
     pub(crate) fn dismiss(&mut self, owner: HWND, doc: &mut Document) {
+        if self.wheel_deadline.take().is_some() {
+            self.current = doc.tooltip();
+        }
         self.hide(owner, doc);
         // SAFETY: timer calls on the owner's live window handle; no pointers involved
         unsafe {
@@ -134,6 +171,7 @@ impl TooltipController {
         }
         self.current = None;
         self.suppressed = None;
+        self.wheel_deadline = None;
     }
 
     fn show(&mut self, owner: HWND, doc: &mut Document) {
@@ -421,8 +459,7 @@ mod tests {
         let mut c = TooltipController::default();
         let at = |c: &mut TooltipController, doc: &mut Document, y: f32| {
             doc.pointer_moved(rwg_geom::Point::new(5.0, y), Default::default(), 0);
-            let tip = doc.tooltip();
-            c.update(owner, tip, doc);
+            c.update(owner, doc);
         };
         let text = |doc: &Document| {
             let root = doc.tip_view()?;
@@ -470,5 +507,59 @@ mod tests {
         at(&mut c, &mut doc, 10.0);
         c.on_show_timer(owner, &mut doc);
         assert!(doc.tip_view().is_some(), "cleared, not suppressed");
+    }
+
+    #[test]
+    fn wheel_waits_for_the_last_notch_and_resolves_the_final_row() {
+        let owner = HWND::default();
+        let mut c = TooltipController::default();
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(400.0, 300.0));
+        doc.load_html(
+            "<style>body{margin:0} section{height:48px;overflow:auto} div{height:24px}</style>\
+             <section><div title=A></div><div title=B></div><div title=C></div>\
+             <div title=D></div><div title=E></div><div></div></section>",
+        );
+        let frame = |doc: &mut Document, ms| {
+            doc.set_animation_time(ms);
+            doc.pump(&mut rwg_engine::CrudeText);
+        };
+        frame(&mut doc, 0.0);
+        let p = rwg_geom::Point::new(5.0, 10.0);
+        doc.pointer_moved(p, Default::default(), 0);
+        c.update(owner, &mut doc);
+        c.on_show_timer(owner, &mut doc);
+        assert_eq!(doc.dom().text_content(doc.tip_view().unwrap()), "A");
+
+        c.wheel(owner, &mut doc);
+        assert!(doc.tip_view().is_none());
+        doc.wheel_notched(p, 0.0, 48.0, Default::default());
+        frame(&mut doc, 75.0);
+        c.update(owner, &mut doc);
+        c.wheel_deadline = Some(Instant::now());
+        c.on_show_timer(owner, &mut doc);
+        assert!(doc.tip_view().is_none(), "scroll is still moving");
+        c.wheel(owner, &mut doc);
+        doc.wheel_notched(p, 0.0, 48.0, Default::default());
+        frame(&mut doc, 225.0);
+        c.on_hide_timer(owner, &mut doc);
+        c.on_show_timer(owner, &mut doc);
+        assert!(doc.tip_view().is_none(), "old timer messages are stale");
+        assert!(c.wheel_deadline.is_some());
+        c.wheel_deadline = Some(Instant::now());
+        c.on_show_timer(owner, &mut doc);
+        assert_eq!(doc.dom().text_content(doc.tip_view().unwrap()), "E");
+
+        // Fine steps scroll immediately. A click or leave cancels the wait.
+        c.wheel(owner, &mut doc);
+        doc.wheel(p, 0.0, -24.0, Default::default());
+        c.dismiss(owner, &mut doc);
+        c.on_show_timer(owner, &mut doc);
+        assert!(doc.tip_view().is_none());
+        c.wheel(owner, &mut doc);
+        c.clear(owner, &mut doc);
+        c.on_show_timer(owner, &mut doc);
+        assert!(doc.tip_view().is_none());
+        assert!(c.wheel_deadline.is_none());
     }
 }

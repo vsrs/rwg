@@ -329,9 +329,12 @@ fn hover_follows_a_smooth_scroll_under_a_still_pointer() {
     let r0 = doc.query("#r0").unwrap();
     let r2 = doc.query("#r2").unwrap();
     assert!(doc.dom().has_state(r0, StateKind::Hover));
+    assert!(!doc.hover_scrolling());
     doc.wheel_notched(p, 0.0, 48.0, Modifiers::default());
     frame(&mut doc, 0.0);
+    assert!(doc.hover_scrolling());
     frame(&mut doc, 150.0);
+    assert!(!doc.hover_scrolling());
     assert!(!doc.dom().has_state(r0, StateKind::Hover));
     assert!(
         doc.dom().has_state(r2, StateKind::Hover),

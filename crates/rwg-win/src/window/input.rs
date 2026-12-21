@@ -88,13 +88,12 @@ impl AppState {
 
     /// Re-evaluate the hover tip after a pointer move (ADR-0060).
     pub(super) fn sync_tooltip(&mut self, hwnd: HWND) {
-        let tip = self.doc.tooltip();
         let input = input_in(&mut self.main, &mut self.views, hwnd);
-        input.tooltip.update(hwnd, tip, &mut self.doc);
+        input.tooltip.update(hwnd, &mut self.doc);
         self.poll_view_requests();
     }
 
-    /// A click, a key or the wheel in `hwnd`: its tip hides and stays
+    /// A click or a key in `hwnd`: its tip hides and stays
     /// hidden until the pointer reaches another one (ADR-0060).
     pub(super) fn dismiss_tip(&mut self, hwnd: HWND) {
         let input = input_in(&mut self.main, &mut self.views, hwnd);
@@ -268,10 +267,12 @@ unsafe fn input_message(
                 let (sx, sy) = lparam_xy(lparam);
                 let mut pt = POINT { x: sx, y: sy };
                 let _ = ScreenToClient(hwnd, &mut pt);
-                state.dismiss_tip(hwnd);
-                let input = state.input(hwnd);
+                state.arm_mouse_leave(hwnd);
+                let input = input_in(&mut state.main, &mut state.views, hwnd);
+                input.tooltip.wheel(hwnd, &mut state.doc);
                 let p = input.at(pt.x, pt.y);
                 input.mouse = p;
+                state.poll_view_requests();
                 // 48 engine px per notch; a vertical wheel turned forward
                 // scrolls up, a horizontal one pushed right scrolls right
                 let (dx, dy) = if msg == WM_MOUSEHWHEEL {
@@ -290,7 +291,6 @@ unsafe fn input_message(
                     state.pump_and_present(owner);
                     // content moved under a stationary cursor -> recheck :hover
                     state.rehover();
-                    state.sync_tooltip(hwnd);
                 }
                 LRESULT(0)
             }
@@ -514,7 +514,11 @@ unsafe fn input_message(
             }
             WM_TIMER if wparam.0 == crate::tooltip::TOOLTIP_SHOW_TIMER => {
                 let input = input_in(&mut state.main, &mut state.views, hwnd);
-                input.tooltip.on_show_timer(hwnd, &mut state.doc);
+                if input.view == state.doc.pointer_view() {
+                    input.tooltip.on_show_timer(hwnd, &mut state.doc);
+                } else {
+                    input.tooltip.clear(hwnd, &mut state.doc);
+                }
                 state.poll_view_requests();
                 LRESULT(0)
             }

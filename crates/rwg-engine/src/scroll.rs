@@ -88,6 +88,21 @@ impl Document {
         self.inner.borrow().scroll_at(id)
     }
 
+    /// Whether a smooth scroll is moving content under the pointer. Hosts
+    /// can wait for the final hover target without waiting for unrelated
+    /// animations (such as a looping spinner) to stop.
+    pub fn hover_scrolling(&self) -> bool {
+        let d = self.inner.borrow();
+        let scrolls = &d.animations.scrolls;
+        !scrolls.is_empty()
+            && ((d.pointer_view.is_none() && scrolls.contains_key(&d.root))
+                || self
+                    .interaction
+                    .hover_chain
+                    .iter()
+                    .any(|n| scrolls.contains_key(n)))
+    }
+
     /// Scroll `id` by `(dx, dy)` px, clamped to its range, at once - a
     /// smooth scroll of `id` in flight stops (ADR-0101). Returns the applied
     /// delta (0,0 if nothing moved). Only repaints - no reflow.
