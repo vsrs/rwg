@@ -162,12 +162,20 @@ impl Pointer {
     }
 
     pub fn end_scroll(&mut self, doc: &mut Document) -> bool {
+        self.finish_scroll(doc, None)
+    }
+
+    fn finish_scroll(&mut self, doc: &mut Document, release: Option<Point>) -> bool {
         let Some((part, _)) = self.pressed.take() else {
             return false;
         };
         self.scroll_view = None;
         if part.on_thumb {
-            doc.scrollbar_drag_end();
+            if let Some(p) = release {
+                doc.scrollbar_drag_end_at(p);
+            } else {
+                doc.scrollbar_drag_end();
+            }
         }
         true
     }
@@ -184,9 +192,9 @@ impl Pointer {
         let grab = along(part.axis, p) - part.thumb_start;
         self.scroll_view = doc.pointer_view();
         self.pressed = Some((part, grab));
-        if !part.on_thumb
-            && let Some(g) = doc.scrollbar_geom(part.node)
-        {
+        if part.on_thumb {
+            doc.scrollbar_drag_start(part, p);
+        } else if let Some(g) = doc.scrollbar_geom(part.node) {
             let vertical = part.axis == SbAxis::Y;
             let track = if vertical { g.v_track } else { g.h_track };
             let mut step = 0.9 * if vertical { track.h } else { track.w };
@@ -225,7 +233,7 @@ impl Pointer {
             | (u8::from(e.state & x::Button2Mask != 0) * 4);
         let p = Point::new(e.x as f32 / scale, e.y as f32 / scale);
         if held & 1 == 0 {
-            self.end_scroll(doc);
+            self.finish_scroll(doc, Some(p));
         } else {
             self.drag(doc, p);
         }
@@ -277,7 +285,9 @@ impl Pointer {
             9 => MouseButton::Forward,
             _ => return,
         };
-        if b == MouseButton::Left && (down && self.press(doc, p) || !down && self.end_scroll(doc)) {
+        if b == MouseButton::Left
+            && (down && self.press(doc, p) || !down && self.finish_scroll(doc, Some(p)))
+        {
             return;
         }
         if down {
