@@ -1,4 +1,5 @@
-//! OLE receiving adapter. Native COM calls never borrow AppState (ADR-0301).
+//! OLE adapter. Native drag loops never borrow AppState (ADR-0301).
+pub(crate) mod source;
 use rwg_engine::drag_drop::{DataObject, DropOutcome, NativeDropSession};
 use rwg_engine::{Modifiers, Window};
 use rwg_geom::Point;
@@ -14,6 +15,7 @@ use windows::Win32::System::Ole::{
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Shell::IDropTargetHelper;
 use windows::core::{Ref, Result, implement};
 
 pub(crate) struct OleApartment;
@@ -42,6 +44,7 @@ struct TargetState {
     left: Cell<bool>,
     session: RefCell<Option<NativeDropSession>>,
     busy: Cell<bool>,
+    helper: std::cell::OnceCell<Option<IDropTargetHelper>>,
 }
 thread_local! { static TARGETS: RefCell<HashMap<isize, Rc<TargetState>>> = RefCell::new(HashMap::new()); }
 
@@ -53,6 +56,7 @@ pub(crate) fn register(hwnd: HWND, window: Window) -> Result<()> {
         left: Cell::new(false),
         session: RefCell::new(None),
         busy: Cell::new(false),
+        helper: Default::default(),
     });
     let target: IDropTarget = Target(state.clone()).into();
     // SAFETY: RegisterDragDrop keeps its own COM reference; the receiving
@@ -68,6 +72,7 @@ pub(crate) fn revoke(hwnd: HWND) {
     let state = TARGETS.with(|t| t.borrow_mut().remove(&(hwnd.0 as isize)));
     if let Some(state) = state {
         state.closed.set(true);
+        source::cancel(state.window);
         let session = state.session.borrow_mut().take();
         if let Some(session) = session {
             session.finish(DropOutcome::WindowClosed);
@@ -168,15 +173,25 @@ impl IDropTarget_Impl for Target_Impl {
             let (Some(source), Some(pos)) = (source.as_ref(), self.0.point(pt)) else {
                 return false;
             };
-            let Ok(mut session) =
-                NativeDropSession::prepare(self.0.window, DataObject::new(source.clone()))
-            else {
+            let Ok(mut session) = source::enter(self.0.window, source) else {
                 return false;
             };
             let accepted = session.over(pos, modifiers(keys));
             let retained = self.0.store(session);
             accepted && retained
-        })
+        })?;
+        if let (Some(source), Some(helper)) = (
+            source.as_ref(),
+            self.0.helper.get_or_init(source::helper).as_ref(),
+        ) && !effect.is_null()
+            && !self.0.closed.get()
+        {
+            // SAFETY: live OLE inputs, screen coordinates and the negotiated effect.
+            unsafe {
+                let _ = helper.DragEnter(self.0.hwnd, source, &screen(pt), *effect);
+            }
+        }
+        Ok(())
     }
     fn DragOver(
         &self,
@@ -193,11 +208,26 @@ impl IDropTarget_Impl for Target_Impl {
             let accepted = session.over(pos, modifiers(keys));
             let retained = self.0.store(session);
             accepted && retained
-        })
+        })?;
+        if let Some(Some(helper)) = self.0.helper.get()
+            && !effect.is_null()
+        {
+            // SAFETY: OLE supplies the pointer throughout this callback.
+            unsafe {
+                let _ = helper.DragOver(&screen(pt), *effect);
+            }
+        }
+        Ok(())
     }
     fn DragLeave(&self) -> Result<()> {
         let _turn = rwg_engine::window::platform_enter();
         self.0.left.set(true);
+        if let Some(Some(helper)) = self.0.helper.get() {
+            // SAFETY: balances the helper's enter on this UI apartment.
+            unsafe {
+                let _ = helper.DragLeave();
+            }
+        }
         let session = self.0.session.borrow_mut().take();
         drop(session);
         Ok(())
@@ -223,6 +253,18 @@ impl IDropTarget_Impl for Target_Impl {
         if let Some(session) = session {
             session.finish(DropOutcome::Dropped { accepted: false });
         }
+        if let (Some(source), Some(Some(helper))) = (source.as_ref(), self.0.helper.get())
+            && !effect.is_null()
+        {
+            // SAFETY: final OLE inputs are live until this callback returns.
+            unsafe {
+                let _ = helper.Drop(source, &screen(pt), *effect);
+            }
+        }
         result
     }
+}
+
+fn screen(pt: &POINTL) -> POINT {
+    POINT { x: pt.x, y: pt.y }
 }

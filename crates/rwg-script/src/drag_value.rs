@@ -2,6 +2,55 @@ use rwg_rquickjs::object::Property;
 use rwg_rquickjs::{Array, ArrayBuffer, Ctx, Object, Result, Value as JsValue};
 use rwg_value::Value;
 
+/// Bound the recursion for cyclic or deeply nested script objects. Copy
+/// binary buffers before leaving QuickJS, including nested local payloads.
+#[cfg(windows)]
+pub(crate) fn source_value(value: JsValue, depth: usize) -> Result<Value> {
+    use rwg_rquickjs::TypedArray;
+    if depth >= 64 {
+        return Err(rwg_rquickjs::Error::new_from_js(
+            "cyclic or deep object",
+            "drag data",
+        ));
+    }
+    if let Some(array) = value.as_array() {
+        return array
+            .iter::<JsValue>()
+            .map(|v| source_value(v?, depth + 1))
+            .collect::<Result<_>>()
+            .map(Value::Array);
+    }
+    if let Some(obj) = value.as_object()
+        && !value.is_function()
+        && !obj.is_array_buffer()
+        && !obj.is_typed_array::<u8>()
+    {
+        let mut entries = Vec::new();
+        for pair in obj.props::<String, JsValue>() {
+            let (key, v) = pair?;
+            entries.push((Value::string(key), source_value(v, depth + 1)?));
+        }
+        return Ok(Value::Map(entries));
+    }
+    if let Ok(array) = TypedArray::<u8>::from_value(value.clone()) {
+        // SAFETY: no JS runs between borrowing and copying the backing store.
+        let bytes = unsafe { array.as_bytes() }
+            .ok_or_else(|| rwg_rquickjs::Error::new_from_js("detached Uint8Array", "drag data"))?;
+        return Ok(Value::bytes(bytes));
+    }
+    if let Some(buffer) = ArrayBuffer::from_value(value.clone()) {
+        let raw = buffer
+            .as_raw()
+            .ok_or_else(|| rwg_rquickjs::Error::new_from_js("detached ArrayBuffer", "drag data"))?;
+        // SAFETY: the live buffer is copied without calling into JS.
+        return Ok(Value::bytes(unsafe { raw.as_ref() }));
+    }
+    if value.is_function() {
+        return Err(rwg_rquickjs::Error::new_from_js("function", "drag data"));
+    }
+    Ok(crate::globals::js_to_value(&value))
+}
+
 /// Unlike JSON event properties, native payloads can contain real bytes.
 pub(crate) fn transfer_value<'js>(ctx: &Ctx<'js>, value: &Value) -> Result<JsValue<'js>> {
     match value {

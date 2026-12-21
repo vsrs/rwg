@@ -12,7 +12,7 @@ description = "Clipboard access for the rwg engine: a small trait, an in-memory 
 [features]
 default = []
 # Native offered data, usable independently of a receiving window.
-data-object = ["windows/Win32_System_Com", "windows/Win32_System_Com_StructuredStorage", "windows/Win32_Graphics_Gdi", "windows/Win32_UI_Shell"]
+data-object = ["windows/Win32_System_Com", "windows/Win32_System_Com_StructuredStorage", "windows/Win32_Graphics_Gdi", "windows/Win32_UI_Shell_Common"]
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"

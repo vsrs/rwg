@@ -135,6 +135,10 @@ impl AppState {
     /// `WM_CANCELMODE`): end `hwnd`'s scrollbar drag and drop engine pointer
     /// capture without waiting for a button-up that may never come.
     fn cancel_capture(&mut self, hwnd: HWND) {
+        #[cfg(feature = "system-drag-drop")]
+        if self.engine_capture == Some(hwnd) {
+            self.doc.cancel_drag_press();
+        }
         if self.input(hwnd).sb_drag.take().is_some() {
             self.doc.scrollbar_drag_end();
         }
@@ -397,7 +401,29 @@ unsafe fn input_message(
                     return Some(LRESULT(0));
                 }
 
-                if state.doc.pointer_moved(p, mods_now(), buttons_now()) {
+                let buttons = buttons_now();
+                #[cfg(feature = "system-drag-drop")]
+                if buttons & rwg_engine::events::buttons::LEFT != 0
+                    && let Some(window) = crate::drag_drop::source::owner(owner)
+                {
+                    let threshold = crate::drag_drop::source::threshold(hwnd);
+                    let (changed, request) =
+                        state
+                            .doc
+                            .drag_pointer_moved(window, p, mods_now(), buttons, threshold);
+                    if changed {
+                        state.pump_and_present(owner);
+                    }
+                    if let Some(request) = request {
+                        state.dismiss_tip(hwnd);
+                        crate::drag_drop::source::schedule(owner, window, request);
+                    } else {
+                        state.sync_cursor();
+                        state.sync_tooltip(hwnd);
+                    }
+                    return Some(LRESULT(0));
+                }
+                if state.doc.pointer_moved(p, mods_now(), buttons) {
                     state.pump_and_present(owner);
                 }
                 state.sync_cursor();

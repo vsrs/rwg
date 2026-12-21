@@ -10,25 +10,45 @@ p { margin: 8px 0 16px; }
     height: 150px; background: #e7eff8; }
 #zone.active { background: #c9e7ff; border-color: #004780; }
 #preview { color: #39556f; }
-#result { white-space: pre-wrap; overflow: auto; height: 180px; margin-top: 18px; }
+#source { margin-top: 20px; padding: 14px; width: 230px; background: #1365ac;
+    color: white; border-radius: 6px; cursor: grab; }
+#source[hidden] { display: none; }
+#result { white-space: pre-wrap; overflow: auto; height: 120px; margin-top: 18px; }
 </style>
 <h1>Native file drop</h1>
 <p>Drag files or folders here. Names, paths and types are received.</p>
 <div id="zone"><strong>Drop files here</strong><p id="preview">Waiting for files</p></div>
+<div id="source" hidden>Drag this note into the box</div>
 <div id="result">No file contents are read or opened.</div>
 <script>
 const zone = document.getElementById('zone');
 const preview = document.getElementById('preview');
 const result = document.getElementById('result');
+const source = document.getElementById('source');
+if (typeof window.performDrag === 'function') {
+    source.removeAttribute('hidden');
+    source.on('dragrequest', async () => {
+        try {
+            const effect = await window.performDrag({
+                preview: { kind: 'note' },
+                data: { text: 'A note copied inside rwg' },
+                image: source
+            });
+            console.log('LOCAL result ' + effect);
+        } catch (error) { console.log('LOCAL error ' + error); }
+    });
+}
 let transfer = null;
 zone.on('dragenter', e => {
     transfer = e.dataTransfer;
     zone.classList.add('active');
-    preview.textContent = transfer.preview.map(f => f.name).join(', ');
+    preview.textContent = transfer.preview.kind === 'note' ? 'Copy note'
+        : transfer.preview.map(f => f.name).join(', ');
     console.log('DROP preview ' + JSON.stringify(transfer.preview));
 });
 zone.on('dragover', e => {
-    if (e.dataTransfer.preview.length) e.preventDefault();
+    const offer = e.dataTransfer.preview;
+    if (offer.kind === 'note' || offer.length) e.preventDefault();
     if (e.dataTransfer !== transfer || e.dataTransfer.data !== undefined)
         throw new Error('Invalid hover transfer');
 });
@@ -42,6 +62,13 @@ zone.on('drop', e => {
     e.preventDefault();
     if (e.dataTransfer !== transfer) throw new Error('Transfer changed');
     const files = e.dataTransfer.data;
+    if (transfer.preview.kind === 'note') {
+        result.textContent = files.text;
+        preview.textContent = 'Note received';
+        zone.classList.remove('active');
+        console.log('LOCAL accepted ' + files.text);
+        return;
+    }
     result.textContent = files.map(f => f.name + '\n' + f.path).join('\n\n');
     zone.classList.remove('active');
     preview.textContent = files.length + ' entries received';

@@ -179,7 +179,7 @@ impl Drop for Pause {
                 let _ = PostMessageW(Some(HWND(raw as *mut _)), RESUME, WPARAM(0), LPARAM(0));
             }
         }
-        let _ = crate::platform::post_dialog_message(RUN);
+        let _ = crate::platform::post_host_message(RUN);
     }
 }
 
@@ -256,7 +256,7 @@ pub(crate) fn intercept(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<
         }
     });
     if close {
-        let _ = crate::platform::post_dialog_message(CANCEL);
+        let _ = crate::platform::post_host_message(CANCEL);
         return Some(LRESULT(0));
     }
     // SAFETY: validate paint without touching document/renderer state. Other
@@ -467,7 +467,7 @@ pub(crate) fn asynchronous(
             done,
         })
     });
-    if let Err(error) = crate::platform::post_dialog_message(RUN) {
+    if let Err(error) = crate::platform::post_host_message(RUN) {
         let pending = STATE.with(|s| s.borrow_mut().pending.pop_back()).unwrap();
         (pending.done)(Err(native(error)));
     }
@@ -491,7 +491,7 @@ pub(crate) fn cancel(owner: Window) {
             active.aborted = true;
         }
     });
-    let _ = crate::platform::post_dialog_message(CANCEL);
+    let _ = crate::platform::post_host_message(CANCEL);
 }
 
 /// Release queued backend closures even if WM_QUIT overtook their wake-up.
@@ -563,7 +563,7 @@ pub(crate) fn dispatch(message: u32) -> bool {
             None => Err(SystemDialogError::Closed),
         };
         (request.done)(result);
-        let _ = crate::platform::post_dialog_message(RUN);
+        let _ = crate::platform::post_host_message(RUN);
     }
     true
 }

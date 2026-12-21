@@ -169,6 +169,7 @@ identifiers! {
     DOCUMENT_READY = "document-ready",
     DOCUMENT_UNLOAD = "document-unload",
     DOCUMENT_UNLOAD_REQUEST = "document-unload-request",
+    DRAGREQUEST = "dragrequest",
     DRAGENTER = "dragenter",
     DRAGLEAVE = "dragleave",
     DRAGOVER = "dragover",

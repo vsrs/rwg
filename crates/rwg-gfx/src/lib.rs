@@ -1113,6 +1113,14 @@ impl DisplayList {
         }
     }
 
+    /// Replay one balanced node span, including its own backgrounds but
+    /// excluding ancestors and siblings. Coordinates remain in layout space.
+    pub fn replay_span(&self, c: &mut dyn Canvas, span: NodeSpan) {
+        for cmd in &self.cmds[span.start as usize..span.end as usize] {
+            Self::replay_one(cmd, c);
+        }
+    }
+
     /// Replay one subtree's content, omitting explicitly authored CSS backgrounds.
     /// Control fills, glyphs, paths and all balanced state frames survive.
     pub fn replay_range_foreground(&self, c: &mut dyn Canvas, range: std::ops::Range<usize>) {

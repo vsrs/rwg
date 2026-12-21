@@ -1,6 +1,8 @@
 #![cfg(all(windows, feature = "system-drag-drop"))]
 //! Real COM data objects with headless documents: no fabricated DOM events.
+use rwg_engine::MouseButton;
 use rwg_engine::drag_drop::{DataObject, DroppedFileKind, NativeDropSession};
+use rwg_engine::drag_drop::{Drag, DragResult};
 use rwg_engine::{
     CrudeText, DropError, DropHandler, DropOutcome, EventKind, FileDropHandler, Window,
 };
@@ -143,6 +145,211 @@ fn pump(w: Window) {
 }
 fn eval(w: Window, js: &str) -> String {
     w.with_document(|d| d.eval_script(js).unwrap()).unwrap()
+}
+
+#[test]
+fn drag_request_bubbles_once_and_requires_an_explicit_start() {
+    let w = Window::builder().html(PAGE).open();
+    pump(w);
+    eval(
+        w,
+        r#"globalThis.trace=[];
+        zone.on("dragrequest", e => trace.push([e.target.id,e.startX,e.clientX,e.buttons]));
+        zone.on("click", () => trace.push("click"));"#,
+    );
+    let at = Point::new(30.0, 30.0);
+    let threshold = Point::new(4.0, 4.0);
+    assert!(w.perform_drag(Drag::new().text("outside gesture")).is_err());
+    w.with_document(|d| {
+        d.pointer_down(at, MouseButton::Left, Default::default());
+        for x in [31.0, 34.0, 41.0] {
+            let (_, drag) =
+                d.drag_pointer_moved(w, Point::new(x, 30.0), Default::default(), 1, threshold);
+            assert!(drag.is_none());
+        }
+        d.pointer_up(at, MouseButton::Left, Default::default());
+    })
+    .unwrap();
+    assert_eq!(eval(w, "trace"), r#"[["child",30,34,1],"click"]"#);
+    w.close();
+}
+
+#[test]
+fn script_request_releases_capture_and_suppresses_click() {
+    let w = Window::builder().html(PAGE).open();
+    pump(w);
+    eval(
+        w,
+        r#"globalThis.outcome = 'pending';
+        zone.on('dragrequest', e => window.performDrag({
+            data: { id: 8, bytes: new Uint8Array([0,255]) }, preview: 'local', image: zone
+        }).then(v => outcome = v, e => outcome = String(e)));
+        zone.on('click', () => events.push('click'));"#,
+    );
+    let at = Point::new(30.0, 30.0);
+    let request = w
+        .with_document(|d| {
+            d.pointer_down(at, MouseButton::Left, Default::default());
+            d.set_pointer_capture(d.query("#child").unwrap());
+            let (_, drag) = d.drag_pointer_moved(
+                w,
+                Point::new(270.0, 30.0),
+                Default::default(),
+                1,
+                Point::new(4.0, 4.0),
+            );
+            assert!(d.pointer_capture_element().is_none());
+            d.pointer_up(at, MouseButton::Left, Default::default());
+            drag.unwrap()
+        })
+        .unwrap();
+    assert_eq!(eval(w, "events.length"), "0");
+    let (native, _) = source(&[]);
+    let mut drag = request.drag.data_object(native);
+    let (object, local) = drag.materialize().unwrap();
+    let final_object = DataObject::new(object.native().clone());
+    let receiver = Window::builder().html(PAGE).open();
+    pump(receiver);
+    let mut session = local.unwrap().enter(receiver, object).unwrap();
+    assert!(session.over(at, Default::default()));
+    assert_eq!(eval(receiver, "transfer.preview"), r#""local""#);
+    assert!(session.drop_at(final_object, at, Default::default()));
+    assert_eq!(
+        eval(receiver, "[reads[0].id,...new Uint8Array(reads[0].bytes)]"),
+        "[8,0,255]"
+    );
+    drag.complete(DragResult::Copy);
+    pump(w);
+    assert_eq!(eval(w, "outcome"), r#""copy""#);
+    receiver.close();
+    w.close();
+}
+
+#[test]
+fn script_rejects_bad_requests_without_consuming_the_gesture() {
+    let w = Window::builder().html(PAGE).open();
+    pump(w);
+    eval(
+        w,
+        r#"globalThis.failures = 0;
+        const cycle = {};
+        cycle.back = cycle;
+        zone.on("dragrequest", () => {
+            for (const options of [{}, {data:cycle}, {data:()=>{}},
+                {data:1,image:{width:10,height:10,rgba:new Uint8Array(4)}}]) {
+                window.performDrag(options).catch(() => failures++);
+            }
+            window.performDrag({text:"safe"});
+        });"#,
+    );
+    let request = w
+        .with_document(|d| {
+            d.pointer_down(
+                Point::new(30.0, 30.0),
+                MouseButton::Left,
+                Default::default(),
+            );
+            d.drag_pointer_moved(
+                w,
+                Point::new(48.0, 30.0),
+                Default::default(),
+                1,
+                Point::new(4.0, 4.0),
+            )
+            .1
+            .unwrap()
+        })
+        .unwrap();
+    request.drag.complete(DragResult::Cancelled);
+    pump(w);
+    assert_eq!(eval(w, "failures"), "4");
+    w.close();
+}
+
+#[test]
+fn veto_cancels_the_queued_request_and_a_custom_move_can_start_one() {
+    let w = Window::builder().html(PAGE).open();
+    pump(w);
+    let results = Rc::new(RefCell::new(Vec::new()));
+    let trace = results.clone();
+    w.with_document(|d| {
+        let zone = d.query("#zone").unwrap();
+        d.on(zone, EventKind::DragRequest, move |_, e| {
+            let trace = trace.clone();
+            w.perform_drag(
+                Drag::new()
+                    .text("test")
+                    .on_finish(move |r| trace.borrow_mut().push(r)),
+            )
+            .unwrap();
+            assert!(w.perform_drag(Drag::new().text("duplicate")).is_err());
+            e.prevent_default();
+        });
+        d.pointer_down(
+            Point::new(30.0, 30.0),
+            MouseButton::Left,
+            Default::default(),
+        );
+        let (_, drag) = d.drag_pointer_moved(
+            w,
+            Point::new(45.0, 30.0),
+            Default::default(),
+            1,
+            Point::new(4.0, 4.0),
+        );
+        assert!(drag.is_none());
+        d.on(zone, EventKind::MouseMove, move |_, _| {
+            w.perform_drag(Drag::new().local(Payload(9))).unwrap();
+        });
+        let (_, drag) = d.drag_pointer_moved(
+            w,
+            Point::new(51.0, 30.0),
+            Default::default(),
+            1,
+            Point::new(4.0, 4.0),
+        );
+        assert!(drag.is_some());
+    })
+    .unwrap();
+    assert_eq!(*results.borrow(), [DragResult::Cancelled]);
+    w.close();
+}
+
+#[test]
+fn typed_local_offer_survives_leave_and_refuses_a_substituted_object() {
+    let w = Window::builder().html(PAGE).open();
+    pump(w);
+    w.with_document(|d| {
+        let zone = d.query("#zone").unwrap();
+        d.on(zone, EventKind::Drop, |_, e| {
+            assert_eq!(e.drop_payload::<Payload>().unwrap().0, 7)
+        });
+    })
+    .unwrap();
+    let mut drag = Drag::new()
+        .local(Payload(7))
+        .data_object_factory(|| Ok(source(&[]).0));
+    let (native, local) = drag.materialize().unwrap();
+    let local = local.unwrap();
+    let at = Point::new(30.0, 30.0);
+    let enter = || {
+        local
+            .clone()
+            .enter(w, DataObject::new(native.native().clone()))
+            .unwrap()
+    };
+    let mut session = enter();
+    assert!(session.over(at, Default::default()));
+    session.finish(DropOutcome::Aborted);
+    assert!(!enter().drop_at(source(&[]).0, at, Default::default()));
+    eval(w, "transfer = null");
+    assert!(enter().drop_at(
+        DataObject::new(native.native().clone()),
+        at,
+        Default::default()
+    ));
+    assert_eq!(eval(w, "reads.length"), "1");
+    w.close();
 }
 
 #[test]

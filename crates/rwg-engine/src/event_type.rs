@@ -49,6 +49,7 @@ event_kinds! {
     MouseOver = ident::MOUSEOVER,
     MouseOut = ident::MOUSEOUT,
     Wheel = ident::WHEEL,
+    DragRequest = ident::DRAGREQUEST,
     DragEnter = ident::DRAGENTER,
     DragOver = ident::DRAGOVER,
     DragLeave = ident::DRAGLEAVE,

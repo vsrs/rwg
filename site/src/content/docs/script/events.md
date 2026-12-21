@@ -33,6 +33,7 @@ Type-specific fields:
 | `transition*` | `propertyName`, `elapsedTime` |
 | `animation*` | `animationName`, `elapsedTime` |
 | `compositionupdate` | `detail` and `data` refer to the same object with `data`, `caret` and `target` fields. |
+| `dragrequest` (Windows) | `startX`, `startY`, `clientX`, `clientY`, button and modifier state. Call [window.performDrag](/native/drag-and-drop/#starting-a-drag-on-windows) to start. |
 | native drag and drop | `dataTransfer.preview` during the drag, `dataTransfer.data` at drop time. |
 | custom | whatever the `detail` / `data` option held |
 

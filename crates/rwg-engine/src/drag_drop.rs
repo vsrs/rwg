@@ -1,4 +1,6 @@
-//! External native drag sessions. See docs/adrs/ADR-0301.md.
+//! Native drag sessions. See docs/adrs/ADR-0301.md.
+#[cfg(windows)]
+pub mod source;
 use crate::events::{Event, EventData, Modifiers};
 use crate::{Document, EventKind, Window};
 pub use rwg_clipboard::{DataObject, DroppedFile, DroppedFileKind};
@@ -6,6 +8,8 @@ use rwg_dom::NodeId;
 use rwg_geom::Point;
 use rwg_value::Value;
 use rwg_value::names::ident;
+#[cfg(windows)]
+pub use source::{Drag, DragResult};
 use std::any::Any;
 use std::cell::{Ref, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -176,11 +180,16 @@ impl std::fmt::Debug for DragData {
     }
 }
 impl DragData {
-    /// A scoped typed borrow. The payload is returned to finish at session
-    /// end; copied preview/data values remain independent of that lifetime.
+    /// A scoped typed borrow. External payloads return to finish at session
+    /// end. Local payloads stay with the source across leave and re-entry.
     pub fn payload<T: 'static>(&self) -> Option<Ref<'_, T>> {
         Ref::filter_map(self.payload.try_borrow().ok()?, |p| {
-            p.as_deref()?.downcast_ref()
+            let value = p.as_deref()?;
+            #[cfg(windows)]
+            if let Some(local) = value.downcast_ref::<source::Local>() {
+                return local.0.downcast_ref();
+            }
+            value.downcast_ref()
         })
         .ok()
     }
@@ -199,6 +208,14 @@ pub struct NativeDropSession {
 impl NativeDropSession {
     pub fn prepare(window: Window, source: DataObject) -> Result<Self, DropError> {
         let slot = crate::window::drop_handler_slot(window).ok_or(DropError::Rejected)?;
+        Self::prepare_with(window, source, slot)
+    }
+
+    fn prepare_with(
+        window: Window,
+        source: DataObject,
+        slot: HandlerSlot,
+    ) -> Result<Self, DropError> {
         let mut handler = slot.borrow_mut().take().ok_or(DropError::Rejected)?;
         let result = invoke(|| handler.prepare(&source)).and_then(|r| r);
         let payload = match result {
@@ -274,6 +291,17 @@ impl NativeDropSession {
     /// The Drop callback may supply a fresh IDataObject/pasteboard. Retain
     /// that real object for read and finish rather than a stale enter offer.
     pub fn drop_at(mut self, source: DataObject, pos: Point, mods: Modifiers) -> bool {
+        #[cfg(windows)]
+        if self
+            .offer
+            .payload
+            .borrow()
+            .as_deref()
+            .is_some_and(|p| p.is::<source::Local>())
+            && self.source.native() != source.native()
+        {
+            return false;
+        }
         self.source = source;
         if !self.over(pos, mods) {
             self.finish(DropOutcome::Dropped { accepted: false });

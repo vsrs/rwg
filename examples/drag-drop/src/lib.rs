@@ -1,4 +1,4 @@
-//! Native receiving with the built-in handler. No bridge or file I/O.
+//! Native file receiving and a local note source on Windows.
 pub fn open() -> rwg::Window {
     rwg::Window::builder()
         .html(include_str!("page.html"))

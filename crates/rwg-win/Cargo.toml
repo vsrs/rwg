@@ -55,7 +55,7 @@ vsync = ["rwg-engine/vsync", "windows/Win32_Graphics_Dxgi", "windows/Win32_Syste
 table = ["rwg-engine/table", "rwg-accesskit-windows?/table"]
 tree = ["rwg-engine/tree", "rwg-accesskit-windows?/tree"]
 vtree = ["tree", "rwg-engine/vtree", "rwg-accesskit-windows?/vtree"]
-system-drag-drop = ["rwg-engine/system-drag-drop", "dep:windows-core", "windows/Win32_System_Ole", "windows/Win32_System_SystemServices"]
+system-drag-drop = ["rwg-engine/system-drag-drop", "dep:windows-core", "windows/Win32_System_Ole", "windows/Win32_System_SystemServices", "windows/Win32_UI_Shell"]
 system-dialogs = ["rwg-engine/system-dialogs", "windows/Win32_UI_Shell", "windows/Win32_UI_Shell_Common", "windows/Win32_System_Threading", "windows/Win32_System_Ole"]
 # UI Automation for screen readers (ADR-0201): the engine's accessibility
 # tree, published through `rwg-accesskit-windows` (ADR-0226). The app's `rwg` turns it on.

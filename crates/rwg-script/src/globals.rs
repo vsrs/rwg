@@ -82,6 +82,19 @@ pub(crate) fn install_globals<'js, H: BindingHost + 'static>(
     #[cfg(feature = "vtree")]
     crate::vtree::install(ctx, host, diagnostics)?;
 
+    #[cfg(all(windows, feature = "system-drag-drop"))]
+    {
+        let host = host.clone();
+        let native = Function::new(ctx.clone(), move |options: JsValue, token: f64| {
+            let options = crate::drag_value::source_value(options, 0)?;
+            Ok::<_, rwg_rquickjs::Error>(
+                host.borrow_mut().perform_drag(options, token as u64).err(),
+            )
+        })
+        .map_err(qerr)?;
+        g.set("__rwg_performDrag", native).map_err(qerr)?;
+    }
+
     #[cfg(feature = "system-dialogs")]
     {
         let host = host.clone();

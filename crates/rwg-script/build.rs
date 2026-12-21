@@ -5,6 +5,11 @@ fn main() {
     let compiler = Compiler::new().expect("create builtin JS compiler");
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut files = vec!["prelude.js", "kbd.js"];
+    if env::var_os("CARGO_FEATURE_SYSTEM_DRAG_DROP").is_some()
+        && env::var_os("CARGO_CFG_WINDOWS").is_some()
+    {
+        files.push("drag_source.js");
+    }
     if env::var_os("CARGO_FEATURE_SYSTEM_DIALOGS").is_some() {
         files.push("system_dialogs.js");
     }

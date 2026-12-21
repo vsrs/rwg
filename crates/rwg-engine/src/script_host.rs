@@ -86,6 +86,35 @@ impl EngineHost {
 }
 
 impl BindingHost for EngineHost {
+    #[cfg(all(windows, feature = "system-drag-drop"))]
+    fn perform_drag(&mut self, options: Value, token: u64) -> Result<(), String> {
+        use crate::drag_drop::{Drag, DragResult};
+        let (id, generation) = {
+            let d = self.inner.borrow();
+            (d.doc_id, d.lifecycle.generation)
+        };
+        let owner = crate::window::window_of(id).ok_or("no drag source window")?;
+        let drag = Drag::from_script(options)?.on_finish(move |result| {
+            owner.post(move |doc| {
+                let current = {
+                    let d = doc.inner.borrow();
+                    d.lifecycle.generation == generation && !d.lifecycle.unloaded
+                };
+                if current && let Some(script) = &doc.script {
+                    script.complete_drag(
+                        token,
+                        match result {
+                            DragResult::Copy => Ok("copy"),
+                            DragResult::Cancelled => Ok("none"),
+                            DragResult::Failed(e) => Err(e.to_string()),
+                        },
+                    );
+                    doc.dirty_flag.set(true);
+                }
+            });
+        });
+        owner.perform_drag(drag).map_err(|e| e.to_string())
+    }
     #[cfg(feature = "vtree")]
     fn tree_command(
         &mut self,

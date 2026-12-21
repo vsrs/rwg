@@ -1,4 +1,5 @@
 use super::*;
+mod write;
 use std::{marker::PhantomData, os::windows::ffi::OsStringExt, rc::Rc};
 use windows::Win32::System::Com::{
     CoTaskMemFree, DATADIR_GET, FORMATETC, IDataObject, STGMEDIUM, TYMED_HGLOBAL,

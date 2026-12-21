@@ -109,8 +109,8 @@ pub(crate) fn is_frameless(hwnd: HWND) -> bool {
     })
 }
 
-#[cfg(feature = "system-dialogs")]
-pub(crate) fn post_dialog_message(message: u32) -> Result<()> {
+#[cfg(any(feature = "system-dialogs", feature = "system-drag-drop"))]
+pub(crate) fn post_host_message(message: u32) -> Result<()> {
     let hwnd = PLATFORM
         .with(|p| p.get().map(|p| p.message))
         .ok_or_else(|| {
@@ -166,7 +166,7 @@ impl Drop for Busy {
     }
 }
 
-fn busy(hwnd: HWND) -> bool {
+pub(crate) fn busy(hwnd: HWND) -> bool {
     DEPTH.with(|d| d.borrow().contains_key(&(hwnd.0 as isize)))
 }
 
@@ -455,6 +455,11 @@ unsafe extern "system" fn message_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    #[cfg(feature = "system-drag-drop")]
+    if msg == crate::drag_drop::source::RUN {
+        crate::drag_drop::source::run();
+        return LRESULT(0);
+    }
     #[cfg(feature = "system-dialogs")]
     if crate::system_dialogs::dispatch(msg) {
         return LRESULT(0);

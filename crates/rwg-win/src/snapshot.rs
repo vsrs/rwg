@@ -45,8 +45,48 @@ impl Snapshot {
 /// `size` DIP surface at `scale` device pixels per DIP (`2.0` for a
 /// high-DPI picture), on the document's own background.
 pub fn snapshot(doc: &Document, size: Size, scale: f32) -> WinResult<Snapshot> {
+    render_list(doc.display_list(), size, scale, Some(doc.background()))
+}
+
+/// Render just the balanced source span. Cropping a page snapshot would
+/// bake the page background into transparent pixels (notably rounded corners).
+#[cfg(feature = "system-drag-drop")]
+pub(crate) fn drag_image(
+    doc: &Document,
+    node: rwg_dom::NodeId,
+    dpi: f32,
+) -> Option<(Snapshot, f32)> {
+    use rwg_gfx::{Canvas, RecordingCanvas};
+    let rect = doc.box_of(node)?;
+    if !(rect.w > 0.0 && rect.h > 0.0) {
+        return None;
+    }
+    let list = doc
+        .pointer_view()
+        .and_then(|view| doc.view_display_list(view))
+        .unwrap_or_else(|| doc.display_list());
+    let span = list
+        .spans()
+        .iter()
+        .find(|s| s.owner == rwg_dom::node_key(node) && s.start != s.end)?;
+    let size = Size::new(rect.w, rect.h);
+    let scale = dpi.min(512.0 / rect.w.max(rect.h));
+    let mut canvas = RecordingCanvas::new(size);
+    canvas.push_transform(rwg_geom::Affine::translate(-rect.x, -rect.y));
+    list.replay_span(&mut canvas, *span);
+    canvas.pop_transform();
+    let image = render_list(&canvas.finish(), size, scale, None).ok()?;
+    Some((image, scale))
+}
+
+fn render_list(
+    list: &rwg_gfx::DisplayList,
+    size: Size,
+    scale: f32,
+    background: Option<rwg_value::Color>,
+) -> WinResult<Snapshot> {
     let (mut renderer, bitmap) = Renderer::new_offscreen_scaled(size, scale)?;
-    renderer.render(Some(doc.background()), doc.display_list(), None, None, None)?;
+    renderer.render(background, list, None, None, None)?;
     let width = (size.w * scale).round().max(1.0) as u32;
     let height = (size.h * scale).round().max(1.0) as u32;
     let mut rgba = vec![0u8; (width * height * 4) as usize];
@@ -73,6 +113,33 @@ pub fn snapshot(doc: &Document, size: Size, scale: f32) -> WinResult<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "system-drag-drop")]
+    #[test]
+    fn drag_image_preserves_corner_alpha_without_the_page_background() {
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(240.0, 120.0));
+        doc.load_html("<style>body{margin:20px;background:#ff00ff} #note{background:#0066ff;width:80px;height:40px;border-radius:10px}</style><div id=note></div>");
+        doc.pump(&mut rwg_layout::CrudeText);
+        for dpi in [1.0, 1.25, 2.0] {
+            let (image, _) = drag_image(&doc, doc.query("#note").unwrap(), dpi).unwrap();
+            let (w, h) = (image.width as usize, image.height as usize);
+            assert_eq!(w, (80.0 * dpi) as usize);
+            for corner in [0, w - 1, w * (h - 1), w * h - 1] {
+                assert_eq!(image.rgba[4 * corner + 3], 0);
+            }
+            assert!(
+                image
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|p| p[3] > 0 && p[3] < 255)
+            );
+            let middle = 4 * ((h / 2) * w + w / 2);
+            assert_eq!(&image.rgba[middle..middle + 4], &[0, 102, 255, 255]);
+        }
+    }
 
     #[test]
     fn a_snapshot_draws_the_page_at_its_scale() {

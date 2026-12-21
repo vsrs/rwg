@@ -44,6 +44,8 @@ pub struct InteractionState {
     /// target of the most recent unreleased primary **or middle** press (for
     /// `click` / `auxclick` synthesis)
     pub(crate) press_target: Option<NodeId>,
+    #[cfg(all(windows, feature = "system-drag-drop"))]
+    pub(crate) drag_requested: bool,
     pub(crate) split_press: Option<(NodeId, bool)>,
     /// element that captured the pointer: while set, pointer events route to it
     /// regardless of what's under the cursor (`setPointerCapture`)
@@ -201,7 +203,7 @@ impl crate::Document {
     /// at slots that no longer exist; the next `mouseleave` / `click`
     /// synthesis would then hand [`event_path`] a stale key. Cheap
     /// (chain length is a handful); run at every input entry point.
-    fn prune_interaction(&mut self) {
+    pub(crate) fn prune_interaction(&mut self) {
         self.fix_up_focus();
         let d = self.inner.borrow();
         let dom = &d.dom;
@@ -432,6 +434,10 @@ impl crate::Document {
     /// Pointer button pressed at `pos`. Fires `mousedown`; default sets
     /// `:active` on the target and remembers it for `click` synthesis.
     pub fn pointer_down(&mut self, pos: Point, button: MouseButton, mods: Modifiers) -> bool {
+        #[cfg(all(windows, feature = "system-drag-drop"))]
+        if button == MouseButton::Left {
+            self.interaction.drag_requested = false;
+        }
         #[cfg(feature = "table")]
         self.invalidate_table_navigation_on_input(false);
         self.prune_interaction();
@@ -540,16 +546,8 @@ impl crate::Document {
                 Event::new(EventKind::MouseUp, t).with_data(mouse_data(pos, button, 0, mods, 1)),
             );
         }
-        if button == MouseButton::Left
-            && let Some(a) = self.interaction.active.take()
-        {
-            let mut d = self.inner.borrow_mut();
-            d.dom.set_state(a, StateKind::Active, false);
-            if let Some(c) = self.interaction.active_via_label.take() {
-                d.dom.set_state(c, StateKind::Active, false);
-            }
-            drop(d);
-            self.dirty_flag.set(true);
+        if button == MouseButton::Left {
+            self.clear_active_press();
         }
         if let Some((owner, arrow)) = split_press {
             let release = target.and_then(|t| self.inner.borrow().split_hit(t, pos));
@@ -602,6 +600,17 @@ impl crate::Document {
             self.release_pointer_capture(pc);
         }
         self.needs_pump()
+    }
+
+    pub(crate) fn clear_active_press(&mut self) {
+        if let Some(a) = self.interaction.active.take() {
+            let mut d = self.inner.borrow_mut();
+            d.dom.set_state(a, StateKind::Active, false);
+            if let Some(c) = self.interaction.active_via_label.take() {
+                d.dom.set_state(c, StateKind::Active, false);
+            }
+            self.dirty_flag.set(true);
+        }
     }
 
     // --- pointer capture -----------------------------------------------

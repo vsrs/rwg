@@ -121,6 +121,47 @@ impl Session {
         }
         self.check("releasing outside the drop target rejects Copy", true);
 
+        self.foreground(self.hwnd);
+        for cancel in [false, true] {
+            let start = self.to_screen((100.0, 300.0));
+            let end = self.to_screen((180.0, 160.0));
+            // SAFETY: both points are inside this test's receiving window.
+            unsafe {
+                let _ = SetCursorPos(start.x, start.y);
+            }
+            mouse(MOUSEEVENTF_LEFTDOWN);
+            std::thread::sleep(Duration::from_millis(100));
+            // SAFETY: cross the threshold over the source, then enter the zone.
+            unsafe {
+                let _ = SetCursorPos(start.x + 14, start.y - 10);
+            }
+            std::thread::sleep(Duration::from_millis(300));
+            // SAFETY: screen coordinates computed above.
+            unsafe {
+                let _ = SetCursorPos(end.x, end.y);
+            }
+            if !self.drop_line("DROP preview {", 5) {
+                return Err("local drag did not enter the same window".into());
+            }
+            self.shot("drop-local-hover");
+            if cancel {
+                key(self.child.id(), VK_ESCAPE);
+            }
+            mouse(MOUSEEVENTF_LEFTUP);
+            if !cancel && !self.drop_line("LOCAL accepted A note copied inside rwg", 5) {
+                return Err("no local data on drop".into());
+            }
+            let expected = if cancel {
+                "LOCAL result none"
+            } else {
+                "LOCAL result copy"
+            };
+            if !self.drop_line(expected, 5) {
+                return Err(format!("missing {expected}"));
+            }
+            self.check(expected, true);
+        }
+
         self.drag_files(source, (80.0, 150.0));
         if !self.drop_line("DROP preview ", 5) {
             return Err("last session did not prepare".into());
@@ -137,8 +178,18 @@ impl Session {
         // the receiver process.
         // SAFETY: the source handle belongs to the process started above.
         unsafe {
+            let _ = SetWindowPos(
+                source,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE,
+            );
             let _ = SetForegroundWindow(source);
         }
+        std::thread::sleep(Duration::from_millis(150));
         let mut start = POINT { x: 100, y: 70 };
         // SAFETY: test-owned source and output coordinate.
         unsafe {

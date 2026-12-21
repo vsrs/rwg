@@ -1,12 +1,17 @@
-# Native file receiving
+# Native file receiving and local note dragging
 
 <img src="../../site/public/gallery/drag-drop.png" width="766" alt="A dashed drop zone for files and folders">
 
-Applications enable rwg's opt-in `system-drag-drop` feature. This example
+Applications use rwg's default `system-drag-drop` feature. This example
 forwards its own default `system-drag-drop` feature to the dependency.
 `cargo run -p rwg-example-drag-drop --no-default-features` runs the same
 page with receiving disabled; native offers are rejected. The flag does
 not require `script` for Rust handlers; this sample uses JS for presentation.
+
+On Windows, drag the blue note into the box. Its `dragrequest` handler
+calls `window.performDrag` with local metadata, a private payload and the
+note as the Shell drag image. Press Esc to cancel. The Promise reports
+`copy` or `none`. The note stays in place after a successful copy.
 
 Run `cargo run -p rwg-example-drag-drop --bin drag-drop` and drag files or
 folders from the system file manager onto the marked area. The default
