@@ -901,6 +901,23 @@ fn interpolate_size_values() {
 }
 
 #[test]
+fn scrollbar_drag_values() {
+    use super::ScrollbarDrag;
+    for (value, mode) in [
+        ("live", ScrollbarDrag::Live),
+        (" DEFERRED ", ScrollbarDrag::Deferred),
+    ] {
+        assert!(matches!(
+            parse("scrollbar-drag", value).as_slice(),
+            [Setter::ScrollbarDrag(m)] if *m == mode
+        ));
+    }
+    for bad in ["", "auto", "live deferred", "deferred 120ms", "live,"] {
+        assert!(parse("scrollbar-drag", bad).is_empty(), "{bad}");
+    }
+}
+
+#[test]
 fn scrollbar_reveal_values() {
     use super::ScrollbarReveal as R;
     let r = |v: &str| match parse("scrollbar-reveal", v).as_slice() {

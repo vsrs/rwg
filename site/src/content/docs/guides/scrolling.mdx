@@ -70,6 +70,28 @@ Overlay bars can obscure content at the edge. Leave suitable padding if text or 
 
 `scrollbar-reveal` accepts `edge`, `hover`, `scroll`, and `always`: reveal near the edge, over the scroll frame, through scrolling, or continuously. All modes show the bar during scrolling and keep it while hovered or dragged. Overlay bars fade after activity and widen under the pointer.
 
+## Dragging through large data sets
+
+Dragging the thumb moves content immediately by default (`scrollbar-drag: live`).
+If loading rows is expensive, set `scrollbar-drag: deferred` on the element
+that owns the scrollbar. For example, a wrapper around a virtual table can
+delay requests for rows while the user drags through the data.
+
+```css
+.table-viewport {
+  height: 400px;
+  overflow: auto;
+  scrollbar-drag: deferred;
+}
+```
+
+For virtual tables and trees with more than 256 records, the vertical thumb
+follows the pointer while the rows stay in place. The content catches up
+when the thumb stops for 120 ms or the user releases it, whichever comes
+first. Each scroll container has its own setting. For the page scrollbar,
+set the property on `html` or `body`. Horizontal dragging, wheel scrolling
+and keyboard navigation keep their usual behavior.
+
 ## Style scrollbar geometry
 
 | Property | Values / purpose |

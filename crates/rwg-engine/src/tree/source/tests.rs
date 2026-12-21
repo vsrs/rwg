@@ -530,24 +530,51 @@ fn height_change_above_the_viewport_preserves_the_visible_anchor() {
     assert!((d.viewport_rect_of(node).unwrap().y - port.y - relative).abs() < 1.0);
 }
 
+fn tree_thumb(doc: &Document, node: NodeId) -> crate::ScrollbarPart {
+    crate::ScrollbarPart {
+        node,
+        axis: crate::SbAxis::Y,
+        on_thumb: true,
+        thumb_start: doc.scrollbar_geom(node).unwrap().v_thumb.y,
+    }
+}
+
 #[test]
-fn large_tree_thumb_defers_loading_until_release() {
+fn large_tree_thumb_loads_during_drag_by_default() {
     let (mut doc, h, model) = setup(100_000, true);
     doc.set_animation_time(0.0);
     pump(&mut doc);
     let initial = model.borrow().requests.len();
+    let part = tree_thumb(&doc, h.node);
+    doc.scrollbar_drag_to(part, part.thumb_start + 75.0);
+    pump(&mut doc);
+    assert!(doc.scroll_offset(h.node).y > 0.0);
+    assert!(model.borrow().requests.len() > initial);
+}
+
+#[test]
+fn single_page_tree_thumb_stays_live_even_with_deferred_style() {
+    let (mut doc, h, _) = setup(256, true);
+    doc.set_attribute(h.node, "style", "scrollbar-drag: deferred");
+    pump(&mut doc);
+    let part = tree_thumb(&doc, h.node);
+    doc.scrollbar_drag_to(part, part.thumb_start + 75.0);
+    assert!(doc.scroll_offset(h.node).y > 0.0);
+}
+
+#[test]
+fn large_tree_thumb_defers_loading_until_release() {
+    let (mut doc, h, model) = setup(100_000, true);
+    doc.set_attribute(h.node, "style", "scrollbar-drag: deferred");
+    doc.set_animation_time(0.0);
+    pump(&mut doc);
+    let initial = model.borrow().requests.len();
     let node = h.node;
-    let thumb_start = doc.scrollbar_geom(node).unwrap().v_thumb.y;
-    let part = crate::ScrollbarPart {
-        node,
-        axis: crate::SbAxis::Y,
-        on_thumb: true,
-        thumb_start,
-    };
-    doc.scrollbar_drag_to(part, thumb_start + 75.0);
+    let part = tree_thumb(&doc, node);
+    doc.scrollbar_drag_to(part, part.thumb_start + 75.0);
     pump(&mut doc);
     assert_eq!(doc.scroll_offset(node).y, 0.0);
-    assert!(doc.scrollbar_geom(node).unwrap().v_thumb.y > thumb_start);
+    assert!(doc.scrollbar_geom(node).unwrap().v_thumb.y > part.thumb_start);
     assert_eq!(model.borrow().requests.len(), initial);
     doc.scrollbar_drag_end();
     pump(&mut doc);

@@ -37,6 +37,7 @@ An rwg extension for custom title bars: `drag` (move the window), `minimize` / `
 | `scroll-behavior` | `auto`, `smooth`: scripted, keyboard, and anchor scrolling animates over 250ms |
 | `scrollbar-width` | `auto` (6px), `thin` (4px), `none`, a length. The initial bar is 12px |
 | `scrollbar-color` | `<thumb> [<track>]` |
+| `scrollbar-drag` (rwg) | `live` (default) or `deferred`. On virtual tables and trees with more than 256 records, `deferred` updates the content after a 120 ms pause or on release. Set it on the scroll container. It does not inherit. |
 | `scrollbar-gutter` | `auto`, `stable`, `stable both-edges`; plus rwg's `predict` (the first layout reserves the bar's space at once, saving a layout pass) and `overlay` (the bar floats over content, taking no space) |
 | `scrollbar-reveal` (rwg) | when an overlay bar shows (inherited): `edge` (default: on scroll and on hovering its strip), `hover` (on any movement over the area, Windows 11 style), `scroll` (only while scrolling, macOS style), `always` |
 | `scrollbar-margin` (rwg) | `<edges> [<inward> [<outward>]]` - the bar's offsets; `auto` at the edges follows the border's rounding |

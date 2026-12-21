@@ -1141,6 +1141,35 @@ fn display_none_parsed() {
 }
 
 #[test]
+fn scrollbar_drag_is_local_to_each_scroll_container() {
+    use crate::properties::ScrollbarDrag::{Deferred, Live};
+    let tree = RefCell::new(Tree {
+        nodes: vec![n("body"), n("div")],
+    });
+    tree.borrow_mut().nodes[1].parent = Some(0);
+    for (value, expected) in [
+        ("", Live),
+        ("inherit", Deferred),
+        ("initial", Live),
+        ("unset", Live),
+        ("var(--mode)", Deferred),
+    ] {
+        let mut st = Stylist::new();
+        st.add_sheet(
+            Origin::Author,
+            Stylesheet::parse(&format!(
+                "body {{ --mode: deferred; scrollbar-drag: deferred }}
+                 div {{ scrollbar-drag: {value} }}"
+            )),
+        );
+        let body = st.compute(Ref { tree: &tree, i: 0 }, None, &[]);
+        let child = st.compute(Ref { tree: &tree, i: 1 }, Some(&body), &[]);
+        assert_eq!(body.rare().scrollbar_drag, Deferred);
+        assert_eq!(child.rare().scrollbar_drag, expected, "{value}");
+    }
+}
+
+#[test]
 fn scrollbar_properties_resolve_and_inherit() {
     let tree = RefCell::new(Tree {
         nodes: vec![n("body"), n("div")],

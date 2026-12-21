@@ -34,7 +34,23 @@ impl DocInner {
     }
 
     #[cfg(any(feature = "table", feature = "vtree"))]
-    fn defer_thumb(&self, id: NodeId) -> bool {
+    fn deferred_drag(&self, id: NodeId) -> bool {
+        use rwg_css::properties::ScrollbarDrag;
+        let deferred = |n| {
+            self.styles
+                .get(&n)
+                .is_some_and(|s| s.rare().scrollbar_drag == ScrollbarDrag::Deferred)
+        };
+        // Page scrollbars follow the same html/body rule as scroll-behavior.
+        if id == self.root {
+            self.html_element().is_some_and(deferred) || deferred(self.body())
+        } else {
+            deferred(id)
+        }
+    }
+
+    #[cfg(any(feature = "table", feature = "vtree"))]
+    fn supports_deferred_drag(&self, id: NodeId) -> bool {
         #[cfg(feature = "table")]
         if self.defer_table_thumb(id) {
             return true;
@@ -61,7 +77,7 @@ impl Document {
         }
         d.mark_scroll_dirty(t.node);
         self.dirty_flag.set(true);
-        if d.defer_thumb(t.node) {
+        if d.supports_deferred_drag(t.node) {
             let cur = d.scroll_at(t.node);
             drop(d);
             self.scroll_by(t.node, 0.0, t.y - cur.y);
@@ -546,7 +562,9 @@ impl Document {
     }
 
     /// Move a scrollbar thumb so its start edge is at `thumb_start` (document
-    /// px along the bar's axis). Used while dragging.
+    /// px along the bar's axis). Content follows the thumb by default.
+    /// With `scrollbar-drag: deferred`, large virtual tables and trees
+    /// update after 120 ms of rest or on release (ADR-0340).
     pub fn scrollbar_drag_to(&mut self, part: ScrollbarPart, thumb_start: f32) {
         if !thumb_start.is_finite() {
             return;
@@ -585,7 +603,7 @@ impl Document {
         #[cfg(any(feature = "table", feature = "vtree"))]
         if part.axis == SbAxis::Y {
             let mut d = self.inner.borrow_mut();
-            if d.defer_thumb(part.node) {
+            if d.deferred_drag(part.node) && d.supports_deferred_drag(part.node) {
                 d.animations.scrolls.remove(&part.node);
                 if d.thumb_offset(part.node).y != want {
                     d.animations.thumb = Some(Thumb {
@@ -598,6 +616,12 @@ impl Document {
                     self.dirty_flag.set(true);
                 }
                 return;
+            }
+            // A live move supersedes any preview queued before a mode change.
+            if d.animations.thumb.is_some_and(|t| t.node == part.node) {
+                d.animations.thumb = None;
+                d.mark_scroll_dirty(part.node);
+                self.dirty_flag.set(true);
             }
         }
         let cur = self.scroll_offset(part.node);

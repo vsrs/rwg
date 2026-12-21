@@ -961,12 +961,19 @@ mod source {
         assert!(rows.iter().all(|&n| doc.dom().get(n).is_none()));
     }
 
-    #[test]
-    fn virtual_thumb_only_requests_rows_at_rest_or_on_release() {
-        let mut doc = table(&format!(
-            "<div id=s style='height:120px;overflow:auto'>{}</div>",
+    fn virtual_thumb(mode: &str) -> (Document, Rc<RefCell<Feed>>, crate::ScrollbarPart) {
+        let doc = table(&format!(
+            "<div id=s style='height:120px;overflow:auto;{mode}'>{}</div>",
             HTML.replace("</table>", "<tbody virtual></tbody></table>")
         ));
+        let node = doc.query("#s").unwrap();
+        bind_thumb(doc, node)
+    }
+
+    fn bind_thumb(
+        mut doc: Document,
+        node: NodeId,
+    ) -> (Document, Rc<RefCell<Feed>>, crate::ScrollbarPart) {
         doc.set_animation_time(0.0);
         let feed = Rc::new(RefCell::new(Feed::default()));
         doc.bind_table(doc.query("#t").unwrap(), Source(feed.clone(), 1_000_000))
@@ -974,7 +981,6 @@ mod source {
         doc.pump(&mut CrudeText);
         answer_requested_page(&feed, 1_000_000);
         doc.pump(&mut CrudeText);
-        let node = doc.query("#s").unwrap();
         let y = doc.scrollbar_geom(node).unwrap().v_thumb.y;
         let part = crate::ScrollbarPart {
             node,
@@ -982,6 +988,62 @@ mod source {
             on_thumb: true,
             thumb_start: y,
         };
+        (doc, feed, part)
+    }
+
+    #[test]
+    fn page_thumb_accepts_deferred_on_html_or_body() {
+        for selector in ["html", "body"] {
+            let doc = table(&format!(
+                "<style>{selector} {{ scrollbar-drag: deferred }}</style>{}",
+                HTML.replace("</table>", "<tbody virtual></tbody></table>")
+            ));
+            let page = doc.document();
+            let (mut doc, _, part) = bind_thumb(doc, page);
+            doc.scrollbar_drag_to(part, part.thumb_start + 40.0);
+            assert_eq!(doc.scroll_offset(page).y, 0.0, "{selector}");
+            doc.scrollbar_drag_end();
+            assert!(doc.scroll_offset(page).y > 0.0, "{selector}");
+        }
+    }
+
+    #[test]
+    fn virtual_thumb_requests_rows_during_drag_by_default() {
+        let (mut doc, feed, part) = virtual_thumb("");
+        doc.scrollbar_drag_to(part, part.thumb_start + 40.0);
+        assert!(doc.scroll_offset(part.node).y > 0.0);
+        doc.pump(&mut CrudeText);
+        assert_eq!(feed.borrow().requests.len(), 2);
+        answer_requested_page(&feed, 1_000_000);
+        doc.pump(&mut CrudeText);
+        let pos = doc.scroll_offset(part.node).y;
+        doc.scrollbar_drag_to(part, part.thumb_start + 60.0);
+        assert!(doc.scroll_offset(part.node).y > pos);
+    }
+
+    #[test]
+    fn switching_to_live_cancels_the_old_thumb_preview() {
+        let (mut doc, _, part) = virtual_thumb("scrollbar-drag: deferred");
+        doc.scrollbar_drag_to(part, part.thumb_start + 40.0);
+        assert_eq!(doc.scroll_offset(part.node).y, 0.0);
+        doc.set_attribute(
+            part.node,
+            "style",
+            "height:120px;overflow:auto;scrollbar-drag:live",
+        );
+        doc.pump(&mut CrudeText);
+        doc.scrollbar_drag_to(part, part.thumb_start + 10.0);
+        let live = doc.scroll_offset(part.node);
+        assert!(live.y > 0.0);
+        doc.scrollbar_drag_end();
+        assert_eq!(doc.scroll_offset(part.node), live);
+    }
+
+    #[test]
+    fn virtual_thumb_only_requests_rows_at_rest_or_on_release() {
+        let (mut doc, feed, part) = virtual_thumb("scrollbar-drag: deferred");
+        let node = part.node;
+        let y = part.thumb_start;
         for i in 1..=4 {
             doc.set_animation_time(50.0 * i as f64);
             doc.scrollbar_drag_to(part, y + 10.0 * i as f32);

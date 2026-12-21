@@ -981,6 +981,19 @@ fn parse_declaration_now(
                 }
             }
         },
+        "scrollbar-drag" => {
+            let mut p = ValueParser::new(&toks);
+            let mode = if p.try_keyword("live") {
+                ScrollbarDrag::Live
+            } else if p.try_keyword("deferred") {
+                ScrollbarDrag::Deferred
+            } else {
+                return;
+            };
+            if p.at_end() {
+                push(out, Setter::ScrollbarDrag(mode));
+            }
+        }
         "scrollbar-reveal" => {
             let r = match idents(&toks).as_slice() {
                 [k] if k == "edge" => Some(ScrollbarReveal::Edge),

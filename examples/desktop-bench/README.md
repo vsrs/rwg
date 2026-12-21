@@ -40,7 +40,8 @@ work outside those phases. Percentiles use nearest ranks.
 - Wheel samples move 72 logical pixels per event within each control.
   Watch the realized row count when comparing runs. The table can
   scroll within one loaded page without fetching another.
-- Thumb moves advance a manual clock by 8 ms per sample. The thumb
+- The table's scroll container opts into `scrollbar-drag: deferred`.
+  Thumb moves advance a manual clock by 8 ms per sample. The thumb
   travels halfway down the track. Release measures the resulting seek
   once. A moving thumb must leave the document offset unchanged.
 - Picker open and close exercise the All teams select after the seek.

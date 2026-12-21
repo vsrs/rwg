@@ -1279,6 +1279,7 @@ fn apply_setter(s: &mut ComputedStyle, setter: &Setter, font_size: f32, root_fs:
             set_rare!(s, scrollbar_margin, m);
         }
         ScrollbarGutter(g) => set_rare!(s, scrollbar_gutter, *g),
+        ScrollbarDrag(mode) => set_rare!(s, scrollbar_drag, *mode),
         ScrollbarThumbMargin(block, inline) => {
             let rc = resolve_ctx_px(font_size, root_fs);
             let v = (

@@ -358,6 +358,16 @@ impl TextTransform {
     }
 }
 
+/// When a vertical thumb drag updates the scroll offset (ADR-0340).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarDrag {
+    /// Move the content with the thumb.
+    #[default]
+    Live,
+    /// On large virtual tables and trees, seek on pause or release.
+    Deferred,
+}
+
 /// rwg's `scrollbar-reveal` (ADR-0105): when an overlay scrollbar
 /// (`scrollbar-gutter: overlay`, `overflow: scroll-indicator`, the page's
 /// with no gutter) shows. Every mode shows it on a scroll and keeps it
@@ -1025,6 +1035,8 @@ pub struct RareStyle {
     pub scrollbar_thumb_margin: (f32, f32),
     /// ADR-0088
     pub scrollbar_gutter: ScrollbarGutter,
+    /// `scrollbar-drag` applies to this scroll container only.
+    pub scrollbar_drag: ScrollbarDrag,
 
     /// deferred / raw (parsed by later modules: `transform`, `box-shadow`,
     /// ...) - [`ComputedStyle::raw`] / [`ComputedStyle::raw_get`].
@@ -1077,6 +1089,7 @@ impl RareStyle {
         scrollbar_margin: ScrollbarMargin::DEFAULT,
         scrollbar_thumb_margin: (0.0, 0.0),
         scrollbar_gutter: ScrollbarGutter::Auto,
+        scrollbar_drag: ScrollbarDrag::Live,
         raw: Vec::new(),
         transition: None,
         animation: None,
@@ -1816,6 +1829,7 @@ pub enum Setter {
     ScrollbarMarginOuter(LengthValue),
     ScrollbarThumbMargin(LengthValue, LengthValue),
     ScrollbarGutter(ScrollbarGutter),
+    ScrollbarDrag(ScrollbarDrag),
     ScrollbarReveal(ScrollbarReveal),
     /// `interpolate-size`: `allow-keywords` is `true` (ADR-0109)
     InterpolateSize(bool),
