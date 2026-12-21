@@ -165,6 +165,7 @@ Attached native behaviors can extend an element with methods and read-only or wr
 
 - `addEventListener(type, fn, opts)` / `on` - window-level listeners, one stop above the document in the propagation path ([events](/script/events/)).
 - `showModal(content, options)` - a dialog built on the fly ([dialogs](/html/dialogs/#windowshowmodalcontent-options)).
+- [`performDrag(options)`](/native/drag-and-drop/#starting-a-drag) - start a copy during `dragrequest` or a primary-button `mousemove` with `system-drag-drop` on [supported platforms](/getting-started/platforms/). The Promise resolves to `"copy"` or `"none"` and rejects on error.
 - `openFile` / `saveFile` / `openFolder` and their `*Async` forms - native file pickers, with the `system-dialogs` feature ([system dialogs](/html/dialogs/#system-file-and-folder-dialogs)).
 - `scrollTo(x, y)` / `scrollBy(dx, dy)` - page scrolling.
 

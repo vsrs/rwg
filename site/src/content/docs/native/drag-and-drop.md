@@ -1,144 +1,266 @@
 ---
 title: Drag and drop
-description: Native drag and drop in rwg - drop handlers with typed payloads, the default file handler, and the JS events.
+description: Copy data between rwg windows, offer native formats to other applications, and receive files from the desktop.
 ---
 
-With the `system-drag-drop` feature (on by default), an rwg window accepts native drops - files from the OS, and custom data with a typed Rust pipeline. The feature is independent of scripting: Rust use needs no `script`.
+An rwg window can receive files and folders from the desktop. Where the
+[platform supports starting a drag](/getting-started/platforms/), you can
+also drag an item within a window, between rwg windows, or into another
+application. rwg supports **Copy**. A successful drop leaves the original
+item in place.
 
-## Starting a drag on Windows
+The `system-drag-drop` feature is on by default. Rust handlers work without
+`script`. In JavaScript, check `typeof window.performDrag === "function"`
+before showing a drag source.
 
-When the primary button moves beyond the Windows drag threshold, rwg sends
-one bubbling `dragrequest` to the element where the press began. Its
-`startX` and `startY` are the press coordinates in DIPs. `clientX` and
-`clientY` give the current position. The event also has `button`, `buttons`
-and the modifier flags.
+Try the [drag and drop example](/examples/#drag-drop) from the repository root.
 
-Call `window.performDrag` synchronously in that handler. If nobody calls it,
-normal pointer handling continues. Calling `preventDefault()` on
-`dragrequest` vetoes a queued request. A control that uses its own threshold
-can also start a drag during a primary-button `mousemove`. No attribute is
-required. Once a drag starts, rwg releases pointer capture and suppresses
-the click for that press.
+```sh
+cargo run --package rwg-example-drag-drop --bin drag-drop
+```
+
+Drop a file from the desktop into the dashed box. If the blue note is
+visible, drag it into the box, then repeat and press Esc to cancel.
+The file comes from the system. The note stays inside the application.
+
+## Starting a drag
+
+When the pointer crosses the system drag threshold with the primary
+button held, rwg sends one bubbling `dragrequest` to the element where
+the press began. A parent can handle the request for all its children.
+
+Call `window.performDrag(options)` during the handler, before the first
+`await`. You can await the returned Promise. If nobody calls
+`performDrag`, pointer handling continues normally. Setting
+`draggable="true"` alone does not start a drag.
 
 ```html
-<div id="note">Drag this note</div>
-<div id="inbox">Drop here</div>
+<div id="note">Review the release notes</div>
+<div id="inbox">Drop a note here</div>
 <script>
   const note = document.getElementById("note");
   const inbox = document.getElementById("inbox");
+
   note.on("dragrequest", async () => {
-    const effect = await window.performDrag({
-      preview: { kind: "note" },
-      data: { id: 42, text: note.textContent },
-      image: note
-    });
-    console.log(effect);
+    try {
+      const effect = await window.performDrag({
+        preview: { kind: "note" },
+        data: { id: 42, text: note.textContent },
+        image: note
+      });
+      console.log(effect);
+    } catch (error) {
+      console.log(String(error));
+    }
   });
+
   inbox.on("dragover", e => {
     if (e.dataTransfer?.preview?.kind === "note") e.preventDefault();
   });
   inbox.on("drop", e => {
-    if (e.dataTransfer?.preview?.kind !== "note") return;
-    inbox.textContent = e.dataTransfer.data.text;
+    const transfer = e.dataTransfer;
+    if (transfer?.preview?.kind !== "note") return;
+    if (typeof transfer.data?.text !== "string") return;
+    inbox.textContent = transfer.data.text;
     e.preventDefault();
   });
 </script>
 ```
 
-The Promise resolves to `"copy"` on acceptance and `"none"` on cancellation
-or refusal. An invalid request or native error rejects it. Only Copy is
-offered. Keep the original data after a copy.
+The two calls to `preventDefault()` have different jobs. On `dragover`
+the target tells the system it can accept the offer at this position.
+On `drop` it confirms that it consumed the delivered data. The Promise
+resolves to `"copy"` on success or `"none"` on refusal or cancellation.
+An invalid request or a native error rejects it.
 
-| Option | Meaning |
-| --- | --- |
-| `data` | Local value, available on drop in this window or another rwg window on the same UI thread. Values are copied, including ArrayBuffer and Uint8Array bytes. |
-| `preview` | Optional local metadata for dragenter and dragover. |
-| `image` | Shell drag image. Defaults to the pressed element. Pass an element or `{ width, height, rgba, x, y }` with straight RGBA bytes and a pointer offset in pixels. |
-| `text`, `html`, `files` | Optional system formats for other applications. Supply a string, an HTML fragment or an array of absolute paths. |
+On the source, `preventDefault()` on `dragrequest` **vetoes** a queued
+drag. A control with its own threshold can call `performDrag` from a
+primary-button `mousemove` instead. Only one request can start per press.
+Starting a drag releases pointer capture and suppresses the click for that
+press. See [drag event fields](/script/events/#drag-and-drop).
 
-Local data and preview stay out of the system formats. A local offer takes
-precedence over the receiving window's native handler. A drag with only
-system formats uses the regular drop pipeline, including in rwg.
+### Choosing the data to offer
+
+Supply at least one of `data`, `text`, `html` or `files`. You can combine
+local and system formats in the same request.
+
+| Option | Who can read it | Value |
+| --- | --- | --- |
+| `data` | rwg windows on the same UI thread | A local value delivered on `drop`. Objects, arrays, `ArrayBuffer` and `Uint8Array` contents are copied. |
+| `preview` | Same local receivers | Optional metadata for deciding whether to accept `data`. |
+| `text` | Native targets | A string offered as Unicode text. |
+| `html` | Native targets | An HTML fragment in the `HTML Format` clipboard format. |
+| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP`. |
+
+For example, add `text` to let a text editor receive the note's title while
+the ID stays in rwg. Use this handler in place of the source handler above.
+
+```js
+note.on("dragrequest", () => {
+  const text = note.textContent;
+  window.performDrag({
+    preview: { kind: "note" },
+    data: { id: 42, text },
+    text
+  }).catch(error => console.log(String(error)));
+});
+```
+
+When `data` is present, local receivers use it directly and bypass their
+`DropHandler`. Other applications can read only the system formats.
+Without `data`, even another rwg window uses its [native drop handler](#the-drop-pipeline).
+The default handler accepts file lists. A text-only or HTML-only offer
+requires a custom receiver in rwg.
+
+### Drag image
+
+By default, a copy of the pressed element follows the pointer.
+Pass another element as `image` to show a whole row when the user grabs
+its icon. rwg draws the element and its children on a transparent
+background, preserving rounded corners.
+
+Run the [drag and drop example](/examples/#drag-drop). Grab the blue note
+and hold it over the dashed border without releasing the mouse button.
+
+![The translucent blue note overlaps the dashed border of the highlighted drop zone.](/images/drag-image.png)
+
+In the [example source](https://github.com/vsrs/rwg/blob/main/examples/drag-drop/src/page.html),
+`image: source` draws the note under the pointer. The drop zone reads
+`preview.kind` to decide whether to show "Copy note".
+
+For a custom bitmap, pass `image: { width, height, rgba, x, y }`.
+Each dimension can be 1 to 4096 pixels. Supply a `Uint8Array` or
+`ArrayBuffer` with four RGBA bytes per pixel and unpremultiplied alpha.
+The pointer offset `x, y` is measured in pixels from the top left of the
+image and defaults to `0, 0`.
 
 ### Rust sources and IDataObject
 
-Use `Window::perform_drag` with `Drag::new().local(payload)`. The receiving
-event can borrow the original type with `event.drop_payload::<T>()` without
-requiring `Clone` or `Send`. A local `rwg::Value` is also exposed to JS.
+Call `Window::perform_drag` from the same input events.
+`Drag::local` takes ownership of a `'static` payload. It can hold a type
+that implements neither `Clone` nor `Send`. Rust listeners borrow it with
+`event.drop_payload::<T>()`. Use a local `rwg::Value` when JavaScript also
+needs to read `dataTransfer.data`.
+
+This window accepts its own typed notes. Other applications can receive
+the same note as plain text or HTML.
 
 ```rust
 use rwg::{DataObject, Drag, Window, events::EventKind};
 
-let window = Window::builder()
-    .html("<div id=note>Drag me</div>")
-    .on_ready(|window, doc| {
-        let note = doc.query("#note").unwrap();
-        doc.on(note, EventKind::DragRequest, move |_, _| {
-            let drag = Drag::new()
-                .local(42_u64)
-                .image(note)
-                .data_object_factory(|| {
-                    let object = DataObject::empty()?;
-                    object.set_text("Note 42")?;
-                    object.set_html("<b>Note 42</b>")?;
-                    Ok(object)
-                })
-                .on_finish(|result| println!("{result:?}"));
-            if let Err(error) = window.perform_drag(drag) {
-                eprintln!("{error}");
-            }
-        });
-    })
-    .open();
-```
+struct Note(String);
 
-The factory runs after input dispatch and before the OLE loop. The
-`text`, `html` and `files` builders cover common formats. For custom
-HGLOBAL data use `DataObject::set_bytes(format_id, bytes)`. For delayed
-rendering pass your own `IDataObject` with
-`Drag::data_object(DataObject::new(native))`. The Shell drag image needs
-support for storing and retrieving its private formats. The drag can still
-proceed if the Shell helper cannot create the image.
+fn main() {
+    Window::builder()
+        .html("<div id=note>Drag me</div><div id=inbox>Drop here</div>")
+        .on_ready(|window, doc| {
+            let note = doc.query("#note").unwrap();
+            let inbox = doc.query("#inbox").unwrap();
 
-## The drop pipeline
+            doc.on(note, EventKind::DragRequest, move |_, _| {
+                let drag = Drag::new()
+                    .local(Note("Note 42".into()))
+                    .image(note)
+                    .data_object_factory(|| {
+                        let object = DataObject::empty()?;
+                        object.set_text("Note 42")?;
+                        object.set_html("<b>Note 42</b>")?;
+                        Ok(object)
+                    })
+                    .on_finish(|result| println!("{result:?}"));
+                if let Err(error) = window.perform_drag(drag) {
+                    eprintln!("{error}");
+                }
+            });
 
-A `DropHandler` drives a drop in three steps, all on the UI thread but **without** a document or window-state borrow (use `Window::post` for UI updates from them):
-
-```rust
-pub trait DropHandler: 'static {
-    type Payload: 'static;
-    // the drop was offered: look at the DataObject, decide, prepare
-    fn prepare(&mut self, source: &DataObject) -> Result<Self::Payload, DropError>;
-    // what the drag preview shows while over the window
-    fn preview(&self, payload: &Self::Payload) -> Value;
-    // the drop happened: read the data
-    fn read(&mut self, source: &DataObject, payload: &mut Self::Payload)
-        -> Result<Value, DropError>;
-    // exactly once per successful prepare, however it ended
-    fn finish(&mut self, source: &DataObject, payload: Self::Payload, outcome: DropOutcome);
+            doc.on(inbox, EventKind::DragOver, |_, event| {
+                if event.drop_payload::<Note>().is_some() {
+                    event.prevent_default();
+                }
+            });
+            doc.on(inbox, EventKind::Drop, move |ctx, event| {
+                let Some(text) = event.drop_payload::<Note>().map(|n| n.0.clone()) else {
+                    return;
+                };
+                ctx.post(move |doc| doc.set_text(inbox, &text));
+                event.prevent_default();
+            });
+        })
+        .open();
+    rwg::run().unwrap();
 }
 ```
 
-- **`DataObject`** is the native offer: `has_files()`, `files()`, and custom formats.
-- **`DropOutcome`** reports how it ended: `Dropped { accepted }`, `Aborted` (leave or cancel - some platforms can't tell them apart), `Failed(DropError)`, `WindowClosed`.
-- Register per window: `Window::builder().drop_handler(MyHandler)`.
+`perform_drag` returns `Result<(), DropError>` immediately. An `Ok(())`
+means the request was queued. Use `on_finish` to observe `DragResult::Copy`,
+`DragResult::Cancelled` or `DragResult::Failed(error)`. The enum is
+non-exhaustive.
+
+For common formats, `Drag::text`, `Drag::html` and `Drag::files` build
+the offer directly. Use `Drag::preview` for local metadata and
+`Drag::image` or `Drag::bitmap` for the pointer image.
+
+For more control, choose how to supply the native data object.
+
+- `data_object_factory` runs once after input dispatch and before the OLE
+  loop. `DataObject::empty()` creates a writable data object. Use
+  `set_text`, `set_html`, `set_files` or `set_bytes(format_id, bytes)` for
+  a custom `HGLOBAL` format. This leaves the system clipboard untouched.
+- `Drag::data_object(DataObject::new(native))` accepts your own
+  `IDataObject`, including providers that render data on demand.
+  `DataObject::native()` borrows the underlying interface.
+  `IDragSourceHelper` needs the object to store and retrieve its private
+  formats. The drag can proceed without an image if that fails.
+
+## The drop pipeline
+
+Register a custom handler with `Window::builder().drop_handler(handler)` to support
+other formats or control which data reaches scripts.
+
+| `DropHandler` method | When it runs |
+| --- | --- |
+| `prepare(&mut self, source)` | On entry. Inspect the `DataObject` and return a typed payload or `DropError::Rejected` to decline. |
+| `preview(&self, payload)` | Once after preparation. Return a lightweight `Value` for hover events. |
+| `read(&mut self, source, payload)` | After the final accepted `dragover`. Read the current offer and return the `Value` to deliver on `drop`. |
+| `finish(&mut self, source, payload, outcome)` | Once per successful preparation, including cancellation, read failure and window closure. |
+
+The handler chooses its own `type Payload: 'static`. Both `prepare` and
+`read` return a `Result` with `DropError` on failure. `read` receives the
+final `&DataObject` and a mutable borrow of the payload. `finish` takes
+ownership of the payload.
+
+The hooks run on the UI thread without holding a document borrow.
+Use [Window::post](/native/application/#the-window-handle) for UI changes.
+`DropOutcome` reports `Dropped { accepted }`, `Aborted`, `Failed(error)`
+or `WindowClosed`. Leaving a window and entering it again starts a fresh
+receiving session, even during the same drag.
 
 ## Files, out of the box
 
-The default handler, `FileDropHandler`, prepares a `Vec<DroppedFile>` from a native file offer: path, name, and a best-effort `DroppedFileKind` - file, directory, or unknown. Missing metadata and linked entries remain `unknown`; the handler does not guarantee that a path exists or is safe to use later. Its script-facing preview and drop data are arrays of objects with `path`, `name`, and `kind`. Replace it with your own `drop_handler(...)` to change the preparation, the preview, or the completion.
+The default `FileDropHandler` uses `DataObject::has_files()` and
+`DataObject::files()` to prepare a `Vec<DroppedFile>`. It reads paths and
+filesystem metadata without opening the file contents. Rust listeners can
+borrow the list with `event.drop_payload::<Vec<DroppedFile>>()`.
+
+JavaScript sees an array of objects with `name`, `path` and `kind`.
+The kind is `"file"`, `"folder"` or `"unknown"`. Missing metadata and
+symbolic links produce `"unknown"`. Validate the path again when using it.
 
 ## The JS side
 
-A native drag sends `dragenter`, `dragover`, then `dragleave` or `drop`. All listeners in the same drag session see the same `event.dataTransfer` object. Inspect `preview` to decide whether to accept the offer. Its `data` property stays `undefined` until the drop handler reads the data.
+Within one receiving session, `dragenter`, `dragover`, `dragleave` and
+`drop` share the same `event.dataTransfer` object. Inspect `preview` while
+hovering. `data` stays `undefined` until the drop. A target should validate
+the delivered value again because the file list can change after entry.
 
-With the default file handler, a target can accept a single file and display its name. Cancel `dragover` to allow a drop. Cancel `drop` when you accept the delivered data.
+This target accepts one regular file and displays its name.
 
 ```html
 <div id="zone">Drop one file here</div>
 <script>
   const zone = document.querySelector("#zone");
   function singleFile(items) {
-    return items && items.length === 1 && items[0].kind === "file";
+    return Array.isArray(items) && items.length === 1 && items[0]?.kind === "file";
   }
   zone.on("dragover", event => {
     if (singleFile(event.dataTransfer?.preview)) event.preventDefault();
@@ -146,10 +268,14 @@ With the default file handler, a target can accept a single file and display its
   zone.on("drop", event => {
     const files = event.dataTransfer?.data;
     if (!singleFile(files)) return;
-    event.preventDefault();
     zone.textContent = files[0].name;
+    event.preventDefault();
   });
 </script>
 ```
 
-The file handler reads the offer again at drop time, so check the delivered data even if the preview matched. A [script-created event](/script/events/#drag-and-drop) has no native transfer session.
+When a drop zone contains child elements, moving between them can trigger
+`dragleave`. Keep the zone highlighted while `event.relatedTarget` is still
+inside it. Clear the highlight when the pointer leaves the zone or the
+drop succeeds. A [script-created event](/script/events/#drag-and-drop)
+has no native transfer session.

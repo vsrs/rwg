@@ -33,7 +33,7 @@ Type-specific fields:
 | `transition*` | `propertyName`, `elapsedTime` |
 | `animation*` | `animationName`, `elapsedTime` |
 | `compositionupdate` | `detail` and `data` refer to the same object with `data`, `caret` and `target` fields. |
-| `dragrequest` (Windows) | `startX`, `startY`, `clientX`, `clientY`, button and modifier state. Call [window.performDrag](/native/drag-and-drop/#starting-a-drag-on-windows) to start. |
+| `dragrequest` | `startX`, `startY`, `clientX`, `clientY`, button and modifier state. Call [window.performDrag](/native/drag-and-drop/#starting-a-drag) to start. |
 | native drag and drop | `dataTransfer.preview` during the drag, `dataTransfer.data` at drop time. |
 | custom | whatever the `detail` / `data` option held |
 
@@ -86,7 +86,23 @@ document.querySelector("#sb").parentElement
 
 ### Drag and drop
 
-With `system-drag-drop`, `dragenter`, `dragover`, `dragleave` and `drop` share a `dataTransfer` object for the native drag session. A synthetic `new Event("drop")` has no such object. See [accepting a file](/native/drag-and-drop/#the-js-side).
+The `system-drag-drop` feature enables native drag events. Check
+[platform support](/getting-started/platforms/) for starting and receiving drags.
+
+| Event | Target and action |
+| --- | --- |
+| `dragrequest` | Bubbles once from the original press target when the pointer crosses the drag threshold. Call [window.performDrag](/native/drag-and-drop/#starting-a-drag) to start. Calling `preventDefault()` here vetoes the request. |
+| `dragenter` | The pointer enters an element. Inspect `dataTransfer.preview` to decide what to highlight. |
+| `dragover` | Call `preventDefault()` while the target can accept a copy at the current position. |
+| `dragleave` | The pointer leaves an element. Check `relatedTarget` before clearing a parent zone's highlight. This event cannot be canceled. |
+| `drop` | Check `dataTransfer.data` and call `preventDefault()` after consuming the data. |
+
+`dragrequest` gives the press coordinates as `startX` and `startY` in DIPs.
+The current coordinates are `clientX` and `clientY`. The source supplies
+the data when it starts the drag. Only the receiving events share a
+`dataTransfer` object, one per native session. Its `data` is `undefined`
+until drop. A synthetic `new Event("drop")` has no native transfer.
+See [accepting a file](/native/drag-and-drop/#the-js-side).
 
 ### Keyboard and text
 

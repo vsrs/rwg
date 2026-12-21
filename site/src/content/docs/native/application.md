@@ -39,7 +39,7 @@ rwg::run().unwrap();
 | `on_ready(fn)` | Once, after parsing and before the native window and first frame: `fn(Window, &mut Document)`. [External scripts and styles](/guides/external-assets/#readiness) may still be loading. |
 | `on_close_requested(fn)` / `on_closed(fn)` | Veto a close request (`-> bool`); run after the window is gone. |
 | `on_event(ty, fn)` | A native window-level capture listener that survives `load_html` replacement. |
-| `drop_handler(h)` | Native file-drop hooks ([drag and drop](/native/drag-and-drop/)). |
+| `drop_handler(h)` | Set a [native drop handler](/native/drag-and-drop/#the-drop-pipeline) for this window. Defaults to `FileDropHandler`. Local payloads bypass the handler. |
 | `select_popup_placement(p)` | Where a `<select>` dropdown opens. |
 
 `open()` returns the `Window` immediately: the document is created at once (`post` / `with_document` already work), the native window follows when the loop is free - so a click handler may open windows. A platform failure after `open` closes the window and reports to the diagnostics.
@@ -55,6 +55,7 @@ rwg::run().unwrap();
 | `request_close()` | As the close button: asks `on_close_requested`, then the application's. |
 | `post(fn)` | Queue `FnOnce(&mut Document)` for the document's next frame - safe from anywhere on the UI thread, the window's own handlers included. |
 | `with_document(fn)` | Run now, or `Err(WindowError::Busy)` while the document is in use up the stack. |
+| `perform_drag(drag)` | Queue a [drag](/native/drag-and-drop/#rust-sources-and-idataobject) with `system-drag-drop`. Returns `Result<(), DropError>`. Use `Drag::on_finish` for the final effect. |
 | `remote()` | A `DocumentRemote` - the `Send` handle for other threads ([background work](/native/background-work/)). |
 | `set_title(t)` / `show()` / `hide()` / `focus()` | Window chrome and visibility. |
 | `set_main()` / `is_main()` | Main-window membership. |
