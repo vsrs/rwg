@@ -839,6 +839,30 @@ fn css_wide_keywords() {
     );
 }
 
+#[test]
+fn text_overflow_reacts_to_style_and_font_changes_without_editing_text() {
+    let mut doc = transition_doc(
+        "body {text-overflow:ellipsis}
+         div {width:52px;min-width:0;white-space:nowrap;overflow:hidden;font-size:16px}
+         .short {text-overflow:inherit} .reset {text-overflow:initial}
+         .fits {text-overflow:ellipsis;font-size:10px}",
+        "<div id=name>abcdefghij</div>",
+    );
+    let name = doc.query("#name").unwrap();
+    for (class, cut) in [
+        ("", false),
+        ("short", true),
+        ("reset", false),
+        ("short", true),
+        ("fits", false),
+    ] {
+        doc.set_attribute(name, "class", class);
+        doc.pump(&mut m());
+        assert_eq!(painted_text(&doc, "\u{2026}").is_some(), cut, "{class}");
+        assert_eq!(doc.dom().text_content(name), "abcdefghij");
+    }
+}
+
 // --- text-transform (ADR-0122) ------------------------------------------------
 
 /// The painted text is transformed, inherited, and a class change that

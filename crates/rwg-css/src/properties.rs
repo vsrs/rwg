@@ -358,6 +358,14 @@ impl TextTransform {
     }
 }
 
+/// How clipped text ends on a single line. Local to the containing block.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextOverflow {
+    #[default]
+    Clip,
+    Ellipsis,
+}
+
 /// When a vertical thumb drag updates the scroll offset (ADR-0340).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollbarDrag {
@@ -1020,6 +1028,8 @@ pub struct RareStyle {
 
     /// `vertical-align`
     pub vertical_align: VerticalAlign,
+    /// `text-overflow`
+    pub text_overflow: TextOverflow,
 
     /// `behavior: <name>...` - names of native controls to attach to this element
     /// (`rwg-engine`'s behavior registry, ADR-0031). Almost always 0 or 1
@@ -1085,6 +1095,7 @@ impl RareStyle {
         #[cfg(feature = "grid")]
         grid: None,
         vertical_align: VerticalAlign::Baseline,
+        text_overflow: TextOverflow::Clip,
         behavior: SmallVec::new_const(),
         scrollbar_margin: ScrollbarMargin::DEFAULT,
         scrollbar_thumb_margin: (0.0, 0.0),
@@ -1110,6 +1121,7 @@ impl RareStyle {
             || self.container_name != o.container_name
 
             || self.vertical_align != o.vertical_align
+            || self.text_overflow != o.text_overflow
             || self.scrollbar_margin != o.scrollbar_margin
             // Gutter changes alter content geometry even without overflow.
             || self.scrollbar_gutter != o.scrollbar_gutter
@@ -1247,6 +1259,12 @@ impl RareBlock for RareInherited {
 }
 
 impl ComputedStyle {
+    /// Whether a clipped line needs a marker at its inline end.
+    pub fn ellipsizes(&self) -> bool {
+        matches!(self.overflow_x, Overflow::Hidden | Overflow::Clip)
+            && self.rare().text_overflow == TextOverflow::Ellipsis
+    }
+
     /// Initial values for a root element with a 16px default font.
     pub fn initial() -> Self {
         ComputedStyle {
@@ -1812,6 +1830,7 @@ pub enum Setter {
     WhiteSpace(WhiteSpace),
     LetterSpacing(LengthValue),
     VerticalAlign(VerticalAlign),
+    TextOverflow(TextOverflow),
     TextIndent(LengthValue),
     BackgroundColor(Color),
     Opacity(f32),

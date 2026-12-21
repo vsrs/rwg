@@ -44,7 +44,9 @@ Use an ordered font-family list with a generic fallback. Fonts must be available
 
 <Shot name="guides/typography-whitespace" alt="The same kind of text in four boxes drawn by rwg: normal collapses spaces and wraps, nowrap stays on one clipped line, pre keeps spaces and line breaks, pre-wrap keeps them and wraps." />
 
-`normal` collapses source whitespace and wraps text. `nowrap` suppresses wrapping; it does not create an ellipsis. `pre` preserves spaces and line breaks without ordinary wrapping. `pre-wrap` preserves them while allowing wrapping. Put long text in a constrained box if overflow should scroll.
+`normal` collapses source whitespace and wraps text. `nowrap` suppresses wrapping. For a single-line filename, combine it with `overflow: hidden` and [`text-overflow: ellipsis`](/css/text/#single-line-ellipsis). The full name remains in the DOM.
+
+`pre` preserves spaces and line breaks without ordinary wrapping. `pre-wrap` preserves them while allowing wrapping. Put long text in a constrained box if overflow should scroll.
 
 For untrusted or user-authored text, assign `textContent`, not `innerHTML`. Entity syntax is parsed from HTML source, not from a later text assignment. For editable multiline text use `<textarea>` ([Multiline text editor](/guides/text-editor/)).
 
@@ -80,7 +82,7 @@ A long unbroken string (a path, a URL, a hash) overflows its line unless you let
 
 `overflow-wrap: break-word` cuts the same way but keeps the word's full width as the element's minimum. Without one of these, a long string can force an intrinsic minimum wider than its parent. In flex/grid layouts, also put `min-width: 0` on the shrinking item.
 
-No automatic hyphenation, `text-overflow: ellipsis`, `text-shadow`, RTL layout, `writing-mode` or line breaking inside CJK text is implemented.
+No automatic hyphenation, `text-shadow`, RTL layout, `writing-mode` or line breaking inside CJK text is implemented.
 
 Inline-blocks, images, inputs and buttons inside a line of text are laid out as single boxes and aligned by `vertical-align`. For icon-and-text controls, a flex row is still the more predictable layout. Text-editor caret movement is grapheme-aware, but JavaScript strings and IME offsets still use their documented representations; do not equate bytes, UTF-16 units and visible characters.
 

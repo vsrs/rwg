@@ -51,6 +51,8 @@ use rwg_gfx::GlyphRun;
 
 use crate::{Cluster, FontMetrics, Shaped, TextShaper};
 
+mod ellipsis;
+
 /// Byte offset of `part` within `whole` (both from `str::split*`, so `part`
 /// slices into `whole`).
 fn span_start(whole: &str, part: &str) -> usize {

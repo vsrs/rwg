@@ -841,7 +841,9 @@ where
                 } else {
                     0.0
                 };
-                if matches!(cs.min_width, LengthValue::Auto) && !measured {
+                // A clipped label can shrink below the longest word. Its
+                // marker is fitted only after the actual width is known.
+                if matches!(cs.min_width, LengthValue::Auto) && !measured && !cs.ellipsizes() {
                     let mc =
                         inline_measure_cached(&items, &mut cache, Some(0.0), &mut *measure, base).w;
                     tstyle.min_size.width = LengthPercentageAuto::length(mc.ceil() + 1.0);

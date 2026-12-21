@@ -1231,6 +1231,7 @@ fn apply_setter(s: &mut ComputedStyle, setter: &Setter, font_size: f32, root_fs:
             set_inh!(s, letter_spacing, v);
         }
         VerticalAlign(v) => set_rare!(s, vertical_align, *v),
+        TextOverflow(v) => set_rare!(s, text_overflow, *v),
         TextIndent(l) => {
             let v = l.resolve_or_zero(&resolve_ctx_px(font_size, root_fs));
             set_inh!(s, text_indent, v);

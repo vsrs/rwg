@@ -901,6 +901,22 @@ fn interpolate_size_values() {
 }
 
 #[test]
+fn text_overflow_values() {
+    use super::TextOverflow;
+    for (value, expected) in [
+        ("clip", TextOverflow::Clip),
+        ("ELLIPSIS", TextOverflow::Ellipsis),
+    ] {
+        assert!(
+            matches!(parse("text-overflow", value).as_slice(), [Setter::TextOverflow(v)] if *v == expected)
+        );
+    }
+    for bad in ["", "auto", "clip ellipsis", "ellipsis 1px", "ellipsis,"] {
+        assert!(parse("text-overflow", bad).is_empty(), "{bad}");
+    }
+}
+
+#[test]
 fn scrollbar_drag_values() {
     use super::ScrollbarDrag;
     for (value, mode) in [

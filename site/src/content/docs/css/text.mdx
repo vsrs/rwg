@@ -47,7 +47,28 @@ For ordinary text, `text-transform` changes only its presentation, not `textCont
 .preview { white-space: pre-wrap; }
 ```
 
-`normal` collapses source whitespace and wraps text. `nowrap` suppresses wrapping; it does not create an ellipsis. `pre` preserves spaces and line breaks without ordinary wrapping. `pre-wrap` preserves them while allowing wrapping. Put long text in a constrained box if overflow should scroll.
+`normal` collapses source whitespace and wraps text. `nowrap` suppresses wrapping. `pre` preserves spaces and line breaks without ordinary wrapping. `pre-wrap` preserves them while allowing wrapping. Put long text in a constrained box if overflow should scroll.
+
+### Single-line ellipsis
+
+Set `text-overflow: ellipsis` on a label with a constrained width and
+`overflow: hidden` or `overflow: clip`. In a flex row, keep icons and
+badges in separate flex items so the label can shrink between them.
+
+```css
+.filename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+```
+
+The default is `clip`. The property does not inherit. The marker appears
+at the inline end when a single line of text overflows. Widening the
+label reveals more of its original text. The DOM keeps the full value.
+Multiple lines and lines containing atomic inline boxes still use clipping.
 
 For untrusted or user-authored text, assign `textContent`, not `innerHTML`. Entity syntax is parsed from HTML source, not from a later text assignment. For editable multiline text use `<textarea>` ([Multiline text editor](/guides/text-editor/)).
 
@@ -70,7 +91,7 @@ rwg extensions for fine tuning: `text-underline-relative-offset`, `text-decorati
 
 Prefer a visible label as well as decoration or color for important state. The repository's `cargo run -p rwg-example-decorations` gallery demonstrates text decoration on the native renderer.
 
-**No:** `text-shadow`, `text-overflow`, `hyphens`.
+**No:** `text-shadow`, `hyphens`.
 
 <Shot name="css/typography" alt="Text drawn by rwg: an uppercase spaced label, a bold title, body text with a monospace shortcut, and underlines in the solid, double, dotted, dashed and wavy styles, then a line-through." compact />
 

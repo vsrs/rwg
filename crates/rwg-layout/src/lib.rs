@@ -1115,8 +1115,12 @@ fn finish<'s, S>(
                 *base,
                 Some(*align),
             );
+            let style = style_of(id);
+            if il.size.w > cb.w && style.ellipsizes() {
+                il.ellipsize(id, style, cb.w, measure);
+            }
             // Block alignment also depends on the final height (ADR-0156).
-            let dy = block_align_shift(style_of(id), cb.h - il.size.h);
+            let dy = block_align_shift(style, cb.h - il.size.h);
             if dy > 0.0 {
                 il.shift_y(dy);
             }

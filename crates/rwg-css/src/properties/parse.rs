@@ -888,6 +888,19 @@ fn parse_declaration_now(
                 push(out, Setter::ScrollbarGutter(g));
             }
         }
+        "text-overflow" => {
+            let mut p = ValueParser::new(&toks);
+            let value = if p.try_keyword("clip") {
+                TextOverflow::Clip
+            } else if p.try_keyword("ellipsis") {
+                TextOverflow::Ellipsis
+            } else {
+                return;
+            };
+            if p.at_end() {
+                push(out, Setter::TextOverflow(value));
+            }
+        }
         "text-transform" => match idents(&toks).as_slice() {
             [k] if k == ident::NONE => push(out, Setter::TextTransform(TextTransform::None)),
             [k] if k == "uppercase" => push(out, Setter::TextTransform(TextTransform::Uppercase)),

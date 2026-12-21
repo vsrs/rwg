@@ -9,6 +9,75 @@ fn run(html_src: &str, css: &str, vp: Size) -> (Dom, DomId, LayoutTree, NodeMap<
 }
 
 #[test]
+fn text_overflow_fits_whole_clusters_and_keeps_source_and_measurements() {
+    let name = "a\u{430}\u{431}def";
+    let (dom, root, layout, _) = run(
+        &format!("<div id=a>{name}</div><div id=b>{name}</div><div id=c>{name}</div><div id=d>{name}</div><div id=e>{name}</div>"),
+        "div {font-size:10px; white-space:nowrap; overflow:hidden; width:22px; text-overflow:ellipsis}
+         #b {width:32px} #c {width:4px} #d {overflow:visible;min-width:0} #e {text-overflow:clip;min-width:0}",
+        Size::new(300., 200.),
+    );
+    let painted = |id| {
+        let n = q(&dom, root, id);
+        assert_eq!(dom.text_content(n), name);
+        let line = layout.inline_of(n).unwrap();
+        assert!((line.size.w - 6.0 * 5.2).abs() < 0.01);
+        line.fragments
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect::<String>()
+    };
+    assert_eq!(painted("#a"), "a\u{430}\u{431}\u{2026}");
+    assert_eq!(painted("#b"), name);
+    assert_eq!(painted("#c"), "");
+    assert_eq!(painted("#d"), name);
+    assert_eq!(painted("#e"), name);
+}
+
+#[test]
+fn text_overflow_places_the_marker_at_the_left_edge_of_an_rtl_label() {
+    let vp = Size::new(300., 200.);
+    let (dom, root, _, mut styles) = run(
+        "<div>abcdef</div>",
+        "div {font-size:10px; white-space:nowrap; overflow:hidden; width:22px; text-overflow:ellipsis}",
+        vp,
+    );
+    let label = q(&dom, root, "div");
+    // The standalone layout crate builds without the CSS rtl parser.
+    styles.get_mut(&label).unwrap().direction = rwg_css::properties::Direction::Rtl;
+    let layout = layout_subtree(&dom, root, vp, |id| &styles[&id], CrudeText, None, None);
+    let parts = &layout.inline_of(label).unwrap().fragments;
+    assert_eq!(parts[0].text, "def");
+    assert_eq!(parts[1].text, "\u{2026}");
+    assert!((parts[1].rect.right() - parts[0].rect.x).abs() < 0.01);
+    assert!((parts[0].rect.right() - 22.0).abs() < 0.01);
+}
+
+#[test]
+fn text_overflow_uses_the_block_style_and_the_remaining_inline_space() {
+    use rwg_css::properties::TextOverflow;
+    let (dom, root, layout, styles) = run(
+        "<div id=a>ab<span>cdef</span></div><div id=b>ab<br>cdefgh</div>",
+        "div {font-size:10px;white-space:nowrap;width:22px;overflow:clip;text-overflow:ellipsis}",
+        Size::new(300., 200.),
+    );
+    let n = q(&dom, root, "#a");
+    let parts = &layout.inline_of(n).unwrap().fragments;
+    assert_eq!(
+        styles[&q(&dom, root, "span")].rare().text_overflow,
+        TextOverflow::Clip
+    );
+    assert_eq!(
+        parts.iter().map(|f| &*f.text).collect::<Vec<_>>(),
+        ["ab", "c", "\u{2026}"]
+    );
+    assert_eq!(parts[2].node, Some(n));
+    assert!(parts[2].rect.right() <= 22.0);
+    let lines = layout.inline_of(q(&dom, root, "#b")).unwrap();
+    assert_eq!(lines.fragments.last().unwrap().text, "cdefgh");
+}
+
+#[test]
 fn short_inline_contexts_allocate_no_spare_item_slots() {
     let vp = Size::new(300.0, 100.0);
     let (dom, body, _, styles) = run(
@@ -210,6 +279,18 @@ fn table_cell_lines_survive_width_changes_but_not_new_inputs() {
     assert!(!std::ptr::eq(
         d.inline_of(cell).unwrap(),
         e.inline_of(cell).unwrap()
+    ));
+
+    let cs = styles.get_mut(&cell).unwrap();
+    cs.text_align = rwg_css::properties::TextAlign::Left;
+    cs.overflow_x = rwg_css::properties::Overflow::Hidden;
+    cs.rare_mut().text_overflow = rwg_css::properties::TextOverflow::Ellipsis;
+    let wide = solve(&dom, &styles);
+    styles.get_mut(&table).unwrap().width = LengthValue::Dip(220.);
+    let narrow = solve(&dom, &styles);
+    assert!(!std::ptr::eq(
+        wide.inline_of(cell).unwrap(),
+        narrow.inline_of(cell).unwrap()
     ));
 }
 

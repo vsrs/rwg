@@ -76,11 +76,12 @@ impl CellText {
         make: impl FnOnce() -> InlineLayout,
     ) -> Option<Rc<InlineLayout>> {
         let entry = self.entries.get_mut(&id).filter(|e| e.seen)?;
-        // A positive width never changes a left-aligned nowrap run. The
-        // height still matters for vertical-align. Width zero is a min probe.
+        // A left-aligned nowrap run is independent of positive width unless
+        // the width chooses an ellipsis cut. Height affects vertical-align.
         let style = &entry.style;
         let key = if key.0 != 0
             && style.white_space == WhiteSpace::Nowrap
+            && !style.ellipsizes()
             && (style.text_align == TextAlign::Left
                 || (style.text_align == TextAlign::Start
                     && build::base_direction(style) == Some(false)))
