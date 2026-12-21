@@ -392,13 +392,13 @@ pub(crate) fn frame(ctx: &mut BehaviorFrameCtx<'_>) {
         ctx.request_paint_subtree();
     }
     ctx.d.trees.insert(root, tree);
-    ctx.post(move |doc| {
-        doc.tree_hover_at(if doc.interaction.hover_chain.is_empty() {
-            Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY)
-        } else {
-            doc.interaction.mouse
+    // Rebuilding rows under a captured thumb must not restore row hover.
+    if ctx.d.animations.scroll_drag.is_none() {
+        ctx.post(|doc| {
+            let over = !doc.interaction.hover_chain.is_empty();
+            doc.tree_hover_at(over.then_some(doc.interaction.mouse));
         });
-    });
+    }
 }
 
 fn build_lines(d: &DocInner, style: &ComputedStyle, tree: &mut State) {
@@ -830,17 +830,18 @@ pub(super) fn input(root: NodeId, event: &mut Event, ctx: &mut BehaviorCtx<'_>) 
 }
 
 impl Document {
-    pub(crate) fn tree_hover_at(&mut self, pos: Point) {
+    pub(crate) fn tree_hover_at(&mut self, pos: Option<Point>) {
         let roots: Vec<_> = self.inner.borrow().trees.keys().copied().collect();
         let owner = {
             let d = self.inner.borrow();
-            d.hit_viewport(pos).and_then(|n| d.dom.tree_root(n))
+            pos.and_then(|p| d.hit_viewport(p))
+                .and_then(|n| d.dom.tree_root(n))
         };
         for root in roots {
             let next = {
                 let d = self.inner.borrow();
                 if owner == Some(root) {
-                    hit(&d, root, pos)
+                    pos.and_then(|p| hit(&d, root, p))
                 } else {
                     None
                 }

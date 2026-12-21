@@ -540,24 +540,46 @@ impl Document {
         d.hold_overlay_bar(hold);
     }
 
-    /// A scrollbar thumb drag ended (the host's button-up): the bar the
-    /// pointer no longer is on starts to fade (ADR-0105).
+    /// End a thumb drag at the host's button-up position. The release
+    /// need not be preceded by a move at the same coordinates.
+    pub fn scrollbar_drag_end_at(&mut self, pos: Point) -> bool {
+        self.interaction.mouse = pos;
+        self.scrollbar_drag_end()
+    }
+
+    /// Release thumb capture at the last known position (also on native
+    /// capture loss). Restore content hover after committing a pending seek.
     pub fn scrollbar_drag_end(&mut self) -> bool {
         #[cfg(any(feature = "table", feature = "vtree"))]
         self.settle_thumb(true);
         let p = self.interaction.mouse;
-        self.overlay_bars_follow_pointer(p, 0);
         // the drag's end is its `scrollend`, if it moved (ADR-0110)
-        {
+        let captured = {
             let mut d = self.inner.borrow_mut();
             let now = d.animations.now_or_clock();
-            if let Some(n) = d.animations.scroll_drag.take()
+            let captured = d.animations.scroll_drag.take();
+            if let Some(n) = captured
                 && let Some(due) = d.animations.scroll_ends.get_mut(&n)
             {
                 *due = now;
                 self.dirty_flag.set(true);
             }
+            captured.is_some()
+        };
+        if captured {
+            // Native capture can deliver a release outside the viewport.
+            let size = {
+                let d = self.inner.borrow();
+                d.pointer_view
+                    .and_then(|root| d.views.iter().find(|v| v.root == root))
+                    .map_or(d.viewport, |v| v.size)
+            };
+            if !(p.x >= 0.0 && p.y >= 0.0 && p.x < size.w && p.y < size.h) {
+                return self.pointer_left();
+            }
+            self.refresh_hover();
         }
+        self.overlay_bars_follow_pointer(p, 0);
         self.needs_pump()
     }
 
@@ -592,8 +614,10 @@ impl Document {
         if travel <= 0.0 {
             return;
         }
-        // no `scrollend` until the drag ends (ADR-0110)
-        self.inner.borrow_mut().animations.scroll_drag = Some(part.node);
+        // Hosts that first report a drag on motion still get capture.
+        if self.inner.borrow().animations.scroll_drag != Some(part.node) {
+            self.scrollbar_drag_start(part, self.interaction.mouse);
+        }
         let (lo, hi) = match part.axis {
             SbAxis::Y => (lo.y, hi.y),
             SbAxis::X => (lo.x, hi.x),

@@ -96,6 +96,72 @@ fn move_at(doc: &mut Document, ms: f64, p: Point, held: u8) -> bool {
     doc.pointer_moved(p, Modifiers::default(), held)
 }
 
+#[test]
+fn thumb_capture_leaves_content_once_and_restores_hover_at_release() {
+    let (mut doc, port, _) = reveal_doc("#o { scrollbar-reveal: always }");
+    let child = doc.query("#o .tall").unwrap();
+    let events = Rc::new(RefCell::new(Vec::new()));
+    for kind in [
+        EventKind::MouseLeave,
+        EventKind::MouseEnter,
+        EventKind::MouseMove,
+    ] {
+        let seen = events.clone();
+        doc.on(child, kind, move |_, _| seen.borrow_mut().push(kind));
+    }
+    let p = doc.scrollbar_geom(port).unwrap().v_thumb.center();
+    move_at(&mut doc, 0.0, p, 0);
+    frame(&mut doc, 150.0);
+    assert!(doc.dom().has_state(child, StateKind::Hover));
+    events.borrow_mut().clear();
+    let part = doc.scrollbar_at(p).unwrap();
+    doc.scrollbar_drag_start(part, p);
+    assert!(!doc.dom().has_state(child, StateKind::Hover));
+    assert!(doc.dom().has_state(port, StateKind::Hover));
+    for i in 1..=3 {
+        doc.scrollbar_drag_to(part, part.thumb_start + i as f32 * 5.0);
+        move_at(
+            &mut doc,
+            200.0,
+            Point::new(30.0, 20.0),
+            crate::events::buttons::LEFT,
+        );
+        doc.refresh_hover();
+        frame(&mut doc, 200.0);
+        assert!(!doc.dom().has_state(child, StateKind::Hover));
+    }
+    assert!(doc.scroll_offset(port).y > 0.0);
+    assert_eq!(*events.borrow(), [EventKind::MouseLeave]);
+    doc.scrollbar_drag_end();
+    assert!(doc.dom().has_state(child, StateKind::Hover));
+    assert_eq!(
+        *events.borrow(),
+        [EventKind::MouseLeave, EventKind::MouseEnter]
+    );
+}
+
+#[test]
+fn page_thumb_capture_survives_leave_and_ends_outside_the_window() {
+    let (mut doc, _, _) = reveal_doc("body { scrollbar-reveal: always }");
+    let page = doc.document();
+    let p = doc.scrollbar_geom(page).unwrap().v_thumb.center();
+    move_at(&mut doc, 0.0, p, 0);
+    let part = doc.scrollbar_at(p).unwrap();
+    assert_eq!(part.node, page);
+    doc.scrollbar_drag_start(part, p);
+    doc.pointer_left();
+    frame(&mut doc, 2000.0);
+    assert_eq!(doc.inner.borrow().animations.bar_held, Some(page));
+    let inside = Point::new(30.0, 20.0);
+    move_at(&mut doc, 2100.0, inside, crate::events::buttons::LEFT);
+    assert!(doc.interaction.hover_chain.is_empty());
+    doc.scrollbar_drag_end_at(Point::new(30.0, 220.0));
+    assert!(doc.interaction.hover_chain.is_empty());
+    assert_eq!(doc.inner.borrow().animations.bar_held, None);
+    move_at(&mut doc, 2200.0, inside, 0);
+    assert!(!doc.interaction.hover_chain.is_empty());
+}
+
 /// `edge` (the default): the bar shows when the pointer comes onto its
 /// strip, not over the content; it stays while the pointer is on it or
 /// drags it, with no frames or wakes; let go, it holds and fades as after

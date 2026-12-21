@@ -1153,6 +1153,10 @@ impl RwgView {
                 };
                 if part.on_thumb {
                     s.sb_drag = Some((part, along(p) - part.thumb_start));
+                    if s.doc.scrollbar_drag_start(part, p) {
+                        s.pump_and_present(v);
+                    }
+                    sync_cursor(s);
                 } else {
                     // the track: a page toward the click
                     let vp = s.doc.viewport();
@@ -1195,10 +1199,11 @@ impl RwgView {
         self.with_state(|s, v| {
             s.doc.set_pointer_view(root);
             if s.sb_drag.take().is_some() {
-                // off the bar now? it fades (ADR-0105)
-                if s.doc.scrollbar_drag_end() {
+                s.mouse = p;
+                if s.doc.scrollbar_drag_end_at(p) {
                     s.pump_and_present(v);
                 }
+                sync_cursor(s);
                 return;
             }
             if s.doc.pointer_up(p, MouseButton::Left, mods) {
@@ -1233,7 +1238,9 @@ impl RwgView {
                     p.x
                 };
                 s.doc.scrollbar_drag_to(part, along - grab);
+                s.doc.pointer_moved(p, mods, buttons());
                 s.pump_and_present(v);
+                return;
             }
             if s.doc.pointer_moved(p, mods, buttons()) {
                 s.pump_and_present(v);

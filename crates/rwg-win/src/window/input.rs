@@ -392,10 +392,8 @@ unsafe fn input_message(
                         p.x
                     };
                     state.doc.scrollbar_drag_to(part, along - grab);
-                    state.pump_and_present(owner);
                     state.doc.pointer_moved(p, mods_now(), buttons_now());
                     state.pump_and_present(owner);
-                    state.sync_cursor();
                     return Some(LRESULT(0));
                 }
 
@@ -460,6 +458,10 @@ unsafe fn input_message(
                         };
                         state.input(hwnd).sb_drag = Some((part, along - part.thumb_start));
                         let _ = SetCapture(hwnd);
+                        if state.doc.scrollbar_drag_start(part, p) {
+                            state.pump_and_present(owner);
+                        }
+                        state.sync_cursor();
                     } else {
                         // track click -> page in the direction of the click
                         let mut rc = RECT::default();
@@ -494,16 +496,17 @@ unsafe fn input_message(
                 LRESULT(0)
             }
             WM_LBUTTONUP => {
-                if state.input(hwnd).sb_drag.take().is_some() {
-                    let _ = ReleaseCapture();
-                    // off the bar now? it fades (ADR-0105)
-                    if state.doc.scrollbar_drag_end() {
-                        state.pump_and_present(owner);
-                    }
-                    return Some(LRESULT(0));
-                }
                 let (x, y) = lparam_xy(lparam);
                 let p = state.input(hwnd).at(x, y);
+                if state.input(hwnd).sb_drag.take().is_some() {
+                    state.input(hwnd).mouse = p;
+                    let _ = ReleaseCapture();
+                    if state.doc.scrollbar_drag_end_at(p) {
+                        state.pump_and_present(owner);
+                    }
+                    state.sync_cursor();
+                    return Some(LRESULT(0));
+                }
                 if state
                     .doc
                     .pointer_up(p, rwg_engine::MouseButton::Left, mods_now())

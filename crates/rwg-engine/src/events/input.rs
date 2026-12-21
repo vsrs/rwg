@@ -147,11 +147,9 @@ impl crate::Document {
     /// longer in that chain. Returns whether the chain changed.
     fn apply_hover(&mut self, hit: Option<NodeId>) -> bool {
         #[cfg(feature = "tree")]
-        self.tree_hover_at(if hit.is_some() {
-            self.interaction.mouse
-        } else {
-            Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY)
-        });
+        if !self.scrollbar_dragging() {
+            self.tree_hover_at(hit.map(|_| self.interaction.mouse));
+        }
         let next = hover_chain_of(&self.inner.borrow().dom, hit);
         if crate::trace_hover() {
             self.diagnostics.emit(Diagnostic::new(
@@ -254,15 +252,53 @@ impl crate::Document {
         true
     }
 
+    /// Capture the pointer for a scrollbar thumb on button-down. A thumb is
+    /// painted by the host element, not a DOM event target. Keep the scroller
+    /// hovered and send the usual leave events to the content underneath.
+    /// Pair with [`Self::scrollbar_drag_end_at`] or [`Self::scrollbar_drag_end`]
+    /// on release or loss of native capture.
+    pub fn scrollbar_drag_start(&mut self, part: crate::ScrollbarPart, pos: Point) -> bool {
+        self.prune_interaction();
+        let target = {
+            let mut d = self.inner.borrow_mut();
+            if !part.on_thumb || d.dom.get(part.node).is_none() {
+                return false;
+            }
+            d.animations.scroll_drag = Some(part.node);
+            d.hold_overlay_bar(Some(part.node));
+            (part.node != d.root).then_some(part.node)
+        };
+        self.interaction.mouse = pos;
+        #[cfg(feature = "tree")]
+        self.tree_hover_at(None);
+        let old_chain = self.interaction.hover_chain.clone();
+        let md = mouse_data(
+            pos,
+            MouseButton::None,
+            buttons::LEFT,
+            Modifiers::default(),
+            0,
+        );
+        self.hover_transition(target, &old_chain, md);
+        self.needs_pump()
+    }
+
+    fn scrollbar_dragging(&self) -> bool {
+        self.inner.borrow().animations.scroll_drag.is_some()
+    }
+
     /// Pointer moved to `pos` (document px). On a change of the element under
     /// the pointer: `mouseout` then `mouseover` (bubbling) on the old / new
     /// leaf, and `mouseleave` / `mouseenter` (non-bubbling) on **every** element
     /// left / entered - leaf -> root for leave, root -> leaf for enter (DOM
-    /// semantics). Always `mousemove` on the current target. Default action
-    /// updates the `:hover` chain.
+    /// semantics). Sends `mousemove` on the current target. During a scrollbar
+    /// drag only remember the position for when capture ends.
     pub fn pointer_moved(&mut self, pos: Point, mods: Modifiers, held: u8) -> bool {
-        self.prune_interaction();
         self.interaction.mouse = pos;
+        if self.scrollbar_dragging() {
+            return self.needs_pump();
+        }
+        self.prune_interaction();
         let old_chain = self.interaction.hover_chain.clone();
         let target = self.effective_target(pos);
         if crate::trace_hover() {
@@ -345,6 +381,9 @@ impl crate::Document {
     /// now be under the cursor even though no `mousemove` occurred - without
     /// this, `:hover` sticks to the scrolled-away element.
     pub fn refresh_hover(&mut self) -> bool {
+        if self.scrollbar_dragging() {
+            return self.needs_pump();
+        }
         self.prune_interaction();
         let pos = self.interaction.mouse;
         let old_chain = self.interaction.hover_chain.clone();
@@ -365,6 +404,12 @@ impl crate::Document {
     /// the old leaf and `mouseleave` up the whole old chain, then clears
     /// `:hover`.
     pub fn pointer_left(&mut self) -> bool {
+        if self.scrollbar_dragging() {
+            // Capture survives leaving the window. A lost capture outside
+            // must not restore hover at the last position inside.
+            self.interaction.mouse = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+            return self.needs_pump();
+        }
         self.prune_interaction();
         let old_chain = self.interaction.hover_chain.clone();
         if let Some(o) = old_chain.first().copied() {

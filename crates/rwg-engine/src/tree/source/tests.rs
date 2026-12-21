@@ -1,5 +1,5 @@
 use super::*;
-use rwg_geom::Size;
+use rwg_geom::{Point, Size};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -536,6 +536,36 @@ fn tree_thumb(doc: &Document, node: NodeId) -> crate::ScrollbarPart {
         axis: crate::SbAxis::Y,
         on_thumb: true,
         thumb_start: doc.scrollbar_geom(node).unwrap().v_thumb.y,
+    }
+}
+
+#[test]
+fn thumb_capture_suppresses_row_hover_across_virtual_layouts() {
+    for mode in ["live", "deferred"] {
+        let (mut doc, h, _) = setup(100_000, true);
+        doc.set_attribute(h.node, "style", &format!("scrollbar-drag:{mode}"));
+        doc.set_animation_time(0.0);
+        pump(&mut doc);
+        let over_row = Point::new(90.0, 12.0);
+        let hovered = |doc: &Document| doc.inner.borrow().trees[&h.node].hovered.is_some();
+        doc.pointer_moved(over_row, Default::default(), 0);
+        pump(&mut doc);
+        assert!(hovered(&doc));
+        let part = tree_thumb(&doc, h.node);
+        let p = doc.scrollbar_geom(h.node).unwrap().v_thumb.center();
+        doc.scrollbar_drag_start(part, p);
+        assert!(!hovered(&doc));
+        doc.pointer_moved(over_row, Default::default(), crate::events::buttons::LEFT);
+        doc.scrollbar_drag_to(part, part.thumb_start + 75.0);
+        pump(&mut doc);
+        assert!(!hovered(&doc));
+        doc.set_animation_time(150.0);
+        pump(&mut doc);
+        assert!(doc.scroll_offset(h.node).y > 0.0);
+        assert!(!hovered(&doc));
+        doc.scrollbar_drag_end();
+        pump(&mut doc);
+        assert!(hovered(&doc), "{mode}");
     }
 }
 
