@@ -24,6 +24,7 @@ identifiers! {
     ACCESSKEYS = "accesskeys",
     ACTIVATE = "activate",
     ACTIVE = "active",
+    ACTIVE_PARENT = "active-parent",
     ACTIVE_PATH = "active-path",
     ADDRESS = "address",
     ALERT = "alert",

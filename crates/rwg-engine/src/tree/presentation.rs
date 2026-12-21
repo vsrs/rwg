@@ -427,6 +427,9 @@ fn build_lines(d: &DocInner, style: &ComputedStyle, tree: &mut State) {
         .as_ref()
         .map(|k| ancestry(tree, k, &topology))
         .unwrap_or_default();
+    // The path includes the active item. Match the parent's identity so
+    // siblings in another branch at the same depth keep their normal lines.
+    let active_parent = active.iter().rev().nth(1);
     let hovered = tree
         .hovered
         .and_then(|(n, _)| tree.rows.iter().find(|r| r.node == n))
@@ -516,14 +519,16 @@ fn build_lines(d: &DocInner, style: &ComputedStyle, tree: &mut State) {
                         c.push(ident::ROOT);
                     }
                     c.retain(|c| !matches!(*c, ident::ACTIVE_PATH | ident::HOVER_PATH));
-                    if keys.get(level as usize).is_some_and(|k| active.contains(k)) {
-                        c.push(ident::ACTIVE_PATH);
-                    }
-                    if keys
-                        .get(level as usize)
-                        .is_some_and(|k| hovered.contains(k))
-                    {
-                        c.push(ident::HOVER_PATH);
+                    if let Some(key) = keys.get(level as usize) {
+                        if active.contains(key) {
+                            c.push(ident::ACTIVE_PATH);
+                            if Some(key) == active_parent {
+                                c.push(ident::ACTIVE_PARENT);
+                            }
+                        }
+                        if hovered.contains(key) {
+                            c.push(ident::HOVER_PATH);
+                        }
                     }
                     c.push(ident::VERTICAL);
                     c

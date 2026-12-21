@@ -346,6 +346,33 @@ fn hierarchy_strokes(doc: &Document, horizontal: bool) -> Vec<Rect> {
 }
 
 #[test]
+fn active_parent_marks_one_rail_and_keeps_the_full_active_path() {
+    let mut doc = tree(
+        "<style>#t{tree-lines:guides}#t line.active-path.active-parent{border-color:#654321}</style>\
+         <ul type=tree id=t><li id=project expanded>Project<ul>\
+         <li id=src expanded>src<ul><li id=a>A</li><li id=b>B</li></ul></li>\
+         <li id=tests expanded>tests<ul><li id=c>C</li></ul></li>\
+         </ul></li></ul>",
+    );
+    let tree = handle(&doc);
+    for (item, folder, count) in [("#a", "#src", 2), ("#c", "#tests", 1)] {
+        let node = doc.query(item).unwrap();
+        tree.select(&mut doc, node, Modifiers::default()).unwrap();
+        doc.pump(&mut m());
+        let lines = hierarchy_strokes(&doc, false);
+        assert_eq!(lines.len(), count);
+        let x = center(row(&doc, folder).expander).x;
+        assert!(lines.iter().all(|r| (center(*r).x - x).abs() < 0.01));
+        assert_eq!(lines[0].y, row(&doc, item).row.y);
+    }
+    let root_item = doc.query("#project").unwrap();
+    tree.select(&mut doc, root_item, Modifiers::default())
+        .unwrap();
+    doc.pump(&mut m());
+    assert!(hierarchy_strokes(&doc, false).is_empty());
+}
+
+#[test]
 fn branch_joints_follow_the_first_caption_line_and_css_offsets() {
     let mut doc = tree(
         "<style>#t{tree-lines:branches}#t content{line-height:20px}#t line.horizontal{border-color:#123456;top:var(--joint,0px)}#t line.vertical{border-color:#654321}.detail{display:block;line-height:16px}</style><ul type=tree id=t><li id=a><span role=label>File</span></li><li id=b><span role=label>Longer file</span><span class=detail>Another description</span></li></ul>",
