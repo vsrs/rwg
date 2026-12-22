@@ -181,6 +181,40 @@ fn template_content_is_inert_and_can_be_cloned_without_parsing() {
 
 #[cfg(feature = "a11y")]
 #[test]
+fn accessibility_rejects_missing_dom_columns_without_changing_selection() {
+    use crate::table::AccessibilityTableAction as Action;
+    let mut doc = table(
+        "<table id=t selection=multiple><tbody><tr id=a><td>A</td></tr><tr id=b><td>B</td></tr></tbody></table>",
+    );
+    let table = doc.query("#t").unwrap();
+    let request = |doc: &mut Document, row, column, action| {
+        let tree = doc.accessibility_tree(1.0);
+        let generation = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == accesskit::Role::Table)
+            .unwrap()
+            .1
+            .class_name()
+            .unwrap();
+        doc.accessibility_table_request(table, generation, row, column, action)
+    };
+    assert!(request(&mut doc, 0, 0, Action::Add));
+    doc.pump(&mut CrudeText);
+    assert!(!request(&mut doc, 1, 1, Action::Select));
+    assert!(!request(&mut doc, 0, u64::MAX, Action::Remove));
+    doc.pump(&mut CrudeText);
+    assert_eq!(
+        doc.query_all("tr[aria-selected='true']"),
+        [doc.query("#a").unwrap()]
+    );
+    assert!(request(&mut doc, 0, 0, Action::Remove));
+    doc.pump(&mut CrudeText);
+    assert!(doc.query("tr[aria-selected='true']").is_none());
+}
+
+#[cfg(feature = "a11y")]
+#[test]
 fn accessibility_publishes_real_cells_but_not_template_fields() {
     let doc = table(
         "<template><td>SECRET</td></template><table><thead><th>Title</th></thead><tbody><td>Value</td></tbody></table>",

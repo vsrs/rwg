@@ -90,8 +90,11 @@ impl Document {
             d.dirty_flag.set(true);
             return true;
         }
+        if column >= plan.columns as u64 {
+            return false;
+        }
         if !d.tables.contains_key(&table) {
-            let Some(&node) = plan.rows.get(row as usize) else {
+            let Some(&node) = usize::try_from(row).ok().and_then(|i| plan.rows.get(i)) else {
                 return false;
             };
             let key = control::RowKey::Dom(node);
@@ -153,7 +156,6 @@ impl Document {
             .end
             .or(state.info.row_count)
             .is_some_and(|count| position >= count)
-            || column >= plan.columns as u64
         {
             return false;
         }
