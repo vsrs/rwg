@@ -1438,6 +1438,85 @@ mod source {
     }
 
     #[test]
+    fn restored_ranges_with_the_same_view_number_but_another_sort_need_source_membership() {
+        for cells in [false, true] {
+            let unit = if cells { "selection-unit=cell" } else { "" };
+            let mut doc = table(&HTML.replace("id=t", &format!("id=t {unit}")));
+            let feed = Rc::new(RefCell::new(Feed {
+                snapshots: true,
+                ..Default::default()
+            }));
+            let h = doc
+                .bind_table(doc.query("#t").unwrap(), Source(feed.clone(), 2))
+                .unwrap();
+            doc.pump(&mut CrudeText);
+            let sorted = |descending| Query {
+                sort: vec![Sort {
+                    column: "value".into(),
+                    descending,
+                }],
+                ..Default::default()
+            };
+            h.set_query(&mut doc, sorted(false)).unwrap();
+            doc.pump(&mut CrudeText);
+            let page = |selected| {
+                let mut last = row(9, "A", "z");
+                if selected {
+                    if cells {
+                        last.selected_columns.push("value".into());
+                    } else {
+                        last.selected = Some(true);
+                    }
+                }
+                vec![row(7, "A", "a"), last]
+                    .into_iter()
+                    .map(|r| RowsBlock {
+                        template: "normal".into(),
+                        rows: vec![r],
+                    })
+                    .collect()
+            };
+            reply(&feed, page(false));
+            doc.pump(&mut CrudeText);
+            // A second binding's first sort also has view 2, but its first
+            // record is the last one here.
+            let request = feed.borrow().requests.last().unwrap().clone();
+            let range = SelectionRange {
+                view: request.view,
+                revision: request.revision,
+                query: sorted(true),
+                rows: 0..1,
+                columns: if cells { vec!["value".into()] } else { vec![] },
+            };
+            h.set_selection(
+                &mut doc,
+                SelectionSnapshot {
+                    ranges: vec![range.clone()],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            doc.pump(&mut CrudeText);
+            assert!(doc.query("tbody [aria-selected='true']").is_none());
+            assert_eq!(
+                feed.borrow().requests.last().unwrap().selection.ranges,
+                [range]
+            );
+            reply(&feed, page(true));
+            doc.pump(&mut CrudeText);
+            let selected = if cells {
+                "tbody tr[row-key='9'] td[field=value]"
+            } else {
+                "tbody tr[row-key='9']"
+            };
+            assert_eq!(
+                doc.query_all("tbody [aria-selected='true']"),
+                [doc.query(selected).unwrap()]
+            );
+        }
+    }
+
+    #[test]
     fn foreign_selection_snapshot_refreshes_a_complete_nonvirtual_cache() {
         let (mut doc, h, feed) = setup(1);
         // This capability is captured at bind, so create a capable binding.

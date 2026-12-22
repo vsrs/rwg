@@ -16,6 +16,14 @@ pub struct SelectionRange {
     pub columns: Vec<ColumnId>,
 }
 
+impl SelectionRange {
+    // View numbers restart on each binding. A restored snapshot can have
+    // the same view and revision but a different sort or filter.
+    pub(super) fn matches_view(&self, state: &State) -> bool {
+        self.view == state.view && self.revision == state.info.revision && self.query == state.query
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SelectedCell {
     pub row: RowId,
@@ -162,10 +170,7 @@ pub(super) fn selected(d: &DocInner, table: NodeId, row: NodeId, i: &control::In
             })
         {
             if i.ranges.iter().any(|r| {
-                r.columns.is_empty()
-                    && r.view == state.view
-                    && r.revision == state.info.revision
-                    && r.rows.contains(&position)
+                r.columns.is_empty() && r.rows.contains(&position) && r.matches_view(state)
             }) {
                 return true;
             }
@@ -220,9 +225,8 @@ pub(super) fn cell_selected(
         return i.ranges.iter().any(|r| {
             !r.columns.is_empty()
                 && r.columns.contains(&column)
-                && r.view == state.view
-                && r.revision == state.info.revision
                 && r.rows.contains(&position)
+                && r.matches_view(state)
         }) || ranges == i.ranges.as_slice() && record.selected_columns.contains(&column);
     }
     false

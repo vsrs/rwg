@@ -1269,6 +1269,7 @@ impl State {
             })
     }
     fn first_missing(&self, ranges: &[SelectionRange]) -> u64 {
+        let needs_membership = ranges.iter().any(|r| !r.matches_view(self));
         let mut next = self.desired.start;
         for (&position, block) in self.blocks.range(..self.desired.end) {
             let end = position + block.data.len() as u64;
@@ -1278,11 +1279,7 @@ impl State {
             if position > next {
                 break;
             }
-            if ranges
-                .iter()
-                .any(|r| r.view != self.view || r.revision != self.info.revision)
-                && block.selection_ranges.as_ref() != ranges
-            {
+            if needs_membership && block.selection_ranges.as_ref() != ranges {
                 break;
             }
             next = end;
