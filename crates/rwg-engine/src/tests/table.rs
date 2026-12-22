@@ -1650,6 +1650,52 @@ mod source {
     }
 
     #[test]
+    fn revealing_cached_rows_cancels_the_previous_request_and_preserves_selection() {
+        let (mut doc, h, feed) = setup(2);
+        reply(
+            &feed,
+            [7, 9]
+                .into_iter()
+                .map(|id| RowsBlock {
+                    template: "normal".into(),
+                    rows: vec![row(id, "A", "value")],
+                })
+                .collect(),
+        );
+        doc.pump(&mut CrudeText);
+        h.set_selection(
+            &mut doc,
+            SelectionSnapshot {
+                rows: vec![RowId(7)],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let first = h.reveal(&mut doc, RowId(7), "value".into()).unwrap();
+        let second = h.reveal(&mut doc, RowId(9), "value".into()).unwrap();
+        let target = FoundRow {
+            id: RowId(9),
+            position: 1,
+        };
+        assert_eq!(first.status(), FindStatus::Canceled);
+        assert_eq!(second.status(), FindStatus::Revealing(target));
+        doc.pump(&mut CrudeText);
+        assert_eq!(second.status(), FindStatus::Found(Some(target)));
+        assert_eq!(doc.focused(), Some(h.node()));
+        // Moving focus within the same table does not fire another focus event.
+        h.reveal(&mut doc, RowId(7), "value".into()).unwrap();
+        doc.pump(&mut CrudeText);
+        let row = doc.query("tbody tr[row-key='7']").unwrap();
+        assert_eq!(
+            doc.dom().get_attribute(h.node(), "aria-activedescendant"),
+            doc.dom().get_attribute(row, "id")
+        );
+        assert_eq!(h.selection(&doc).unwrap().rows, [RowId(7)]);
+        assert!(h.reveal(&mut doc, RowId(11), "value".into()).is_err());
+        assert!(feed.borrow().locates.is_empty());
+    }
+
+    #[test]
     fn source_search_uses_view_ids_and_activates_the_matching_record() {
         let (mut doc, h, feed) = setup(2);
         reply(

@@ -818,8 +818,10 @@ impl Document {
                 let i = d.table_interactions.entry(table).or_default();
                 i.active = Some((key, column));
                 i.epoch = i.epoch.wrapping_add(1);
-                d.dirty_flag.set(true);
                 drop(d);
+                // This runs after on_frame. An already focused table gets
+                // no focus event to refresh aria-activedescendant.
+                self.request_paint(table);
                 self.set_focus(Some(table), true);
             }
             #[cfg(feature = "a11y")]
