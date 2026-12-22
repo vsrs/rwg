@@ -1695,6 +1695,78 @@ mod source {
         assert!(feed.borrow().locates.is_empty());
     }
 
+    #[cfg(feature = "a11y")]
+    #[test]
+    fn accessibility_can_exclude_and_restore_a_cell_in_a_source_range() {
+        use AccessibilityTableAction as Action;
+        let mut doc = table(&HTML.replace("id=t", "id=t selection=multiple selection-unit=cell"));
+        let feed = Rc::new(RefCell::new(Feed {
+            snapshots: true,
+            ..Default::default()
+        }));
+        let h = doc
+            .bind_table(doc.query("#t").unwrap(), Source(feed.clone(), 1))
+            .unwrap();
+        doc.pump(&mut CrudeText);
+        reply(
+            &feed,
+            vec![RowsBlock {
+                template: "normal".into(),
+                rows: vec![row(7, "A", "value")],
+            }],
+        );
+        doc.pump(&mut CrudeText);
+        let request = feed.borrow().requests[0].clone();
+        let range = SelectionRange {
+            view: request.view,
+            revision: request.revision,
+            query: request.query,
+            rows: 0..1,
+            columns: vec!["group".into(), "value".into()],
+        };
+        h.set_selection(
+            &mut doc,
+            SelectionSnapshot {
+                ranges: vec![range.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        doc.pump(&mut CrudeText);
+        assert_eq!(doc.query_all("tbody td[aria-selected='true']").len(), 2);
+        let tree = doc.accessibility_tree(1.0);
+        let generation = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == accesskit::Role::Table)
+            .unwrap()
+            .1
+            .class_name()
+            .unwrap();
+        let cell = SelectedCell {
+            row: RowId(7),
+            column: "value".into(),
+        };
+        // The generated header precedes the source row.
+        assert!(doc.accessibility_table_request(h.node(), generation, 1, 1, Action::Remove));
+        doc.pump(&mut CrudeText);
+        let removed = h.selection(&doc).unwrap();
+        assert_eq!(removed.excluded_cells, std::slice::from_ref(&cell));
+        assert_eq!(
+            doc.query_all("tbody td[aria-selected='true']"),
+            [doc.query("tbody td[field=group]").unwrap()]
+        );
+        assert!(doc.accessibility_table_request(h.node(), generation, 1, 1, Action::Add));
+        doc.pump(&mut CrudeText);
+        let restored = h.selection(&doc).unwrap();
+        assert!(restored.excluded_cells.is_empty());
+        assert_eq!(restored.cells, [cell]);
+        assert_eq!(restored.ranges, [range]);
+        assert_eq!(doc.query_all("tbody td[aria-selected='true']").len(), 2);
+        assert!(doc.focused().is_none());
+        assert_eq!(feed.borrow().requests.len(), 1);
+    }
+
     #[test]
     fn source_search_uses_view_ids_and_activates_the_matching_record() {
         let (mut doc, h, feed) = setup(2);

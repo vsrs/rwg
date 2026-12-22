@@ -834,6 +834,10 @@ impl Document {
                     column,
                     matches!(navigation.action, search::NavigationAction::Add),
                 );
+                drop(d);
+                // Publish the new selected states in this pump, even when
+                // the row is visible and no scroll will invalidate it.
+                self.request_paint(table);
             }
             search::NavigationAction::Realize => {}
         }
