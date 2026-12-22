@@ -271,6 +271,84 @@ fn script_rejects_bad_requests_without_consuming_the_gesture() {
 }
 
 #[test]
+fn script_bitmap_and_native_formats_are_snapshotted_before_the_host_takes_over() {
+    use rwg_engine::drag_drop::source::DragImage;
+    use windows::Win32::System::Ole::{CF_UNICODETEXT, OleInitialize, OleUninitialize};
+
+    // SAFETY: this test owns the apartment and releases all COM objects first.
+    unsafe { OleInitialize(None).unwrap() };
+    {
+        let w = Window::builder().html(PAGE).open();
+        pump(w);
+        let path = std::env::current_exe().unwrap();
+        let file = Value::string(path.to_str().unwrap()).to_json();
+        eval(
+            w,
+            &format!(
+                r#"
+            const pixels = new Uint8Array([0, 1, 2, 255, 7, 8, 9, 128]);
+            const paths = [{file}];
+            zone.on("dragrequest", () => {{
+                window.performDrag({{
+                    text: "note", html: "<b>note</b>", files: paths,
+                    image: {{width:2, height:1, x:1, rgba:pixels.buffer}}
+                }});
+                pixels.fill(0);
+                paths.length = 0;
+            }});
+        "#
+            ),
+        );
+        let request = w
+            .with_document(|d| {
+                d.pointer_down(
+                    Point::new(30.0, 30.0),
+                    MouseButton::Left,
+                    Default::default(),
+                );
+                d.drag_pointer_moved(
+                    w,
+                    Point::new(48.0, 30.0),
+                    Default::default(),
+                    1,
+                    Point::new(4.0, 4.0),
+                )
+                .1
+                .unwrap()
+            })
+            .unwrap();
+        let mut drag = request.drag;
+        let DragImage::Bitmap(image, offset) = drag.take_image(request.target) else {
+            panic!("expected the supplied bitmap");
+        };
+        assert_eq!((image.width, image.height), (2, 1));
+        assert_eq!(image.rgba, [0, 1, 2, 255, 7, 8, 9, 128]);
+        assert_eq!(offset, Point::new(1.0, 0.0));
+        let (native, local) = drag.materialize().unwrap();
+        assert!(local.is_none());
+        let formats = native.formats().unwrap();
+        assert!(
+            formats
+                .iter()
+                .any(|f| f.native().cfFormat == CF_UNICODETEXT.0)
+        );
+        assert!(
+            formats
+                .iter()
+                .any(|f| f.name().as_deref() == Some("HTML Format"))
+        );
+        let files = native.files().unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, path);
+        drag.complete(DragResult::Copy);
+        pump(w);
+        w.close();
+    }
+    // SAFETY: balances the successful call on this thread.
+    unsafe { OleUninitialize() };
+}
+
+#[test]
 fn veto_cancels_the_queued_request_and_a_custom_move_can_start_one() {
     let w = Window::builder().html(PAGE).open();
     pump(w);
