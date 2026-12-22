@@ -232,14 +232,17 @@ fn script_rejects_bad_requests_without_consuming_the_gesture() {
     eval(
         w,
         r#"globalThis.failures = 0;
+        globalThis.accepted = false;
         const cycle = {};
         cycle.back = cycle;
         zone.on("dragrequest", () => {
             for (const options of [{}, {data:cycle}, {data:()=>{}},
+                {data:1,image:true},
+                {data:1,image:{width:true,height:1,rgba:new Uint8Array(4)}},
                 {data:1,image:{width:10,height:10,rgba:new Uint8Array(4)}}]) {
                 window.performDrag(options).catch(() => failures++);
             }
-            window.performDrag({text:"safe"});
+            window.performDrag({text:"safe"}).then(() => accepted = true);
         });"#,
     );
     let request = w
@@ -262,7 +265,8 @@ fn script_rejects_bad_requests_without_consuming_the_gesture() {
         .unwrap();
     request.drag.complete(DragResult::Cancelled);
     pump(w);
-    assert_eq!(eval(w, "failures"), "4");
+    assert_eq!(eval(w, "failures"), "6");
+    assert_eq!(eval(w, "accepted"), "true");
     w.close();
 }
 

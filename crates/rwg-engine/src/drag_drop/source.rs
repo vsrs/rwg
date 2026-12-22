@@ -60,13 +60,19 @@ impl Drag {
                     drag = drag.files(paths);
                 }
                 Some("image") => {
-                    if let Some(id) = value.as_i64().filter(|n| *n > 0) {
+                    // Value's integer accessors also coerce booleans. A flag
+                    // is neither an element ID nor a pixel dimension.
+                    let integer = |v: &Value| match v {
+                        Value::Int(_) | Value::Int64(_) | Value::Float(_) => v.as_i64(),
+                        _ => None,
+                    };
+                    if let Some(id) = integer(&value).filter(|n| *n > 0) {
                         drag = drag.image(crate::u64_to_node(id as u64));
                     } else {
                         let dimension = |name| {
                             value
                                 .get(name)
-                                .and_then(Value::as_i32)
+                                .and_then(integer)
                                 .filter(|n| (1..=4096).contains(n))
                                 .map(|n| n as u32)
                                 .ok_or("invalid drag image size")
