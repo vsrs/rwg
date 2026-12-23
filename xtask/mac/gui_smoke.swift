@@ -10,7 +10,7 @@
 //
 //   gui_smoke <smoke binary> <windows binary> <screenshot dir> <titlebar-system binary>
 //             <dialog binary> <titlebar-sidebar binary> <split-button binary>
-//             <calculator binary> <system-dialogs binary>
+//             <calculator binary> <system-dialogs binary> <drag-drop binary> <native-drag example>
 //
 // Needs the terminal (or the editor running it) to have Accessibility
 // (input, AX) and Screen Recording (screenshots) rights. Run it on an idle
@@ -55,7 +55,12 @@ final class App {
         process.standardOutput = pipe
         process.standardError = pipe
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            guard let self, let s = String(data: h.availableData, encoding: .utf8) else { return }
+            // Stop watching closed pipes. Repeated EOF notifications from
+            // earlier examples can starve the next application's log reader.
+            guard let self else { h.readabilityHandler = nil; return }
+            let data = h.availableData
+            guard !data.isEmpty else { h.readabilityHandler = nil; return }
+            guard let s = String(data: data, encoding: .utf8) else { return }
             self.lock.lock()
             self.partial += s
             while let newline = self.partial.firstIndex(of: "\n") {
@@ -76,10 +81,10 @@ final class App {
     var pid: pid_t { process.processIdentifier }
 
     /// Wait for a printed line starting with `prefix`; consume it.
-    func line(_ prefix: String, _ secs: Double = 5) -> Bool {
+    func line(_ prefix: String, _ secs: Double = 5, containing parts: [String] = []) -> Bool {
         poll(secs) {
             self.lock.lock(); defer { self.lock.unlock() }
-            if let i = self.lines.firstIndex(where: { $0.hasPrefix(prefix) }) {
+            if let i = self.lines.firstIndex(where: { line in line.hasPrefix(prefix) && parts.allSatisfy { line.contains($0) } }) {
                 self.lines.remove(at: i)
                 return true
             }
@@ -627,12 +632,85 @@ func systemDialogs(_ path: String) {
     }
 }
 
+func drag(_ start: CGPoint, _ end: CGPoint) {
+    move(start)
+    mouse(.leftMouseDown, start)
+    usleep(100_000)
+    // Let AppKit take over the gesture before crossing the target. On a
+    // cold start it can coalesce the entire path into the initiating event.
+    mouse(.leftMouseDragged, CGPoint(x: start.x + 6, y: start.y))
+    usleep(350_000)
+    for i in 1...12 {
+        let t = Double(i) / 12
+        mouse(.leftMouseDragged, CGPoint(x: start.x + t * (end.x - start.x),
+                                         y: start.y + t * (end.y - start.y)))
+        usleep(45_000)
+    }
+}
+
+func dragDrop(_ path: String, _ nativePath: String) {
+    print("examples/drag-drop")
+    guard let app = try? App(path) else { step("launch drag-drop", false); return }
+    defer { if app.process.isRunning { app.process.terminate() } }
+    guard let (_, w) = poll(8, { app.main() }) else { step("drag window", false); return }
+    app.pin()
+    usleep(400_000)
+    // Activate on blank page space before the first drag.
+    click(at(w, (330, 320)))
+    app.shot("drag-start")
+    let start = at(w, (100, 320))
+    let end = at(w, (130, 195))
+    for cancel in [true, false] {
+        drag(start, end)
+        // Keep moving inside the target until the native session reports
+        // entry, including when AppKit coalesces the first drag events.
+        var preview = false
+        for i in 0..<12 {
+            if app.line("DROP preview", 0.2) { preview = true; break }
+            mouse(.leftMouseDragged, CGPoint(x: end.x + CGFloat(i % 2), y: end.y))
+        }
+        if cancel { key(0x35) }
+        mouse(.leftMouseUp, end)
+        step("note preview", preview)
+        if cancel {
+            step("Esc cancels the note", app.line("LOCAL result none", 2))
+            step("no drop on cancel", !app.line("LOCAL accepted", 0.2))
+        } else {
+            step("same-window drop", app.line("LOCAL accepted A note copied inside rwg", 2))
+            step("source receives Copy", app.line("LOCAL result copy", 2))
+        }
+        usleep(300_000)
+    }
+    let fixtures = [shots + "/drag-start.png", shots]
+    guard let native = try? App(nativePath, arguments: fixtures) else {
+        step("launch native drag", false); return
+    }
+    defer { if native.process.isRunning { native.process.terminate() } }
+    guard let pair = poll(5, { () -> [CGRect]? in
+        let windows = native.windows().filter { $0.1 == 0 }.map { $0.2 }.sorted { $0.minY < $1.minY }
+        return windows.count == 2 ? windows : nil
+    }) else { step("native source and receiver", false); return }
+    usleep(400_000)
+    let card = at(pair[0], (100, 78))
+    let inbox = at(pair[1], (100, 78))
+    drag(card, inbox)
+    mouse(.leftMouseUp, inbox)
+    step("typed note across windows", native.line("NATIVE received Local note", 3))
+    step("native local Copy", native.line("NATIVE result Copy", 3))
+    usleep(300_000)
+    drag(card, end)
+    mouse(.leftMouseUp, end)
+    step("native file list across processes", app.line("DROP accepted [", 3, containing: fixtures + ["\"kind\":\"file\"", "\"kind\":\"folder\""]))
+    step("external Copy", native.line("NATIVE result Copy", 3))
+}
+
 print("trusted for accessibility:", AXIsProcessTrusted())
 guard AXIsProcessTrusted() else {
     print("gui-smoke: grant Accessibility to the terminal/editor, then rerun")
     exit(1)
 }
 smoke(CommandLine.arguments[1])
+dragDrop(CommandLine.arguments[10], CommandLine.arguments[11])
 windows(CommandLine.arguments[2])
 titlebar(CommandLine.arguments[4])
 dialog(CommandLine.arguments[5])

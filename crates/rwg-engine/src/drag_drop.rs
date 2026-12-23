@@ -1,5 +1,5 @@
 //! Native drag sessions. See docs/adrs/ADR-0301.md.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod source;
 use crate::events::{Event, EventData, Modifiers};
 use crate::{Document, EventKind, Window};
@@ -8,7 +8,7 @@ use rwg_dom::NodeId;
 use rwg_geom::Point;
 use rwg_value::Value;
 use rwg_value::names::ident;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use source::{Drag, DragResult};
 use std::any::Any;
 use std::cell::{Ref, RefCell};
@@ -185,7 +185,7 @@ impl DragData {
     pub fn payload<T: 'static>(&self) -> Option<Ref<'_, T>> {
         Ref::filter_map(self.payload.try_borrow().ok()?, |p| {
             let value = p.as_deref()?;
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             if let Some(local) = value.downcast_ref::<source::Local>() {
                 return local.0.downcast_ref();
             }
@@ -288,18 +288,21 @@ impl NativeDropSession {
         accepted && self.window.is_open()
     }
 
-    /// The Drop callback may supply a fresh IDataObject/pasteboard. Retain
-    /// that real object for read and finish rather than a stale enter offer.
-    pub fn drop_at(mut self, source: DataObject, pos: Point, mods: Modifiers) -> bool {
-        #[cfg(windows)]
-        if self
-            .offer
+    #[doc(hidden)]
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn is_local(&self) -> bool {
+        self.offer
             .payload
             .borrow()
             .as_deref()
             .is_some_and(|p| p.is::<source::Local>())
-            && self.source.native() != source.native()
-        {
+    }
+
+    /// The Drop callback may supply a fresh IDataObject/pasteboard. Retain
+    /// that real object for read and finish rather than a stale enter offer.
+    pub fn drop_at(mut self, source: DataObject, pos: Point, mods: Modifiers) -> bool {
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.is_local() && self.source.native() != source.native() {
             return false;
         }
         self.source = source;

@@ -44,7 +44,7 @@ pub struct InteractionState {
     /// target of the most recent unreleased primary **or middle** press (for
     /// `click` / `auxclick` synthesis)
     pub(crate) press_target: Option<NodeId>,
-    #[cfg(all(windows, feature = "system-drag-drop"))]
+    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
     pub(crate) drag_requested: bool,
     pub(crate) split_press: Option<(NodeId, bool)>,
     /// element that captured the pointer: while set, pointer events route to it
@@ -434,7 +434,7 @@ impl crate::Document {
     /// Pointer button pressed at `pos`. Fires `mousedown`; default sets
     /// `:active` on the target and remembers it for `click` synthesis.
     pub fn pointer_down(&mut self, pos: Point, button: MouseButton, mods: Modifiers) -> bool {
-        #[cfg(all(windows, feature = "system-drag-drop"))]
+        #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
         if button == MouseButton::Left {
             self.interaction.drag_requested = false;
         }

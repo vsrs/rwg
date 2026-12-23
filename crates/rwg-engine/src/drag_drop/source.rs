@@ -1,11 +1,11 @@
 //! Outgoing drags. A gesture only collects a request. The platform starts
-//! OLE later, with neither a document borrow nor a script frame on the stack.
+//! the native session later, with neither a document borrow nor a script frame on the stack.
 use super::*;
 use crate::events::{MouseButton, MouseData};
 use rwg_gfx::DecodedImage;
 use std::path::PathBuf;
 
-/// Source-side result after the native drag loop returns.
+/// Source-side result when the native session ends.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DragResult {
@@ -130,8 +130,9 @@ impl Drag {
         self.files = Some(paths.into_iter().map(Into::into).collect());
         self
     }
-    /// Pass a native object unchanged to OLE. It should support SetData
-    /// for the Shell drag image. The object can render formats on demand.
+    /// Supply a native data object. On Windows this goes directly to OLE
+    /// and should support SetData for the Shell drag image. On macOS
+    /// use a dedicated pasteboard. AppKit requests its formats on demand.
     pub fn data_object(self, object: DataObject) -> Self {
         self.data_object_factory(move || Ok(object))
     }
@@ -144,7 +145,7 @@ impl Drag {
         self.factory = Some(Box::new(factory));
         self
     }
-    /// Paint this element and its children on a transparent Shell drag image.
+    /// Paint this element and its children on a transparent drag image.
     pub fn image(mut self, node: NodeId) -> Self {
         self.image = Some(DragImage::Element(node));
         self

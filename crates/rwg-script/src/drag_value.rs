@@ -4,7 +4,7 @@ use rwg_value::Value;
 
 /// Bound the recursion for cyclic or deeply nested script objects. Copy
 /// binary buffers before leaving QuickJS, including nested local payloads.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn source_value(value: JsValue, depth: usize) -> Result<Value> {
     use rwg_rquickjs::TypedArray;
     if depth >= 64 {

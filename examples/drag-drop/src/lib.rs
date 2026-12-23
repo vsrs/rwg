@@ -1,4 +1,4 @@
-//! Native file receiving and a local note source on Windows.
+//! Native file receiving and a local note source on Windows and macOS.
 pub fn open() -> rwg::Window {
     rwg::Window::builder()
         .html(include_str!("page.html"))

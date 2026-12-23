@@ -82,7 +82,7 @@ pub(crate) fn install_globals<'js, H: BindingHost + 'static>(
     #[cfg(feature = "vtree")]
     crate::vtree::install(ctx, host, diagnostics)?;
 
-    #[cfg(all(windows, feature = "system-drag-drop"))]
+    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
     {
         let host = host.clone();
         let native = Function::new(ctx.clone(), move |options: JsValue, token: f64| {

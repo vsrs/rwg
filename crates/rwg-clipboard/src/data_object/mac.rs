@@ -1,17 +1,21 @@
 use super::*;
+mod write;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
 use objc2_foundation::{NSArray, NSDictionary, NSObject, NSURL};
+pub use write::DataFormat;
 
 /// An owned reference to the offered pasteboard, confined to the UI thread.
 pub struct DataObject {
     native: Retained<NSPasteboard>,
+    owned: bool,
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 impl DataObject {
     pub fn new(native: Retained<NSPasteboard>) -> Self {
         Self {
             native,
+            owned: false,
             _thread: std::marker::PhantomData,
         }
     }

@@ -26,9 +26,10 @@ use objc2_app_kit::{
 };
 #[cfg(feature = "system-drag-drop")]
 use objc2_app_kit::{
-    NSDragOperation, NSDraggingDestination, NSDraggingInfo, NSPasteboardTypeFileURL,
-    NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeRTF, NSPasteboardTypeRTFD,
-    NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardTypeURL,
+    NSDragOperation, NSDraggingContext, NSDraggingDestination, NSDraggingInfo, NSDraggingSession,
+    NSDraggingSource, NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypePNG,
+    NSPasteboardTypeRTF, NSPasteboardTypeRTFD, NSPasteboardTypeString, NSPasteboardTypeTIFF,
+    NSPasteboardTypeURL,
 };
 use objc2_core_graphics::CGImage;
 use objc2_foundation::{
@@ -226,6 +227,24 @@ define_class!(
     // SAFETY: `NSObjectProtocol` has no safety requirements
     unsafe impl NSObjectProtocol for RwgView {}
 
+    // SAFETY: AppKit delivers these NSDraggingSource callbacks on the main thread.
+    #[cfg(feature = "system-drag-drop")]
+    unsafe impl NSDraggingSource for RwgView {
+        #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+        fn drag_mask(&self, _: &NSDraggingSession, context: NSDraggingContext) -> NSDragOperation {
+            crate::drag::operation(context)
+        }
+        #[unsafe(method(draggingSession:willBeginAtPoint:))]
+        fn drag_began(&self, session: &NSDraggingSession, _: NSPoint) {
+            crate::drag::began(session);
+        }
+        #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+        fn drag_completed(&self, session: &NSDraggingSession, _: NSPoint, op: NSDragOperation) {
+            let _turn = rwg_engine::window::platform_enter();
+            crate::drag::ended(session, op);
+        }
+    }
+
     // SAFETY: signatures follow NSDraggingDestination on the UI thread.
     #[cfg(feature = "system-drag-drop")]
     unsafe impl NSDraggingDestination for RwgView {
@@ -237,8 +256,7 @@ define_class!(
             let old = self.ivars().drop_session.borrow_mut().take(); drop(old);
             if !sender.draggingSourceOperationMask().contains(NSDragOperation::Copy) { return NSDragOperation::None; }
             let Some(window) = self.read(|s| s.window) else { return NSDragOperation::None };
-            let source = rwg_clipboard::DataObject::new(sender.draggingPasteboard());
-            let Ok(mut session) = rwg_engine::drag_drop::NativeDropSession::prepare(window, source) else { return NSDragOperation::None };
+            let Ok(mut session) = crate::drag::enter(window, sender) else { return NSDragOperation::None };
             let accepted = session.over(self.drag_point(sender), modifiers(NSEvent::modifierFlags_class()));
             let retained = self.store_drop_session(session);
             if accepted && retained { NSDragOperation::Copy } else { NSDragOperation::None }
@@ -268,7 +286,7 @@ define_class!(
             let _turn = rwg_engine::window::platform_enter();
             let session = self.ivars().drop_session.borrow_mut().take();
             let Some(session) = session else { return false.into() };
-            if !sender.draggingSourceOperationMask().contains(NSDragOperation::Copy) {
+            if !crate::drag::valid(&session, sender) || !sender.draggingSourceOperationMask().contains(NSDragOperation::Copy) {
                 session.finish(rwg_engine::DropOutcome::Dropped { accepted: false }); return false.into();
             }
             session.drop_at(rwg_clipboard::DataObject::new(sender.draggingPasteboard()), self.drag_point(sender), modifiers(NSEvent::modifierFlags_class()))
@@ -580,6 +598,7 @@ impl RwgView {
             // the original pasteboard for these common native offers.
             let types = unsafe {
                 [
+                    crate::drag::marker(),
                     NSPasteboardTypeFileURL,
                     NSPasteboardTypeString,
                     NSPasteboardTypeURL,
@@ -842,6 +861,7 @@ impl RwgView {
         drop(cell);
         #[cfg(feature = "system-drag-drop")]
         {
+            crate::drag::cancel(state.window);
             let session = self.ivars().drop_session.borrow_mut().take();
             if let Some(session) = session {
                 session.finish(rwg_engine::DropOutcome::WindowClosed);
@@ -1219,6 +1239,8 @@ impl RwgView {
         let p = self.at(event);
         let mods = modifiers(event.modifierFlags());
         let root = self.root();
+        #[cfg(feature = "system-drag-drop")]
+        let mut pending = None;
         self.with_state(|s, v| {
             if let Some(entry) = s.views.iter_mut().find(|e| Some(e.root) == root)
                 && let Some(initial) = entry.initial_pointer
@@ -1242,7 +1264,22 @@ impl RwgView {
                 s.pump_and_present(v);
                 return;
             }
-            if s.doc.pointer_moved(p, mods, buttons()) {
+            let held = buttons();
+            #[cfg(feature = "system-drag-drop")]
+            let pump = if held & rwg_engine::events::buttons::LEFT != 0 && !crate::drag::busy() {
+                // AppKit gives custom views no system threshold. Use four points
+                // regardless of the backing scale, and allow a custom mousemove.
+                let (pump, request) =
+                    s.doc
+                        .drag_pointer_moved(s.window, p, mods, held, Point::new(4., 4.));
+                pending = request.map(|r| (s.window, r));
+                pump
+            } else {
+                s.doc.pointer_moved(p, mods, held)
+            };
+            #[cfg(not(feature = "system-drag-drop"))]
+            let pump = s.doc.pointer_moved(p, mods, held);
+            if pump {
                 s.pump_and_present(v);
             }
             sync_cursor(s);
@@ -1259,6 +1296,11 @@ impl RwgView {
                 s.sync_tip(v);
             }
         });
+        // Factories and the session may re-enter this same view.
+        #[cfg(feature = "system-drag-drop")]
+        if let Some((window, request)) = pending {
+            crate::drag::start(self, event, window, request);
+        }
     }
 
     fn on_wheel(&self, event: &NSEvent) {

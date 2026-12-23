@@ -144,7 +144,7 @@ pub trait BindingHost {
     fn resolve_module(&self, _base: &str, specifier: &str) -> Result<String, String> {
         Err(format!("module imports are not configured: {specifier}"))
     }
-    #[cfg(all(windows, feature = "system-drag-drop"))]
+    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
     fn perform_drag(&mut self, _options: Value, _token: u64) -> Result<(), String> {
         Err("drag sources are unsupported by this host".into())
     }
@@ -723,7 +723,7 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
                 &ctx,
                 include_bytes!(concat!(env!("OUT_DIR"), "/kbd.js.qbc")),
             )?;
-            #[cfg(all(windows, feature = "system-drag-drop"))]
+            #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
             eval_compiled(
                 &ctx,
                 include_bytes!(concat!(env!("OUT_DIR"), "/drag_source.js.qbc")),
@@ -1268,7 +1268,7 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
     /// Clear page subscriptions after managed teardown. The owning Document
     /// discards this runtime before loading the replacement page (ADR-0319).
     pub fn clear_page_listeners(&self) {
-        #[cfg(all(windows, feature = "system-drag-drop"))]
+        #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
         let _ = self.call_component_fn("__rwgResetDrags", ());
         #[cfg(feature = "system-dialogs")]
         let _ = self.call_component_fn("__rwgResetFileDialogs", ());
@@ -1276,7 +1276,7 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
         let _ = self.call_component_fn("__rwgResetPageSubscriptions", ());
     }
 
-    #[cfg(all(windows, feature = "system-drag-drop"))]
+    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
     pub fn complete_drag(&self, token: u64, result: Result<&str, String>) {
         let (ok, message) = match result {
             Ok(effect) => (true, effect.to_owned()),

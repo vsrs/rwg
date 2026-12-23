@@ -77,6 +77,33 @@ pub fn snapshot(doc: &Document, size: Size, scale: f32) -> Result<Snapshot> {
     })
 }
 
+/// Replay only the source subtree. Keep the full page out of the preview.
+#[cfg(feature = "system-drag-drop")]
+pub(crate) fn drag_image(doc: &Document, node: rwg_dom::NodeId, dpi: f32) -> Option<Renderer> {
+    use rwg_gfx::{Canvas, RecordingCanvas};
+    let rect = doc.box_of(node)?;
+    let scale = dpi.min(512.0 / rect.w.max(rect.h));
+    if !(rect.w > 0. && rect.h > 0. && scale >= 0.01) {
+        return None;
+    }
+    let list = doc
+        .pointer_view()
+        .and_then(|view| doc.view_display_list(view))
+        .unwrap_or_else(|| doc.display_list());
+    let span = list
+        .spans()
+        .iter()
+        .find(|s| s.owner == rwg_dom::node_key(node) && s.start != s.end)?;
+    let size = Size::new(rect.w, rect.h);
+    let mut canvas = RecordingCanvas::new(size);
+    canvas.push_transform(rwg_geom::Affine::translate(-rect.x, -rect.y));
+    list.replay_span(&mut canvas, *span);
+    canvas.pop_transform();
+    let mut renderer = Renderer::new(size, scale)?;
+    renderer.render(rwg_value::Color::TRANSPARENT, &canvas.finish(), None, None);
+    Some(renderer)
+}
+
 /// `image` as PNG bytes.
 pub(crate) fn png(image: &CGImage) -> Option<Vec<u8>> {
     let rep = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), image);
@@ -129,6 +156,32 @@ pub(crate) fn dump(layer: &CALayer, w: f64, h: f64, scale: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "system-drag-drop")]
+    #[test]
+    fn drag_preview_is_transparent_and_bounded() {
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(900., 160.));
+        doc.load_html("<style>body{margin:20px;background:#ff00ff} #note{background:#0066ff;width:80px;height:40px;border-radius:10px} #big{width:800px;height:60px;background:red}</style><div id=note></div><div id=big></div>");
+        doc.pump(&mut rwg_layout::CrudeText);
+        for dpi in [1., 1.25, 2.] {
+            let r = drag_image(&doc, doc.query("#note").unwrap(), dpi).unwrap();
+            let (w, h) = r.px();
+            assert_eq!(w, (80. * dpi) as usize);
+            for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+                assert_eq!(r.pixel(x, y)[3], 0);
+            }
+            assert_eq!(r.pixel(w / 2, h / 2), [0, 102, 255, 255]);
+            assert!((0..w).any(|x| (1..255).contains(&r.pixel(x, 0)[3])));
+        }
+        assert_eq!(
+            drag_image(&doc, doc.query("#big").unwrap(), 2.)
+                .unwrap()
+                .px()
+                .0,
+            512
+        );
+    }
 
     #[test]
     fn a_snapshot_draws_the_page_at_its_scale() {

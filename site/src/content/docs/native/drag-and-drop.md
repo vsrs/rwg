@@ -25,9 +25,10 @@ The file comes from the system. The note stays inside the application.
 
 ## Starting a drag
 
-When the pointer crosses the system drag threshold with the primary
+When the pointer crosses the drag threshold with the primary
 button held, rwg sends one bubbling `dragrequest` to the element where
 the press began. A parent can handle the request for all its children.
+Windows uses the system threshold. macOS uses four points along either axis.
 
 Call `window.performDrag(options)` during the handler, before the first
 `await`. You can await the returned Promise. If nobody calls
@@ -89,8 +90,8 @@ local and system formats in the same request.
 | `data` | rwg windows on the same UI thread | A local value delivered on `drop`. Objects, arrays, `ArrayBuffer` and `Uint8Array` contents are copied. |
 | `preview` | Same local receivers | Optional metadata for deciding whether to accept `data`. |
 | `text` | Native targets | A string offered as Unicode text. |
-| `html` | Native targets | An HTML fragment in the `HTML Format` clipboard format. |
-| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP`. |
+| `html` | Native targets | An HTML fragment in `HTML Format` on Windows or `public.html` on macOS. |
+| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP` on Windows or file URLs on macOS. |
 
 For example, add `text` to let a text editor receive the note's title while
 the ID stays in rwg. Use this handler in place of the source handler above.
@@ -202,15 +203,24 @@ the offer directly. Use `Drag::preview` for local metadata and
 
 For more control, choose how to supply the native data object.
 
-- `data_object_factory` runs once after input dispatch and before the OLE
-  loop. `DataObject::empty()` creates a writable data object. Use
-  `set_text`, `set_html`, `set_files` or `set_bytes(format_id, bytes)` for
-  a custom `HGLOBAL` format. This leaves the system clipboard untouched.
-- `Drag::data_object(DataObject::new(native))` accepts your own
-  `IDataObject`, including providers that render data on demand.
-  `DataObject::native()` borrows the underlying interface.
-  `IDragSourceHelper` needs the object to store and retrieve its private
-  formats. The drag can proceed without an image if that fails.
+- Pass a prepared object to `Drag::data_object`, or supply a closure to
+  `Drag::data_object_factory`. The factory runs once after input dispatch,
+  before the native session starts.
+- `DataObject::empty()` creates a writable offer independent of the general
+  clipboard. Add representations with `set_text`, `set_html`, `set_files`
+  and `set_bytes`. Supply the full file list in one call.
+- `DataObject::new(native)` wraps an existing object. Use `native()` to
+  borrow it and `formats()` to inspect its advertised types.
+
+On Windows, `native` is an `IDataObject`. Use a numeric clipboard format ID
+with `set_bytes` for a custom `HGLOBAL` format. A provider can render data
+on demand. The Shell drag image requires support for private formats.
+
+On macOS, `native` is a retained `NSPasteboard`. Use a dedicated pasteboard
+and keep its contents valid until the session ends. AppKit requests data
+from its items on demand. For example, `object.set_bytes("org.example.note",
+&[1, 2, 3])?` adds a custom type. Text, HTML and custom bytes share the
+first item with the first file URL. Each additional file gets its own item.
 
 ## The drop pipeline
 

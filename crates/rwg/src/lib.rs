@@ -77,7 +77,7 @@ pub use rwg_engine::drag_drop::{
     DataObject, DragData, DropError, DropHandler, DropOutcome, DroppedFile, DroppedFileKind,
     FileDropHandler,
 };
-#[cfg(all(windows, feature = "system-drag-drop"))]
+#[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
 pub use rwg_engine::drag_drop::{Drag, DragResult};
 /// Optional native open/save file selection, available without scripting.
 #[cfg(feature = "system-dialogs")]

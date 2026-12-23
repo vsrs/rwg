@@ -8,9 +8,9 @@ forwards its own default `system-drag-drop` feature to the dependency.
 page with receiving disabled; native offers are rejected. The flag does
 not require `script` for Rust handlers; this sample uses JS for presentation.
 
-On Windows, drag the blue note into the box. Its `dragrequest` handler
+On Windows and macOS, drag the blue note into the box. Its `dragrequest` handler
 calls `window.performDrag` with local metadata, a private payload and the
-note as the Shell drag image. Press Esc to cancel. The Promise reports
+note as the native drag image. Press Esc to cancel. The Promise reports
 `copy` or `none`. The note stays in place after a successful copy.
 
 Run `cargo run -p rwg-example-drag-drop --bin drag-drop` and drag files or
@@ -26,9 +26,27 @@ not the browser's full DataTransfer API.
 
 For other formats use `WindowBuilder::drop_handler` and implement
 `DropHandler` with your own associated `Payload`. Its native `DataObject`
-wrapper is in `rwg-clipboard`; Windows exposes `formats()` and `native()`.
+wrapper is in `rwg-clipboard`; both hosts expose `formats()` and `native()`.
 Prepare metadata once, materialize data in `read`, and release session
 resources in `finish`. See ADR-0301.
+
+## Building a native offer in Rust
+
+Run `cargo run -p rwg-example-drag-drop --example native-drag`. Drag
+the card between the two windows to copy a typed Rust note. Drop it
+in a text editor to receive its public text or HTML. Pass absolute file
+paths after `--` to include files and folders in the native offer.
+
+The [Rust source](examples/native-drag.rs) uses the same
+`Drag::local` and `Drag::data_object_factory` calls on both systems.
+You can also build a `DataObject` ahead of time and pass it to
+`Drag::data_object`. For custom bytes use a clipboard format ID on
+Windows or a pasteboard type such as `"org.example.note"` on macOS.
+
+## Live checks
+
+On macOS, `cargo run -p xtask -- gui-smoke` checks Esc, Copy, a typed
+note between windows and a file and directory sent to another process.
 
 Windows regression: `cargo run -p xtask -- gui-smoke` includes this example
 and an independent [.NET OLE source](../../xtask/win/file-source.ps1). It sends a file and

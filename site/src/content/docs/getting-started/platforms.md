@@ -13,7 +13,7 @@ The same HTML, CSS and application logic can run in a [Document](/concepts/docum
 | [Accessibility](/guides/accessibility/) with `a11y` | UI Automation | VoiceOver | Inspect the tree. Spoken output requires the screen reader. |
 | [File and folder pickers](/html/dialogs/#system-file-and-folder-dialogs) with `system-dialogs` | Native picker | Returns `Unsupported` | Supply test values from the host. |
 | [Receive drops](/native/drag-and-drop/#the-drop-pipeline) with `system-drag-drop` | Files, folders and custom offers | Files, folders and custom offers | A synthetic drop event has no native data. |
-| [Start a drag](/native/drag-and-drop/#starting-a-drag) with `system-drag-drop` | Copy local data or offer system formats through `IDataObject` | Receiving only | The system drag loop requires a native window. |
+| [Start a drag](/native/drag-and-drop/#starting-a-drag) with `system-drag-drop` | Copy local data or offer system formats through `IDataObject` | Copy local data or offer system formats through `NSPasteboard` | The system drag loop requires a native window. |
 | [Images](/guides/images/) | WIC by default | ImageIO by default | Decoding depends on the target and enabled codecs. |
 | [Window chrome](/html/window-chrome/) | Native caption and Windows materials | AppKit title bar and materials | Test document state separately from native hit testing. |
 

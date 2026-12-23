@@ -457,7 +457,7 @@ fn gui_smoke_mac(root: &std::path::Path) -> i32 {
     let out = root.join("target").join("gui-smoke");
     let _ = std::fs::create_dir_all(&out);
     println!(
-        "building examples/smoke, examples/windows, examples/dialog, examples/titlebar, examples/split-button, examples/calculator, examples/system-dialogs ..."
+        "building examples/smoke, examples/windows, examples/dialog, examples/titlebar, examples/split-button, examples/calculator, examples/system-dialogs, examples/drag-drop ..."
     );
     let built = Command::new("cargo")
         .args([
@@ -477,6 +477,11 @@ fn gui_smoke_mac(root: &std::path::Path) -> i32 {
             "rwg-example-calculator",
             "-p",
             "rwg-example-system-dialogs",
+            "-p",
+            "rwg-example-drag-drop",
+            "--bins",
+            "--example",
+            "native-drag",
         ])
         .current_dir(root)
         .status()
@@ -507,6 +512,8 @@ fn gui_smoke_mac(root: &std::path::Path) -> i32 {
         .arg(bin.join("split-button"))
         .arg(bin.join("calculator"))
         .arg(bin.join("system-dialogs"))
+        .arg(bin.join("drag-drop"))
+        .arg(bin.join("examples/native-drag"))
         .status()
         .map_or(1, |s| s.code().unwrap_or(1))
 }

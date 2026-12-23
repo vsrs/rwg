@@ -6,7 +6,10 @@ fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut files = vec!["prelude.js", "kbd.js"];
     if env::var_os("CARGO_FEATURE_SYSTEM_DRAG_DROP").is_some()
-        && env::var_os("CARGO_CFG_WINDOWS").is_some()
+        && matches!(
+            env::var("CARGO_CFG_TARGET_OS").as_deref(),
+            Ok("windows" | "macos")
+        )
     {
         files.push("drag_source.js");
     }

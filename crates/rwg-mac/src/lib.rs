@@ -39,6 +39,8 @@ use std::fmt;
 
 #[cfg(feature = "a11y")]
 mod a11y;
+#[cfg(feature = "system-drag-drop")]
+mod drag;
 #[cfg(feature = "vsync")]
 mod frame_clock;
 mod ime;

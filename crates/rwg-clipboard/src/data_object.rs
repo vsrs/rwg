@@ -62,7 +62,7 @@ pub use win::{DataFormat, DataObject};
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::DataObject;
+pub use mac::{DataFormat, DataObject};
 
 // Portable engines can name the hook argument without depending on a host.
 #[cfg(not(any(windows, target_os = "macos")))]

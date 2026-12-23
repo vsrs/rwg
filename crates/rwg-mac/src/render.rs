@@ -495,31 +495,7 @@ impl Renderer {
         if let Some(img) = self.images.get(image) {
             return Some(img.clone());
         }
-        let d = &image.0;
-        let (w, h) = (d.width as usize, d.height as usize);
-        if w == 0 || h == 0 || d.rgba.len() < w * h * 4 {
-            return None;
-        }
-        let data = objc2_core_foundation::CFData::from_bytes(&d.rgba[..w * h * 4]);
-        let provider = CGDataProvider::with_cf_data(Some(&data))?;
-        // straight-alpha RGBA, as `DecodedImage` holds it
-        let info = CGBitmapInfo(CGImageAlphaInfo::Last.0 | CGImageByteOrderInfo::OrderDefault.0);
-        // SAFETY: `w * h * 4` bytes in the provider, a null decode array
-        let img = unsafe {
-            CGImage::new(
-                w,
-                h,
-                8,
-                32,
-                w * 4,
-                Some(&self.space),
-                info,
-                Some(&provider),
-                std::ptr::null(),
-                true,
-                CGColorRenderingIntent::RenderingIntentDefault,
-            )
-        }?;
+        let img = decoded_image(&image.0, &self.space)?;
         self.images.insert(image, img.clone());
         Some(img)
     }
@@ -1096,6 +1072,41 @@ impl Canvas for Renderer {
             self.pop(f);
         }
     }
+}
+
+#[cfg(feature = "system-drag-drop")]
+pub(crate) fn bitmap_image(d: &rwg_gfx::DecodedImage) -> Option<CFRetained<CGImage>> {
+    // SAFETY: the exported sRGB color space name.
+    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
+    decoded_image(d, &space)
+}
+
+fn decoded_image(d: &rwg_gfx::DecodedImage, space: &CGColorSpace) -> Option<CFRetained<CGImage>> {
+    let (w, h) = (d.width as usize, d.height as usize);
+    if w == 0 || h == 0 || d.rgba.len() < w * h * 4 {
+        return None;
+    }
+    let data = objc2_core_foundation::CFData::from_bytes(&d.rgba[..w * h * 4]);
+    let provider = CGDataProvider::with_cf_data(Some(&data))?;
+    // straight-alpha RGBA, as `DecodedImage` holds it
+    let info = CGBitmapInfo(CGImageAlphaInfo::Last.0 | CGImageByteOrderInfo::OrderDefault.0);
+    // SAFETY: `w * h * 4` bytes in the provider, a null decode array
+    let img = unsafe {
+        CGImage::new(
+            w,
+            h,
+            8,
+            32,
+            w * 4,
+            Some(space),
+            info,
+            Some(&provider),
+            std::ptr::null(),
+            true,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
+    }?;
+    Some(img)
 }
 
 mod bounds;

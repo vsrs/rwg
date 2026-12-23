@@ -17,7 +17,7 @@
 
 #[cfg(feature = "data-object")]
 mod data_object;
-#[cfg(all(windows, feature = "data-object"))]
+#[cfg(all(any(windows, target_os = "macos"), feature = "data-object"))]
 pub use data_object::DataFormat;
 #[cfg(feature = "data-object")]
 pub use data_object::{DataObject, DroppedFile, DroppedFileKind};
