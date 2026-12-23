@@ -1279,14 +1279,14 @@ impl RwgView {
         let root = self.root();
         self.with_state(|s, v| {
             s.doc.set_pointer_view(root);
-            s.dismiss_tip(v);
+            s.tips.wheel(v, &mut s.doc);
             s.mouse = p;
             let pump = if precise {
                 s.doc.wheel(p, -dx, -dy, mods)
             } else {
                 s.doc.wheel_notched(p, -dx * 48.0, -dy * 48.0, mods)
             };
-            if pump {
+            if pump || s.doc.needs_pump() {
                 s.pump_and_present(v);
                 // content moved under a pointer that didn't: `:hover` again
                 if s.doc.pointer_moved(p, mods, buttons()) {

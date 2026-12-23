@@ -252,6 +252,10 @@ func smoke(_ path: String) {
     let shown = poll(5) { app.popups().isEmpty ? nil : true } ?? false
     step("the tip shows", shown)
     app.shot("smoke-tip")
+    CGEvent(scrollWheelEvent2Source: src, units: .line, wheelCount: 1,
+            wheel1: -1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    step("wheel hides the tip", poll(1) { app.popups().isEmpty ? true : nil } ?? false)
+    step("tip returns without mouse movement", poll(6) { app.popups().isEmpty ? nil : true } ?? false)
     move(at(w, (400, titleH + 250)))
 
     if let b = axButton(app, "Press") {

@@ -7,7 +7,8 @@
 //! - Moving within the same region (the same `TooltipKey`) neither
 //!   restarts the delay nor moves a shown tip.
 //! - It hides after ten times the delay.
-//! - A click, a key, the wheel or the window going inactive dismiss it,
+//! - Wheel and trackpad input restart the delay for the final hovered row.
+//! - A click, a key or the window going inactive dismiss it,
 //!   and it stays dismissed until the pointer reaches another tip.
 //!
 //! The tip itself is a view of the page (`Document::open_tip`): its
@@ -49,6 +50,7 @@ pub(crate) struct Tips {
     shown: Option<NodeId>,
     /// dismissed: hidden until the pointer reaches a different tip
     suppressed: Option<TooltipKey>,
+    after_wheel: bool,
     show_timer: Option<Retained<NSTimer>>,
     hide_timer: Option<Retained<NSTimer>>,
 }
@@ -79,17 +81,34 @@ impl Tips {
         }
     }
 
+    /// Each wheel event invalidates the previous one-shot timer. Resolve
+    /// the row only once scrolling settles, even without another mouse move.
+    pub(crate) fn wheel(&mut self, view: &RwgView, doc: &mut Document) {
+        self.clear(doc);
+        self.after_wheel = true;
+        self.show_timer = Some(once(view, initial_delay_ms(), WindowState::tip_due));
+    }
+
     /// The delay is over.
     pub(crate) fn due(&mut self, view: &RwgView, doc: &mut Document) {
         stop(&mut self.show_timer);
+        if self.after_wheel {
+            if doc.hover_scrolling() {
+                self.show_timer = Some(once(view, 50, WindowState::tip_due));
+                return;
+            }
+            self.after_wheel = false;
+            self.current = doc.tooltip();
+        }
         if self.suppressed.is_none() && self.shown.is_none() {
             self.show(view, doc);
         }
     }
 
-    /// A click, a key, the wheel, the window going inactive, the tip's own
+    /// A click, a key, the window going inactive, the tip's own
     /// time up: hide it until the pointer reaches another.
     pub(crate) fn dismiss(&mut self, doc: &mut Document) {
+        self.after_wheel = false;
         self.hide(doc);
         stop(&mut self.show_timer);
         self.suppressed = self.current.as_ref().map(|t| t.key);
@@ -97,6 +116,7 @@ impl Tips {
 
     /// The pointer left the window, or it's going: forget it all.
     pub(crate) fn clear(&mut self, doc: &mut Document) {
+        self.after_wheel = false;
         self.hide(doc);
         stop(&mut self.show_timer);
         self.current = None;
@@ -136,12 +156,15 @@ impl WindowState {
 
     /// After a pointer move: the tip under it now.
     pub(crate) fn sync_tip(&mut self, view: &RwgView) {
+        if self.tips.after_wheel {
+            return;
+        }
         let tip = self.doc.tooltip();
         self.tips.update(view, tip, &mut self.doc);
         self.close_tip_now(view);
     }
 
-    /// A click, a key, the wheel: the tip goes.
+    /// A click or a key: the tip goes.
     pub(crate) fn dismiss_tip(&mut self, view: &RwgView) {
         self.tips.dismiss(&mut self.doc);
         self.close_tip_now(view);
