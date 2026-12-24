@@ -1,4 +1,4 @@
-use crate::{Compiler, Error, Mode};
+use crate::{Compiler, DebugInfo, Error, Mode};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use std::{
     collections::HashSet,
@@ -20,6 +20,7 @@ pub struct Assets {
     includes: Vec<String>,
     excludes: Vec<String>,
     bytecode: Option<bool>,
+    debug_info: DebugInfo,
 }
 
 /// Directory published by a successful preparation call.
@@ -57,6 +58,12 @@ impl Assets {
     }
     pub fn bytecode(mut self, enabled: bool) -> Self {
         self.bytecode = Some(enabled);
+        self
+    }
+
+    /// Set the debug information for compiled assets. Source mode is unaffected.
+    pub fn debug_info(mut self, info: DebugInfo) -> Self {
+        self.debug_info = info;
         self
     }
 
@@ -150,7 +157,7 @@ impl Assets {
             let compiler = match &compiler {
                 Some(c) => c,
                 None => {
-                    compiler = Some(Compiler::new()?);
+                    compiler = Some(Compiler::new()?.debug_info(self.debug_info));
                     compiler.as_ref().unwrap()
                 }
             };
@@ -229,7 +236,11 @@ mod tests {
         let out = temp.join("output");
         fs::create_dir_all(root.join("modules")).unwrap();
         fs::create_dir_all(&out).unwrap();
-        fs::write(root.join("modules/a.js"), "export const a=42;").unwrap();
+        fs::write(
+            root.join("modules/a.js"),
+            "export function a() { /* original body */ return 42; }",
+        )
+        .unwrap();
         fs::write(root.join("style.css"), "body{}").unwrap();
         let unicode = "modules/caf\u{e9}.js";
         fs::write(root.join(unicode), "export const label='unicode';").unwrap();
@@ -282,6 +293,19 @@ mod tests {
                 .starts_with(b"RWGQJBC\0")
         );
         assert!(!release.directory.join("style.css").exists());
+        let compiled = release.directory.join("modules/a.js");
+        for info in [DebugInfo::Full, DebugInfo::None, DebugInfo::Lines] {
+            Assets::new(&root)
+                .modules("modules/**/*.js")
+                .bytecode(true)
+                .debug_info(info)
+                .prepare_at(&root, &out, "RELEASE", true)
+                .unwrap();
+            let bytes = fs::read(&compiled).unwrap();
+            let contains = |s: &str| bytes.windows(s.len()).any(|w| w == s.as_bytes());
+            assert_eq!(contains("original body"), info == DebugInfo::Full);
+            assert_eq!(contains("modules/a.js"), info != DebugInfo::None);
+        }
         assert_eq!(fs::read(root.join("style.css")).unwrap(), b"body{}");
         assert!(
             fs::read_to_string(release.directory.join(".rwg-assets.json"))

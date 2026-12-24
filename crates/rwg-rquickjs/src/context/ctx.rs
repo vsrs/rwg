@@ -162,19 +162,32 @@ impl<'js> Ctx<'js> {
     }
 
     /// Compile a global script without executing it (rwg extension).
+    /// Keep stack trace locations but omit function source text.
     pub fn compile_script<S: Into<Vec<u8>>>(&self, name: &str, source: S) -> Result<Vec<u8>> {
+        self.compile_script_with_options(
+            name,
+            source,
+            crate::WriteOptions {
+                strip_source: true,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Compile a global script with the same serialization options as a module.
+    pub fn compile_script_with_options<S: Into<Vec<u8>>>(
+        &self,
+        name: &str,
+        source: S,
+        options: crate::WriteOptions,
+    ) -> Result<Vec<u8>> {
         let name = CString::new(name)?;
         let flags = qjs::JS_EVAL_TYPE_GLOBAL | qjs::JS_EVAL_FLAG_COMPILE_ONLY;
         let value = unsafe { self.eval_raw(source, &name, flags as i32)? };
         let value = unsafe { Value::from_js_value(self.clone(), value) };
         let mut len = 0;
         let pointer = unsafe {
-            qjs::JS_WriteObject(
-                self.as_ptr(),
-                &mut len,
-                value.as_raw(),
-                qjs::JS_WRITE_OBJ_BYTECODE as i32,
-            )
+            qjs::JS_WriteObject(self.as_ptr(), &mut len, value.as_raw(), options.to_flag())
         };
         if pointer.is_null() {
             return Err(self.raise_exception());

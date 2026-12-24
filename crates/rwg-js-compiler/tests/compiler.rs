@@ -1,4 +1,4 @@
-use rwg_js_compiler::{Compiler, Mode};
+use rwg_js_compiler::{Compiler, DebugInfo, Mode};
 use rwg_rquickjs::{CatchResultExt, Context, Module, Runtime};
 use rwg_value::bytecode::{Kind, decode};
 
@@ -15,16 +15,76 @@ fn script_compilation_does_not_execute_and_preserves_global_semantics() {
             .catch(&ctx)
             .unwrap();
         assert_eq!(ctx.eval::<i32, _>("result+local").unwrap(), 82);
-        assert_eq!(
-            ctx.eval::<String, _>("greet.toString()").unwrap(),
-            "function greet(name) { return 'Hello '+name; }"
+        assert_eq!(ctx.eval::<String, _>("greet('JS')").unwrap(), "Hello JS");
+        assert!(
+            !ctx.eval::<String, _>("greet.toString()")
+                .unwrap()
+                .contains("return 'Hello '")
         );
     });
 }
 
 #[test]
+fn bytecode_debug_info_controls_sources_and_locations() {
+    assert_eq!(DebugInfo::default(), DebugInfo::Lines);
+    for info in [DebugInfo::None, DebugInfo::Lines, DebugInfo::Full] {
+        let compiler = Compiler::new().unwrap().debug_info(info);
+        check_debug_info(&compiler, info);
+    }
+}
+
+fn check_debug_info(compiler: &Compiler, info: DebugInfo) {
+    let marker = "UNIQUE_COMMENT_IN_NESTED_FUNCTION";
+    let source = r#"function outer() {
+  function inner() { /* UNIQUE_COMMENT_IN_NESTED_FUNCTION */
+    return new Error().stack;
+  }
+  return inner();
+}
+globalThis.trace = outer();
+globalThis.body = outer.toString();"#;
+    assert!(source.contains(marker));
+    for (mode, kind) in [(Mode::Script, Kind::Script), (Mode::Module, Kind::Module)] {
+        let name = "build/unique-trace.js";
+        let bytes = compiler.compile(name, source, mode).unwrap();
+        let contains = |s: &str| bytes.windows(s.len()).any(|w| w == s.as_bytes());
+        assert_eq!(
+            contains(marker),
+            info == DebugInfo::Full,
+            "{mode:?} {info:?}"
+        );
+        assert_eq!(contains(name), info != DebugInfo::None, "{mode:?} {info:?}");
+        let payload = decode(&bytes, kind, rwg_rquickjs::version()).unwrap();
+        let runtime = Runtime::new().unwrap();
+        let context = Context::full(&runtime).unwrap();
+        context.with(|ctx| {
+            // SAFETY: the matching compiler just produced this trusted artifact.
+            match mode {
+                Mode::Script => unsafe { ctx.eval_script_bytecode::<()>(payload) }.unwrap(),
+                Mode::Module => {
+                    let module =
+                        unsafe { Module::load_unresolved(ctx.clone(), "app:///trace.js", payload) }
+                            .unwrap();
+                    module.resolve().unwrap();
+                    let (_, promise) = module.eval().unwrap();
+                    promise.finish::<()>().unwrap();
+                }
+            }
+            let trace: String = ctx.globals().get("trace").unwrap();
+            assert_eq!(
+                trace.contains("trace.js:3"),
+                info != DebugInfo::None,
+                "{mode:?} {info:?}: {trace}"
+            );
+            let body: String = ctx.globals().get("body").unwrap();
+            assert_eq!(body.contains(marker), info == DebugInfo::Full);
+        });
+    }
+}
+
+#[test]
 fn modules_load_without_io_and_use_the_actual_url_in_a_cycle() {
-    let compiler = Compiler::new().unwrap();
+    let compiler = Compiler::new().unwrap().debug_info(DebugInfo::None);
     let a = compiler.compile("build/a.js", "import {get} from './b.js'; export const value=42; export function answer(){return get();}", Mode::Module).unwrap();
     let b = compiler
         .compile(
