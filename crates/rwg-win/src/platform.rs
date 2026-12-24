@@ -8,7 +8,7 @@
 //!   its state is borrowed up the stack - and otherwise borrows it as the
 //!   window procedure does (`win_util`'s contract, ADR-0067). The engine's
 //!   queue runs when every count is back to zero.
-//! - **Waking.** A message-only window is the host's waker: a finished
+//! - **Waking.** A hidden window is the host's waker: a finished
 //!   resource load or a posted task wakes it, and it posts every window
 //!   `WM_APP_RESOURCE_READY`, which pumps that window as before. A window
 //!   message survives a nested modal loop (a window being moved or sized),
@@ -455,6 +455,11 @@ unsafe extern "system" fn message_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    #[cfg(feature = "clipboard-watch")]
+    if msg == windows::Win32::UI::WindowsAndMessaging::WM_CLIPBOARDUPDATE {
+        rwg_engine::window::clipboard_changed();
+        return LRESULT(0);
+    }
     #[cfg(feature = "system-drag-drop")]
     if msg == crate::drag_drop::source::RUN {
         crate::drag_drop::source::run();
@@ -500,7 +505,12 @@ pub fn run() -> Result<()> {
     if !rwg_engine::window::start_loop() {
         return Ok(());
     }
-    platform()?;
+    let _host = platform()?;
+    #[cfg(feature = "clipboard-watch")]
+    // SAFETY: the host owns this HWND on the current thread for the entire loop.
+    unsafe {
+        windows::Win32::System::DataExchange::AddClipboardFormatListener(_host.message)?;
+    }
     rwg_engine::window::run_pending();
     let mut msg = MSG::default();
     // SAFETY: the standard loop on the UI thread
@@ -509,6 +519,11 @@ pub fn run() -> Result<()> {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+    #[cfg(feature = "clipboard-watch")]
+    // SAFETY: unregister the same live host window before leaving the UI loop.
+    unsafe {
+        let _ = windows::Win32::System::DataExchange::RemoveClipboardFormatListener(_host.message);
     }
     #[cfg(feature = "system-dialogs")]
     {
@@ -528,4 +543,32 @@ pub(crate) fn enable(owner: HWND) {
     unsafe {
         let _ = EnableWindow(owner, true);
     }
+}
+
+#[test]
+#[cfg(feature = "clipboard-watch")]
+fn clipboard_update_is_queued_even_while_the_document_is_busy() {
+    use std::cell::Cell;
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_CLIPBOARDUPDATE};
+
+    let host = WinPlatform::new().unwrap();
+    let seen = Rc::new(Cell::new(false));
+    let called = seen.clone();
+    let window = Window::builder()
+        .html("<p>Test</p>")
+        .on_event(rwg_engine::EventKind::ClipboardChange, move |_, _| {
+            called.set(true)
+        })
+        .open();
+    window
+        .with_document(|doc| {
+            // SAFETY: this test owns the hidden host window on this thread.
+            // Simulate the OS notification without reading or writing user data.
+            unsafe { SendMessageW(host.message, WM_CLIPBOARDUPDATE, None, None) };
+            assert!(!seen.get());
+            doc.pump(&mut rwg_engine::CrudeText);
+            assert!(seen.get());
+        })
+        .unwrap();
+    window.close();
 }

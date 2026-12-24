@@ -34,6 +34,32 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::SystemClipboard;
 
+/// An opaque version of the system clipboard. Compare versions for equality
+/// around a deferred read. A version does not keep the offered data alive.
+#[cfg(any(windows, target_os = "macos"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ClipboardVersion(u64);
+
+#[cfg(any(windows, target_os = "macos"))]
+impl ClipboardVersion {
+    /// Read the platform change counter without requesting clipboard contents.
+    /// Windows can defer the increment until a delayed format is rendered.
+    pub fn current() -> Self {
+        #[cfg(windows)]
+        {
+            // SAFETY: the window station counter takes no pointers or handles.
+            Self(
+                unsafe { ::windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+                    .into(),
+            )
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self(objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as u64)
+        }
+    }
+}
+
 /// Why a clipboard call failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipboardError(pub String);

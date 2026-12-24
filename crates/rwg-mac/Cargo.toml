@@ -38,6 +38,7 @@ dispatch2 = "0.3"
 rwg-accesskit-macos = { workspace = true, optional = true }
 
 [features]
+clipboard-watch = ["rwg-engine/clipboard-watch"]
 system-dialogs = ["rwg-engine/system-dialogs"]
 vsync = ["rwg-engine/vsync", "dep:objc2-core-video"]
 system-drag-drop = ["rwg-engine/system-drag-drop"]

@@ -231,9 +231,9 @@ macro_rules! include_js {
 /// installs [`clipboard::system`]'s, and an app may install its own
 /// ([`set_clipboard`], ADR-0081): one for every document of the UI thread.
 pub mod clipboard {
-    #[cfg(any(windows, target_os = "macos"))]
-    pub use rwg_clipboard::SystemClipboard;
     pub use rwg_clipboard::{Clipboard, ClipboardError, MemoryClipboard, system};
+    #[cfg(any(windows, target_os = "macos"))]
+    pub use rwg_clipboard::{ClipboardVersion, SystemClipboard};
 }
 
 /// The Windows host (Win32 window, Direct2D / DirectWrite rendering,

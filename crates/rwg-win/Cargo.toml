@@ -51,6 +51,7 @@ features = [
 ]
 
 [features]
+clipboard-watch = ["rwg-engine/clipboard-watch", "windows/Win32_System_DataExchange"]
 vsync = ["rwg-engine/vsync", "windows/Win32_Graphics_Dxgi", "windows/Win32_System_Power", "windows/Win32_System_SystemServices"]
 table = ["rwg-engine/table", "rwg-accesskit-windows?/table"]
 tree = ["rwg-engine/tree", "rwg-accesskit-windows?/tree"]

@@ -42,6 +42,7 @@ vsync = []
 native-modules = ["script", "rwg-script/native-modules"]
 system-drag-drop = ["rwg-clipboard/data-object", "rwg-script?/system-drag-drop"]
 system-dialogs = ["rwg-script?/system-dialogs"]
+clipboard-watch = []
 animated-gif = ["rwg-image/animated-gif"]
 # Animated WebP playback, independent of GIF and off by default.
 animated-webp = ["rwg-image/animated-webp"]

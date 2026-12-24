@@ -112,6 +112,7 @@ identifiers! {
     CLASS = "class",
     CLEAR_DATA = "clearData",
     CLICK = "click",
+    CLIPBOARDCHANGE = "clipboardchange",
     CLIPBOARD_DATA = "clipboardData",
     CLOSE = "close",
     CLOSEREQUEST = "closerequest",

@@ -214,6 +214,55 @@ fn open(title: &str) -> Window {
     Window::builder().title(title).html("<p>x</p>").open()
 }
 
+#[cfg(feature = "clipboard-watch")]
+#[test]
+fn clipboard_change_reaches_each_live_window_on_its_next_pump() {
+    let a = open("a");
+    let b = open("b");
+    let closed = open("closed");
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    for w in [a, b, closed] {
+        let calls = calls.clone();
+        w.with_document(|doc| {
+            let body = doc.body();
+            doc.on_window(crate::EventKind::ClipboardChange, move |_, e| {
+                assert_eq!(e.target, body);
+                assert!(e.at_window && e.bubbles && !e.cancelable);
+                assert!(matches!(e.data, crate::events::EventData::None));
+                calls.borrow_mut().push(w);
+            });
+        })
+        .unwrap();
+    }
+    a.with_document(|_| window::clipboard_changed()).unwrap();
+    assert!(calls.borrow().is_empty());
+    closed.close();
+    let later = open("later");
+    for w in [a, b, later] {
+        w.with_document(|doc| doc.pump(&mut crate::CrudeText))
+            .unwrap();
+    }
+    assert_eq!(*calls.borrow(), [a, b]);
+}
+
+#[cfg(all(feature = "clipboard-watch", feature = "script"))]
+#[test]
+fn clipboard_change_uses_the_standard_script_event_path() {
+    let w = open("script");
+    w.with_document(|doc| {
+        doc.eval_script(
+            "let seen = 0; window.on('clipboardchange', e => {
+            if (e.currentTarget === window && e.type === 'clipboardchange' && !e.cancelable) seen++;
+        })",
+        )
+        .unwrap();
+        window::clipboard_changed();
+        doc.pump(&mut crate::CrudeText);
+        assert_eq!(doc.eval_script("seen").unwrap(), "1");
+    })
+    .unwrap();
+}
+
 #[test]
 fn a_window_opened_before_the_platform_is_made_once_it_comes() {
     let ready = Rc::new(Cell::new(false));

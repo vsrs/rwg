@@ -117,6 +117,8 @@ const PORTABLE_CRATES: &[&str] = &[
 /// optional part off on its own and all of them off, so code behind a
 /// feature can't leak into a build without it.
 const ENGINE_FEATURE_SETS: &[&str] = &[
+    "clipboard-watch",
+    "clipboard-watch,script",
     "vsync",
     "vsync,script",
     "tree",
@@ -158,6 +160,9 @@ const ENGINE_FEATURE_SETS: &[&str] = &[
 /// with this host's platform feature (`host`: `win` on Windows, `mac` on
 /// macOS), and without it (a crate that opens no window).
 const APP_FEATURE_SETS: &[&str] = &[
+    "clipboard-watch",
+    "host,clipboard-watch",
+    "host,clipboard-watch,script",
     "vsync",
     "host,vsync,script",
     "host,vsync",

@@ -62,6 +62,8 @@ event_kinds! {
     FocusOut = ident::FOCUSOUT,
     Input = ident::INPUT,
     Change = ident::CHANGE,
+    /// The system clipboard changed. Native hosts send this with `clipboard-watch`.
+    ClipboardChange = ident::CLIPBOARDCHANGE,
     Navigate = ident::NAVIGATE,
     GotPointerCapture = ident::GOTPOINTERCAPTURE,
     LostPointerCapture = ident::LOSTPOINTERCAPTURE,

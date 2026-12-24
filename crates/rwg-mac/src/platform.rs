@@ -465,6 +465,30 @@ fn install_menu(mtm: MainThreadMarker, app: &NSApplication) {
     app.setWindowsMenu(Some(&window_menu));
 }
 
+/// One change counter and one timer for the entire application.
+#[cfg(feature = "clipboard-watch")]
+fn watch_clipboard() -> Retained<objc2_foundation::NSTimer> {
+    use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes, NSTimer};
+    use rwg_clipboard::ClipboardVersion;
+    use std::cell::Cell;
+    use std::ptr::NonNull;
+
+    let previous = Cell::new(ClipboardVersion::current());
+    let tick = block2::RcBlock::new(move |_: NonNull<NSTimer>| {
+        let now = ClipboardVersion::current();
+        if previous.replace(now) != now {
+            rwg_engine::window::clipboard_changed();
+        }
+    });
+    // SAFETY: the timer retains the block, which captures only the counter
+    // and runs on the main thread in common run loop modes.
+    unsafe {
+        let timer = NSTimer::timerWithTimeInterval_repeats_block(0.5, true, &tick);
+        NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+        timer
+    }
+}
+
 /// Run the loop until the close policy ends it (ADR-0214): the windows
 /// opened so far show first. Returns at once when there's no window and
 /// the policy wouldn't wait for one.
@@ -479,11 +503,15 @@ pub fn run() -> Result<()> {
         install_menu(mtm, &app);
     }
     platform(mtm);
+    #[cfg(feature = "clipboard-watch")]
+    let watch = watch_clipboard();
     rwg_engine::window::run_pending();
     // a program started from a terminal isn't brought forward on its own
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);
     app.run();
+    #[cfg(feature = "clipboard-watch")]
+    watch.invalidate();
     #[cfg(feature = "system-dialogs")]
     rwg_engine::window::run_pending();
     Ok(())

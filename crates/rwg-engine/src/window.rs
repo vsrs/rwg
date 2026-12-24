@@ -826,6 +826,19 @@ pub fn windows() -> Vec<Window> {
     with(|w| w.live())
 }
 
+/// Notify every live window on this UI thread, without reading clipboard data.
+/// A provider can run a nested message loop during a paste or a delayed read.
+/// Queue the event until the document is available again.
+#[cfg(feature = "clipboard-watch")]
+pub fn clipboard_changed() {
+    for window in windows() {
+        window.post(|doc| {
+            let event = crate::events::Event::new(crate::EventKind::ClipboardChange, doc.body());
+            doc.dispatch_event(event.not_cancelable());
+        });
+    }
+}
+
 /// When the loop ends ([`QuitWhen::MainWindowClosed`] by default).
 pub fn set_quit_when(when: QuitWhen) {
     with(|w| w.quit_when = when);

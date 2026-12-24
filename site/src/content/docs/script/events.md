@@ -133,6 +133,22 @@ document.querySelector("input").on("compositionupdate", event => {
 
 `copy`, `cut`, `paste` - before the operation, cancelable, with `clipboardData`.
 
+Enable the optional `clipboard-watch` Cargo feature to receive
+`clipboardchange` in every open window, including inactive ones. The event
+targets the body, bubbles to the window and cannot be canceled. It carries
+no clipboard contents.
+
+```js
+window.on('clipboardchange', () => {
+    document.querySelector('#status').textContent = 'Clipboard has changed';
+});
+```
+
+In Rust, use `EventKind::ClipboardChange` with `Document::on_window` or
+`WindowBuilder::on_event`. Compare `rwg::clipboard::ClipboardVersion::current()`
+with a saved version before using a deferred clipboard offer. Multiple
+changes can share one notification on macOS.
+
 ### Tooltips
 
 `tooltiprequest` - asked when a tip shows; assign `e.tooltip` or `preventDefault()` ([tooltips](/html/popups/#tooltips)).
