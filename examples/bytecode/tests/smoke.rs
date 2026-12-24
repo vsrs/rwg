@@ -2,6 +2,28 @@ use rwg::resources::AppAssets;
 use rwg::{CrudeText, Document};
 use rwg_example_bytecode::{Assets, Bundle};
 
+#[test]
+fn explicit_debug_info_always_selects_bytecode() {
+    let lines =
+        rwg::include_js!("tests/fixtures/debug.js", script, bytecode = lines).into_response();
+    assert_eq!(
+        lines,
+        rwg::include_js!("tests/fixtures/debug.js", script, bytecode = true).into_response()
+    );
+    let none = rwg::include_js!("tests/fixtures/debug.js", module, bytecode = none).into_response();
+    let full = rwg::include_js!("tests/fixtures/debug.js", script, bytecode = full).into_response();
+    for (response, name, source) in [
+        (none, false, false),
+        (lines, true, false),
+        (full, true, true),
+    ] {
+        assert!(response.bytes.starts_with(b"RWGQJBC\0"));
+        let contains = |s: &str| response.bytes.windows(s.len()).any(|w| w == s.as_bytes());
+        assert_eq!(contains("tests/fixtures/debug.js"), name);
+        assert_eq!(contains("debug fixture body"), source);
+    }
+}
+
 fn settle(doc: &mut Document) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while !doc.is_ready() {

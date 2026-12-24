@@ -201,7 +201,12 @@ pub use rwg_js_macros::{
 };
 
 /// Include JS source in Debug or precompiled bytecode in Release.
-/// Paths are relative to Cargo.toml; script/module mode is explicit.
+/// Paths are relative to Cargo.toml. Choose `script` or `module` explicitly.
+/// `bytecode = false` forces source. `bytecode = true` or `bytecode = lines`
+/// forces bytecode with file and line information, the Release default.
+/// `bytecode = none` forces bytecode without debug information.
+/// `bytecode = full` also embeds the original function bodies in bytecode.
+/// String literals and imports remain visible in every mode.
 #[cfg(feature = "js-macros")]
 #[macro_export]
 macro_rules! include_js {
@@ -215,14 +220,21 @@ macro_rules! include_js {
             $crate::include_js!($path, $mode, bytecode = true)
         }
     }};
-    ($path:literal, script, bytecode = true $(,)?) => {
-        $crate::resources::JsAsset::script_bytecode($crate::__include_js_bytecode!($path, script))
-    };
-    ($path:literal, module, bytecode = true $(,)?) => {
-        $crate::resources::JsAsset::module_bytecode($crate::__include_js_bytecode!($path, module))
+    ($path:literal, $mode:ident, bytecode = true $(,)?) => {
+        $crate::include_js!($path, $mode, bytecode = lines)
     };
     ($path:literal, $mode:ident, bytecode = false $(,)?) => {
         $crate::resources::JsAsset::source($crate::__include_js_source!($path, $mode))
+    };
+    ($path:literal, script, bytecode = $info:ident $(,)?) => {
+        $crate::resources::JsAsset::script_bytecode($crate::__include_js_bytecode!(
+            $path, script, $info
+        ))
+    };
+    ($path:literal, module, bytecode = $info:ident $(,)?) => {
+        $crate::resources::JsAsset::module_bytecode($crate::__include_js_bytecode!(
+            $path, module, $info
+        ))
     };
 }
 

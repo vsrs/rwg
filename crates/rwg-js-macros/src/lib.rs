@@ -1,6 +1,7 @@
 //! Host-side expansion for rwg::include_js!; compilation uses rwg-js-compiler.
 use proc_macro::TokenStream;
 use quote::quote;
+use rwg_js_compiler::DebugInfo;
 use syn::{
     Ident, LitStr, Token,
     parse::{Parse, ParseStream},
@@ -10,13 +11,30 @@ use syn::{
 struct Input {
     path: LitStr,
     mode: Ident,
+    debug_info: DebugInfo,
 }
 impl Parse for Input {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let path = input.parse()?;
         input.parse::<Token![,]>()?;
         let mode = input.parse()?;
-        Ok(Self { path, mode })
+        let debug_info = if input.is_empty() {
+            DebugInfo::default()
+        } else {
+            input.parse::<Token![,]>()?;
+            let info: Ident = input.parse()?;
+            match info.to_string().as_str() {
+                "none" => DebugInfo::None,
+                "lines" => DebugInfo::Lines,
+                "full" => DebugInfo::Full,
+                _ => return Err(syn::Error::new(info.span(), "expected none, lines or full")),
+            }
+        };
+        Ok(Self {
+            path,
+            mode,
+            debug_info,
+        })
     }
 }
 
@@ -61,6 +79,7 @@ fn expand(input: Input, bytecode: bool) -> syn::Result<proc_macro2::TokenStream>
     let compiler =
         rwg_js_compiler::Compiler::new().map_err(|e| syn::Error::new(input.path.span(), e))?;
     let bytes = compiler
+        .debug_info(input.debug_info)
         .compile(&input.path.value(), &source, mode)
         .map_err(|e| syn::Error::new(input.path.span(), e))?;
     let bytes = proc_macro2::Literal::byte_string(&bytes);
