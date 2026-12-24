@@ -77,6 +77,8 @@ ua-themes = ["rwg-engine/ua-themes"]
 # `rquickjs`, the bindings): a fixed, native-behaviour-only UI builds with
 # `default-features = false` and leaves it out (ADR-0197).
 script = ["rwg-engine/script"]
+# Omit debug information from built-in JS only, when scripting is enabled.
+script-js-debug-none = ["rwg-engine/script-js-debug-none"]
 # `<textarea>` as a multi-line editor with highlighting and marks
 # (ADR-0141). On by default; off, a `<textarea>` is an ordinary element
 # whose text shows and nothing edits (ADR-0197).

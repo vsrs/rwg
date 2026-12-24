@@ -3,6 +3,18 @@ use rwg_rquickjs::qjs;
 use std::{ffi::CString, time::Instant};
 
 #[test]
+fn builtin_debug_policy_is_independent_of_application_bytecode() {
+    let builtin = include_bytes!(concat!(env!("OUT_DIR"), "/kbd.js.qbc"));
+    let app = rwg_js_macros::include_js_bytecode!("src/kbd.js", script);
+    let has_location = |bytes: &[u8]| bytes.windows(6).any(|s| s == b"kbd.js");
+    assert_eq!(
+        has_location(builtin),
+        !cfg!(feature = "script-js-debug-none")
+    );
+    assert!(has_location(app));
+}
+
+#[test]
 fn bytecode_macro_is_usable_without_the_engine_or_resource_facade() {
     const CODE: &[u8] = rwg_js_macros::include_js_bytecode!("src/kbd.js", script);
     const SOURCE: &str = rwg_js_macros::include_js_source!("src/kbd.js", script);

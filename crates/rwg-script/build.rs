@@ -1,8 +1,15 @@
-use rwg_js_compiler::{Compiler, Mode};
+use rwg_js_compiler::{Compiler, DebugInfo, Mode};
 use std::{env, fs, path::PathBuf};
 
 fn main() {
-    let compiler = Compiler::new().expect("create builtin JS compiler");
+    let info = if cfg!(feature = "script-js-debug-none") {
+        DebugInfo::None
+    } else {
+        DebugInfo::Lines
+    };
+    let compiler = Compiler::new()
+        .expect("create builtin JS compiler")
+        .debug_info(info);
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut files = vec!["prelude.js", "kbd.js"];
     if env::var_os("CARGO_FEATURE_SYSTEM_DRAG_DROP").is_some()

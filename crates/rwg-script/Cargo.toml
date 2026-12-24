@@ -19,6 +19,7 @@ workspace = true
 features = ["loader"]
 
 [features]
+script-js-debug-none = []
 vtree = []
 native-modules = ["dep:linkme", "dep:rwg-geom"]
 system-drag-drop = []

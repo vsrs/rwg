@@ -57,6 +57,7 @@ tree = ["rwg-dom/tree", "rwg-css/tree", "rwg-paint/tree", "rwg-layout/tree"]
 # Async source-backed trees include the authored control.
 vtree = ["tree", "rwg-paint/vtree", "rwg-dom/vtree", "rwg-css/vtree", "rwg-script?/vtree"]
 script = ["dep:rwg-script"]
+script-js-debug-none = ["rwg-script?/script-js-debug-none"]
 # Every UA theme built in, `Document::set_ua_theme` (ADR-0256).
 ua-themes = ["rwg-css/ua-themes"]
 # The accessibility tree (ADR-0201): `Document::accessibility_tree` and

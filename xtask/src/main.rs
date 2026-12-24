@@ -160,6 +160,8 @@ const ENGINE_FEATURE_SETS: &[&str] = &[
 /// with this host's platform feature (`host`: `win` on Windows, `mac` on
 /// macOS), and without it (a crate that opens no window).
 const APP_FEATURE_SETS: &[&str] = &[
+    "script-js-debug-none",
+    "host,script,script-js-debug-none",
     "clipboard-watch",
     "host,clipboard-watch",
     "host,clipboard-watch,script",
@@ -268,6 +270,7 @@ fn check_features() -> i32 {
         ("rwg-css", "grid"),
         ("rwg-script", ""),
         ("rwg-script", "textarea"),
+        ("rwg-script", "script-js-debug-none"),
     ] {
         run(
             &format!("{package} tests [{features}]"),
