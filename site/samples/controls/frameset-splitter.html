@@ -11,13 +11,13 @@ hover: #grip
     splitter {
       width: 3px;
       background-color: #d9dfd3;
-      &:hover, &:active { background-color: #2f7d55; }
+      &:hover, &:active, &:focus-visible { background-color: #2f7d55; }
     }
   }
   :root:dark .panes {
     border-color: #3d3d3d;
     splitter { background-color: #2c4136; }
-    splitter:hover, splitter:active { background-color: #6fd39b; }
+    splitter:hover, splitter:active, splitter:focus-visible { background-color: #6fd39b; }
   }
 </style>
 <frameset class="panes" cols="40%, *">

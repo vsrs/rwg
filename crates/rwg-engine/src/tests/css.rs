@@ -1621,6 +1621,86 @@ fn system_colors_are_the_hosts() {
 
 // --- UA themes (ADR-0256) -------------------------------------------------------
 
+#[test]
+fn keyboard_focus_rings_are_for_buttons_inputs_selects_and_links() {
+    use rwg_css::{properties::BorderStyle, ua::Theme};
+
+    for theme in [Theme::Windows, Theme::Mac] {
+        for dark in [false, true] {
+            let mut doc = Document::new();
+            doc.set_ua_theme(theme);
+            doc.set_dark_mode(dark);
+            doc.load_html(
+                "<button>Go</button><button type=split>More</button>
+                 <button type=radio>A</button><button type=checkbox>B</button>
+                 <input type=text><input type=password><input type=checkbox><input type=radio>
+                 <select><option>One</option></select><a href='#'>Link</a>
+                 <a tabindex=0>Anchor</a><div tabindex=0>Custom</div><textarea></textarea>",
+            );
+            doc.pump(&mut m());
+            for (selector, expected) in [
+                ("button, input, select, a[href]", BorderStyle::Solid),
+                ("a[tabindex], div[tabindex], textarea", BorderStyle::None),
+            ] {
+                for id in doc.query_all(selector) {
+                    doc.set_focus(Some(id), true);
+                    doc.pump(&mut m());
+                    assert_eq!(doc.focused(), Some(id));
+                    assert_eq!(
+                        doc.computed_style(id).unwrap().rare().outline_style,
+                        expected,
+                        "{theme:?}, dark={dark}, {selector}, {id:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn keyboard_focus_highlights_a_splitter_like_hover_without_an_outline() {
+    use rwg_css::{properties::BorderStyle, ua::Theme};
+
+    for theme in [Theme::Windows, Theme::Mac] {
+        for dark in [false, true] {
+            let mut doc = Document::new();
+            doc.set_ua_theme(theme);
+            doc.set_dark_mode(dark);
+            doc.set_viewport(Size::new(400., 200.));
+            doc.load_html(
+                "<frameset cols='*, *'><div>left</div><splitter><button>right</button></frameset>",
+            );
+            doc.pump(&mut m());
+            let grip = doc.query("splitter").unwrap();
+            let style = |doc: &Document| doc.computed_style(grip).unwrap();
+            let idle = style(&doc).background_color;
+            doc.set_state(grip, StateKind::Hover, true);
+            doc.pump(&mut m());
+            let hover = style(&doc).background_color;
+            assert_ne!(hover, idle, "{theme:?}, dark={dark}");
+            doc.set_state(grip, StateKind::Hover, false);
+            doc.key_down(NamedKey::Tab, Code::Tab, Modifiers::default(), false);
+            doc.pump(&mut m());
+            assert_eq!(doc.focused(), Some(grip));
+            assert_eq!(
+                style(&doc).background_color,
+                hover,
+                "{theme:?}, dark={dark}"
+            );
+            assert_eq!(style(&doc).rare().outline_style, BorderStyle::None);
+
+            let button = doc.query("button").unwrap();
+            doc.set_focus(Some(button), true);
+            doc.pump(&mut m());
+            assert_eq!(style(&doc).background_color, idle);
+            assert_eq!(
+                doc.computed_style(button).unwrap().rare().outline_style,
+                BorderStyle::Solid
+            );
+        }
+    }
+}
+
 /// Every theme's sheets - light and dark - parse with nothing dropped.
 #[test]
 fn every_ua_theme_parses_cleanly() {

@@ -35,11 +35,11 @@ import Shot from '../../../components/Shot.astro';
 
 ## Styling
 
-The UA sheet makes a splitter a 5px strip with a `col-resize`/`row-resize` cursor and a hover/active highlight - all ordinary CSS:
+The UA sheet gives a splitter a 5px strip and a `col-resize` or `row-resize` cursor. Keyboard focus uses the hover color without an outline. When styling the strip, give both states the same highlight.
 
 ```css
 frameset > splitter { width: 7px; background-color: #e1e4e8; }
-frameset > splitter:hover { background-color: #0969da; }
+frameset > splitter:hover, frameset > splitter:focus-visible { background-color: #0969da; }
 ```
 
 Pair panes with [container queries and `cq*` units](/css/values/#lengths) so a component inside a resizable pane adapts to the pane, not the window.

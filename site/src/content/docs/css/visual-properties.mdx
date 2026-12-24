@@ -14,7 +14,9 @@ import Shot from '../../../components/Shot.astro';
 
 ## Outline
 
-`outline`, `outline-width` / `-style` / `-color` / `-offset` - a real ring outside the border that doesn't affect layout; `auto` = `solid`. This is the focus ring the UA sheet uses.
+`outline` draws a ring outside the border without affecting layout. Set its parts with `outline-width`, `outline-style`, `outline-color` and `outline-offset`. The style `auto` renders as `solid`.
+
+The UA sheet draws a keyboard focus ring on `button`, `input`, `select` and `a[href]`. Splitters use their hover color. Give custom controls a visible focus indicator with `:focus-visible`.
 
 ## Backgrounds
 

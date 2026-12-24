@@ -37,7 +37,10 @@ a {
 /* The keyboard focus ring (ADR-0056): AppKit's - the focus colour, a
    translucent accent, around the control. A mouse click rings nothing
    but a text field, which AppKit rings whenever it has the focus. */
-:focus-visible:not(textarea) { outline: 3px solid sys-color(focusring); outline-offset: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible, a[href]:focus-visible {
+    outline: 3px solid sys-color(focusring);
+    outline-offset: 0;
+}
 
 hr { height: 1px; background-color: rgba(0, 0, 0, 0.1); margin: 0.5em 0; border: none; }
 fieldset { border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; }
@@ -317,4 +320,5 @@ splitter {
     width: 5px;
     cursor: col-resize;
     background-color: rgba(0, 0, 0, 0.1);
+    &:hover, &:focus-visible { background-color: AccentColor; }
 }

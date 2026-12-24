@@ -81,11 +81,8 @@ fn removed_dirty_subtrees_repaint_page_and_surviving_views() {
 
 #[test]
 fn tab_focus_shows_a_real_outline_on_button_hyperlink_and_checkbox() {
-    // ADR-0056: the UA sheet's generic `:focus-visible { outline: ... }`
-    // must actually reach the display list for every natively-focusable
-    // control -- not just the input/textarea/button `:focus` border-
-    // color highlight that already existed, which never covered
-    // hyperlinks or checkboxes at all.
+    // The UA keyboard outline must reach the display list for links and
+    // checkboxes as well as ordinary buttons (ADR-0056).
     let mut doc = Document::new();
     doc.set_viewport(Size::new(300.0, 100.0));
     doc.load_html(

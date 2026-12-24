@@ -42,7 +42,7 @@ Options: `{ window: true, title }` opens the dialog in its own OS window (below)
 
 - **Immediate:** `open` is set in the same script turn.
 - **The page under it is inert** (as [`inert`](/html/elements/)): pointer events pass nothing through, Tab cycles inside the dialog, clicking the page doesn't move focus out.
-- **Focus** moves into the dialog after the script turn: the first `[autofocus]`, else the first focusable element, else the dialog itself. The focus ring shows if the last input was the keyboard.
+- **Focus** moves into the dialog after the script turn. It goes to the first `[autofocus]` element, then falls back to the first focusable element or the dialog itself. Buttons, inputs, selects and links show a focus ring when the last input was the keyboard.
 - **Esc** presses the dialog's `role=cancel` button. Without one, the dialog gets a cancelable `cancel` event (`preventDefault()` keeps it open), then closes.
 - **Closing** (`close()`, Esc, removing `open` from outside) returns focus to the element focused at open time (if it still exists), then fires `close` (does not bubble).
 - **Stacking:** a modal opened over another makes the lower one inactive; Esc closes only the top one.

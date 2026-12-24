@@ -35,14 +35,12 @@ a {
     &:hover { color: #084298; }
 }
 
-/* Generic keyboard-focus ring (ADR-0056): real `outline`, not a border hack
-   -- paint-only, never affects layout. `:focus-visible` (not `:focus`) so a
-   mouse click doesn't ring anything. Textareas use their caret and selection
-   as the focus indication; single-line text inputs additionally get an
-   any-focus border-color highlight below regardless of input method, the
-   same accent colour, since a caret-ready field conventionally shows *some*
-   indicator no matter how focus was acquired. */
-:focus-visible:not(textarea) { outline: 2px solid #0a58ca; outline-offset: 2px; }
+/* Keyboard focus (ADR-0056). Textareas use the caret and selection.
+   Splitters use their hover color. Custom controls can style :focus-visible. */
+button:focus-visible, input:focus-visible, select:focus-visible, a[href]:focus-visible {
+    outline: 2px solid #0a58ca;
+    outline-offset: 2px;
+}
 
 hr { height: 1px; background-color: #cccccc; margin: 0.5em 0; border: none; }
 fieldset { border: 1px solid #d0d0d0; border-radius: 4px; }
@@ -300,5 +298,5 @@ splitter {
     width: 5px;
     cursor: col-resize;
     background-color: #d0d7de;
-    &:hover, &:active { background-color: #0969da; }
+    &:hover, &:active, &:focus-visible { background-color: #0969da; }
 }
