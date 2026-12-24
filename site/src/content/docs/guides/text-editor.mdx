@@ -171,6 +171,7 @@ rwg::Window::builder()
 ```css
 textarea line.heading { font-weight: 700; }
 textarea run.keyword { color: #569cd6; }
+textarea run.search { background-color: #fff3a0; }
 textarea run.error { text-decoration: underline wavy #f14c4c; }
 ```
 
@@ -181,6 +182,8 @@ How the editor runs a highlighter, from either language:
 - **In batches** between frames, so a long document doesn't block typing.
 
 `textarea line.<class>` and `textarea run.<class>` are [virtual parts](/native/virtual-parts/): style them with ordinary CSS, including themes and media queries. Runs inherit from their line.
+
+A `line` background spans the editor width. A `run` background follows the marked text across soft wraps. For example, a search hit can keep its keyword color while the editor paints the search background behind the user's selection.
 
 ## Marks and inline widgets
 

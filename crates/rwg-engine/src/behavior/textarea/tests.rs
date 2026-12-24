@@ -755,6 +755,59 @@ const MARK_CSS: &str = "textarea run.err{color:#ff0000}\
                         textarea inline.fold{background-color:#dddddd}";
 
 #[test]
+fn run_background_stops_at_the_mark_and_keeps_the_syntax_color() {
+    let (mut d, t) = doc("<style>textarea run.hit { background-color: #00ff00 }
+                textarea run.kw { color: #ff0000 }</style>
+         <textarea id=t>abKEYcd</textarea>");
+    d.set_marks(t, "syntax", None, vec![Mark::style(2..5, "kw")]);
+    d.set_marks(t, "search", None, vec![Mark::style(2..5, "hit")]);
+    d.pump(&mut crate::CrudeText);
+    let hits = |d: &Document| {
+        d.display_list()
+            .cmds()
+            .iter()
+            .filter_map(|c| match c {
+                DrawCmd::FillRect { rect, color } if *color == Color::rgb(0, 255, 0) => Some(*rect),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let rects = hits(&d);
+    assert_eq!(rects.len(), 1);
+    assert!((rects[0].x - 2. * 5.2).abs() < 0.1, "{rects:?}");
+    assert!((rects[0].w - 3. * 5.2).abs() < 0.1, "{rects:?}");
+    assert!(colored(&d).contains(&("KEY".into(), RED)));
+    d.set_marks(t, "search", None, Vec::new());
+    d.pump(&mut crate::CrudeText);
+    assert!(hits(&d).is_empty());
+}
+
+#[test]
+fn wrapped_run_backgrounds_paint_below_the_selection() {
+    let (mut d, t) = doc("<style>textarea run.hit { background-color: #00ff00 }
+                textarea::selection { background-color: #ff0000 }</style>
+         <textarea id=t>123456789012345678901234567890</textarea>");
+    d.set_marks(t, "search", None, vec![Mark::style(3..26, "hit")]);
+    d.invoke(t, "setSelectionRange", &[Value::Int(7), Value::Int(10)]);
+    d.pump(&mut crate::CrudeText);
+    let mut hits = Vec::new();
+    let mut selection = None;
+    for (i, cmd) in d.display_list().cmds().iter().enumerate() {
+        if let DrawCmd::FillRect { rect, color } = cmd {
+            if *color == Color::rgb(0, 255, 0) {
+                hits.push((i, *rect));
+            } else if *color == RED {
+                selection = Some(i);
+            }
+        }
+    }
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert!(hits[0].1.y < hits[1].1.y);
+    assert!((hits[0].1.w + hits[1].1.w - 23. * 5.2).abs() < 0.1);
+    assert!(hits[1].0 < selection.expect("selection fill"));
+}
+
+#[test]
 fn marks_set_for_an_older_version_land_where_the_text_moved() {
     let (mut d, t) = doc(&format!(
         "<style>{MARK_CSS}</style><textarea id=t>let x = 1;</textarea>"

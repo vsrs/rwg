@@ -252,8 +252,7 @@ impl TextArea {
                 shaped: Vec::new(),
                 item_at: smallvec::SmallVec::new(),
                 height: 0.0,
-                bg: None,
-                border: None,
+                fills: smallvec::SmallVec::new(),
                 ox: 0.0,
                 widgets: Vec::new(),
                 pieces: smallvec::SmallVec::new(),
@@ -431,9 +430,31 @@ impl TextArea {
                 r.baseline += oy;
             }
         }
+        let inner_h = il.size.h.max(self.line_h);
+        let mut fills = smallvec::SmallVec::new();
+        let height = if boxed {
+            let box_h = pt + inner_h + pb;
+            if line_style.background_color.a > 0 {
+                fills.push((
+                    Rect::new(0.0, mt, self.text_w, box_h),
+                    line_style.background_color,
+                ));
+            }
+            if bl > 0.0 {
+                fills.push((Rect::new(0.0, mt, bl, box_h), line_style.border_color.left));
+            }
+            mt + box_h + mb
+        } else {
+            inner_h
+        };
         // carets and hits walk the fragments and widgets in item order
         let mut pieces: smallvec::SmallVec<[Piece; 4]> = smallvec::SmallVec::new();
         for (fi, f) in il.fragments.iter().enumerate() {
+            // Unmarked text shares the line style, whose background is
+            // already painted. A run can have one fragment per wrapped row.
+            if !Rc::ptr_eq(&f.style, &line_style) && f.style.background_color.a > 0 {
+                fills.push((f.rect, f.style.background_color));
+            }
             let at = item_at.get(f.item as usize).copied().unwrap_or(0);
             pieces.push(Piece {
                 item: f.item,
@@ -461,25 +482,12 @@ impl TextArea {
         if !pieces.is_sorted_by_key(|p| (p.item, p.a)) {
             pieces.sort_unstable_by_key(|p| (p.item, p.a));
         }
-        let inner_h = il.size.h.max(self.line_h);
-        let (height, bg, border) = if boxed {
-            let box_h = pt + inner_h + pb;
-            let bx = Rect::new(0.0, mt, self.text_w, box_h);
-            let bg =
-                (line_style.background_color.a > 0).then_some((bx, line_style.background_color));
-            let border =
-                (bl > 0.0).then(|| (Rect::new(0.0, mt, bl, box_h), line_style.border_color.left));
-            (mt + box_h + mb, bg, border)
-        } else {
-            (inner_h, None, None)
-        };
         LineView {
             il,
             shaped,
             item_at,
             height,
-            bg,
-            border,
+            fills,
             ox,
             widgets,
             pieces,

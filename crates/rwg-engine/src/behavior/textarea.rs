@@ -148,9 +148,8 @@ struct LineView {
     item_at: smallvec::SmallVec<[usize; 4]>,
     /// the margin box's height
     height: f32,
-    /// the `line` box's background and left border, line-relative
-    bg: Option<(Rect, rwg_value::Color)>,
-    border: Option<(Rect, rwg_value::Color)>,
+    /// Line background, left border and run backgrounds, below selection.
+    fills: smallvec::SmallVec<[(Rect, rwg_value::Color); 2]>,
     /// the left edge of the line's text (its box's border and padding)
     ox: f32,
     /// the widgets in the line; an atom's key is its index here
@@ -871,10 +870,7 @@ impl Behavior for TextArea {
                 Some((line, v)) if *line == i => Some(v),
                 _ => self.views.get(&i),
             };
-            for (r, color) in v
-                .into_iter()
-                .flat_map(|v| v.bg.iter().chain(v.border.iter()))
-            {
+            for (r, color) in v.into_iter().flat_map(|v| &v.fills) {
                 ctx.canvas.fill_rect(
                     r.translate(Point::new(c.x - self.scroll_x, c.y + y)),
                     *color,
