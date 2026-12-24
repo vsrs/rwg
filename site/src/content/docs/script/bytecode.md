@@ -1,6 +1,6 @@
 ---
 title: Precompiled JavaScript
-description: Compile JS and JSX during a Rust build, serve versioned bytecode through host resources, and package assets with rust-embed.
+description: Compile JS and JSX during a Rust build, choose which debug information to keep, and serve bytecode through host resources.
 ---
 
 rwg can load JavaScript and JSX as source text or precompiled QuickJS bytecode.
@@ -32,19 +32,63 @@ Paths are relative to the application's `Cargo.toml`. The macro returns a
 `JsAsset`; call `.into_response()` when serving it from an [`AppAssets` bundle](/guides/external-assets/#register-app-assets)
 or another host resource handler. The result includes the correct content type.
 
-In Debug, the default is compile-time source inclusion, like `include_str!`.
-The binary does not need the original file at runtime; changing that included
-source requires rebuilding Rust. In Release, the macro compiles and includes
-bytecode. Override the choice explicitly:
+In Debug, the macro embeds source like `include_str!`. In Release, it embeds
+bytecode with file and line information. Rebuild the application after editing
+the file. Neither profile needs the original file at runtime.
 
 ```rust
 let compiled = rwg::include_js!("assets/widget.js", module, bytecode = true);
 let source = rwg::include_js!("assets/startup.js", script, bytecode = false);
 ```
 
-`true` compiles in either profile; `false` includes source in either profile.
+`true` compiles in either profile. `false` includes source in either profile.
 The profile default follows the consuming crate's `debug_assertions` setting.
 The `.js` extension alone does not identify classic scripts versus modules.
+
+## Choose debug information
+
+First choose whether to compile the file. For compiled files, choose how
+much information QuickJS should keep for debugging. The same rules apply to
+classic scripts, modules and JSX.
+
+| `include_js!` option | `rwg_js_compiler::DebugInfo` | File, line and column | Original function source |
+| --- | --- | --- | --- |
+| `bytecode = lines` or `true` | `Lines` (default) | Yes | No |
+| `bytecode = none` | `None` | No | No |
+| `bytecode = full` | `Full` | Yes | Yes |
+
+All three named options force precompilation, even in a Debug build.
+
+```rust
+let small = rwg::include_js!("assets/startup.js", script, bytecode = none);
+let traced = rwg::include_js!("assets/widget.js", module, bytecode = lines);
+let inspectable = rwg::include_js!("assets/widget.js", module, bytecode = full);
+```
+
+Use **Lines** for stack traces that point to the failing line. Choose **None**
+when reducing the artifact size matters more than locating errors. Use **Full**
+when code calls `Function.prototype.toString()` to read a function's original
+body. QuickJS still executes precompiled bytecode in Full mode. To have
+QuickJS parse source at runtime, use `bytecode = false`.
+
+None removes the build filename and position data from the bytecode.
+Identifiers, literal strings and import specifiers can still appear in it.
+The host still needs resource paths to serve files, and modules still receive
+their [runtime URLs](#modules-keep-their-urls).
+
+### Built-in scripts
+
+rwg precompiles its own scripts with Lines in both Debug and Release.
+To omit their debug information, enable the optional feature on `rwg`.
+
+```toml
+[dependencies]
+rwg = { version = "{{rwgVersion}}", features = ["script-js-debug-none"] }
+```
+
+`script-js-debug-none` applies only to rwg's built-in scripts. Application
+scripts keep the settings selected by the macro or compiler. If you disable
+default features, enable `script` separately to include the JavaScript runtime.
 
 ## Prepare a directory
 
@@ -96,6 +140,25 @@ Default Debug leaves JS as source; default Release compiles selected JS.
 `.bytecode(true)` enables compilation in either profile and `.bytecode(false)`
 disables it. The automatic choice follows the consuming target's
 `debug_assertions` configuration, including custom Cargo profiles.
+
+Use `.debug_info(...)` to change what the compiler retains for every selected
+script and module in a directory. This option leaves the choice of source or
+bytecode alone. For example, to compile in both profiles and omit locations,
+use the following in `build.rs`.
+
+```rust
+use rwg_js_compiler::{Assets, DebugInfo};
+
+fn main() {
+    Assets::new("assets")
+        .scripts("scripts/**/*.js")
+        .modules("modules/**/*.js")
+        .bytecode(true)
+        .debug_info(DebugInfo::None)
+        .prepare("MY_APP_ASSETS")
+        .unwrap();
+}
+```
 
 The metadata records its format version, the absolute original directory,
 selection/filter patterns, the effective compilation mode and a sorted table
@@ -166,9 +229,9 @@ add a direct dependency:
 rust-embed = { version = "8", features = ["debug-embed"] }
 ```
 
-This is independent of
-`.bytecode(...)`: `debug-embed` alone embeds source; `.bytecode(true)` alone in
-Debug makes rust-embed read the prepared bytecode files from disk.
+In Debug, `debug-embed` alone embeds source. With `.bytecode(true)` alone,
+rust-embed reads prepared bytecode files from disk. Storage does not change
+the [debug information](#choose-debug-information) inside those files.
 
 | Build | JS compilation | Resource storage |
 | --- | --- | --- |
@@ -193,14 +256,16 @@ preparation does not add automatic live reload of an already running page.
 The compiler can be used by another packaging system:
 
 ```rust
-use rwg_js_compiler::{Compiler, Mode};
+use rwg_js_compiler::{Compiler, DebugInfo, Mode};
 
-let compiler = Compiler::new()?;
+let compiler = Compiler::new()?.debug_info(DebugInfo::Full);
 let bytes = compiler.compile("counter.js", source, Mode::Module)?;
 compiler.compile_to_file("assets/startup.js", output, Mode::Script)?;
 ```
 
-Reuse a compiler for multiple files. At runtime the host returns
+Omit `.debug_info(...)` for the default Lines mode. The same setting applies
+to `compile`, `compile_file` and `compile_to_file`. Reuse a compiler for
+multiple files. At runtime the host returns
 `Response::module_bytecode(bytes)` or `Response::script_bytecode(bytes)`.
 The corresponding content types are `application/x-rwg-quickjs-module` and
 `application/x-rwg-quickjs-script`. Sources continue through the ordinary text
@@ -250,7 +315,9 @@ Neither API adds a persistent per-file compilation cache.
 For lower-level libraries, `rwg-js-macros` also exposes
 `include_js_bytecode!(path, script_or_module)` returning versioned bytes and
 `include_js_source!(path, script_or_module)` returning source. These work without
-the `rwg` facade; use the literal keyword `script` or `module` as the second argument.
+the `rwg` facade. Use the literal keyword `script` or `module` as the second
+argument. The bytecode macro accepts an optional third argument, for example
+`rwg_js_macros::include_js_bytecode!("assets/widget.js", module, none)`.
 
 ## Runnable example
 

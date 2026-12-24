@@ -66,7 +66,7 @@ rwg::register_scheme(AppSchemeHandler::new(Assets));
 
 The handler receives the URL path without a leading slash. Return `None` for a missing asset. `Response` carries bytes and an optional content type; versioned script and module bytecode use distinct executable content types.
 
-For a directory of assets, the `rust-embed` integration avoids maintaining a large `match` by hand. Precompiled JavaScript can also be served from the same bundle; see [Precompiled JavaScript](/script/bytecode/).
+For a directory of assets, the `rust-embed` integration avoids maintaining a large `match` by hand. The same bundle can serve [precompiled JavaScript](/script/bytecode/). Choose [debug information](/script/bytecode/#choose-debug-information) when compiling the scripts. The handler serves all three modes the same way.
 
 Other URL schemes use the same document model:
 

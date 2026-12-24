@@ -6,8 +6,10 @@ description: Resource loading in rwg - scheme handlers, the app:// bundle, the s
 Documents load more than HTML: stylesheets, scripts, images, fonts-to-come. All of it goes through one pipeline on the host: **scheme handlers** resolve URLs to bytes off the UI thread, results land in a **shared cache**, and documents pick them up at the next frame. The host-services overview is in [documents and the host](/concepts/documents-and-host/).
 
 Scripts may be served as source or versioned QuickJS bytecode through this same
-pipeline. See [precompiled JavaScript](/script/bytecode/) for build helpers,
-single-file macros and a rust-embed adapter with disk-backed Debug resources.
+pipeline. The [debug information setting](/script/bytecode/#choose-debug-information)
+affects the contents of the bytecode. Resource URLs and content types stay
+the same across all three modes. See [precompiled JavaScript](/script/bytecode/)
+for build helpers, single-file macros and directory packaging.
 
 ## Scheme handlers
 
