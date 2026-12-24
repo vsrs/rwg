@@ -2,6 +2,76 @@
 
 use super::*;
 
+#[test]
+fn removing_the_target_keeps_it_readable_until_window_bubbles() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=list><div id=row><button id=b>old</button></div><i id=other></i></div>");
+    doc.pump(&mut m());
+    let list = doc.query("#list").unwrap();
+    let row = doc.query("#row").unwrap();
+    let b = doc.query("#b").unwrap();
+    let other = doc.query("#other").unwrap();
+    doc.on(list, EventKind::KeyDown, move |ctx, event| {
+        event.prevent_default();
+        ctx.d.el_set_text_content(list, "new");
+        assert_eq!(ctx.dom().parent(row), None);
+        assert!(ctx.dom().get(other).is_none());
+    });
+    doc.on_window(EventKind::KeyDown, move |ctx, event| {
+        assert_eq!(event.target, b);
+        assert_eq!(ctx.dom().parent(b), Some(row));
+        assert_eq!(ctx.dom().get_attribute(event.target, "id"), Some("b"));
+        ctx.set_attribute(list, "seen", "yes");
+    });
+    assert!(doc.dispatch_dom_event(b, EventKind::KeyDown));
+    assert_eq!(doc.dom().get_attribute(list, "seen"), Some("yes"));
+    assert!(doc.dom().get(b).is_none() && doc.dom().get(row).is_none());
+}
+
+#[test]
+fn capture_replacement_keeps_the_target_until_propagation_stops() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=list><button id=b>old</button></div>");
+    doc.pump(&mut m());
+    let list = doc.query("#list").unwrap();
+    let b = doc.query("#b").unwrap();
+    doc.add_listener(list, EventKind::Click, true, move |ctx, _| {
+        ctx.d
+            .el_replace_children_with_html(list, "<button id=new>new</button>");
+    });
+    doc.on(b, EventKind::Click, move |ctx, e| {
+        assert_eq!(ctx.dom().parent(b), None);
+        assert_eq!(ctx.dom().get_attribute(b, "id"), Some("b"));
+        e.stop_propagation();
+        ctx.post(move |doc| {
+            assert!(doc.dom().get(b).is_none());
+            doc.set_attribute(list, "seen", "yes");
+        });
+    });
+    doc.on_window(EventKind::Click, |_, _| panic!("propagation stopped"));
+    doc.dispatch_dom_event(b, EventKind::Click);
+    assert_eq!(doc.dom().get_attribute(list, "seen"), Some("yes"));
+    assert!(doc.query("#new").is_some());
+}
+
+#[test]
+fn a_target_reinserted_during_dispatch_keeps_its_listeners() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=old><button id=b>old</button></div><div id=new></div>");
+    doc.pump(&mut m());
+    let old = doc.query("#old").unwrap();
+    let new = doc.query("#new").unwrap();
+    let b = doc.query("#b").unwrap();
+    doc.on(b, EventKind::Click, move |ctx, _| ctx.d.el_remove_node(b));
+    doc.on(old, EventKind::Click, move |ctx, _| {
+        ctx.d.el_append_child(new, b)
+    });
+    doc.on(b, EventKind::KeyDown, |_, e| e.prevent_default());
+    doc.dispatch_dom_event(b, EventKind::Click);
+    assert_eq!(doc.dom().parent(b), Some(new));
+    assert!(doc.dispatch_dom_event(b, EventKind::KeyDown));
+}
+
 // --- review2 P0: one lifecycle for every structural DOM mutation --------
 
 #[cfg(feature = "script")]

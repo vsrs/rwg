@@ -792,8 +792,9 @@ impl crate::Document {
     }
 
     /// Dispatch `event` to `event.target` with full capture -> target -> bubble
-    /// propagation. Returns `true` if a listener called `prevent_default()` -
-    /// the caller should then skip the default action.
+    /// propagation. The target stays readable along the original path even
+    /// if a listener removes it. Returns `true` if a listener called
+    /// `prevent_default()` and the caller should skip the default action.
     pub fn dispatch_event(&mut self, event: Event) -> bool {
         self.dispatch(event).default_prevented
     }
@@ -801,13 +802,16 @@ impl crate::Document {
     /// [`dispatch_event`](Self::dispatch_event), handing the event back -
     /// for a payload listeners may change (a clipboard event's text).
     pub(crate) fn dispatch(&mut self, mut event: Event) -> Event {
-        let popup_activation = self.inner.borrow().popup_activation(&event);
-        let (path, doc_node) = {
-            let d = self.inner.borrow();
-            match event_path(&d.dom, event.target) {
-                Some(p) => (p, d.dom.document()),
-                None => return event,
-            }
+        let (path, doc_node, popup_activation) = {
+            let mut d = self.inner.borrow_mut();
+            let Some(path) = event_path(&d.dom, event.target) else {
+                return event;
+            };
+            // Listener work that can re-enter dispatch is queued until after
+            // this walk. Keep the target alive through the window step too.
+            debug_assert!(d.dispatch_target.is_none());
+            d.dispatch_target = Some(event.target);
+            (path, d.dom.document(), d.popup_activation(&event))
         };
         let target = event.target;
         let last = path.len() - 1;
@@ -858,6 +862,7 @@ impl crate::Document {
                 event.at_window = false;
             }
         }
+        self.inner.borrow_mut().finish_event_walk();
         // behavior actions queued via `BehaviorCtx::post{,_default_action}`
         // (ADR-0031) - default actions skipped if a listener prevented default
         self.drain_deferred(event.default_prevented);

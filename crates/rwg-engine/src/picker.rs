@@ -200,10 +200,7 @@ impl DocInner {
         let instance = picker.instance;
         self.end_popup_view(instance);
         if remove_root && self.dom.get(instance.root).is_some() {
-            let mut doomed = self.dom.descendants(instance.root);
-            doomed.push(instance.root);
-            self.reap_nodes(&doomed);
-            self.dom.remove(instance.root);
+            self.remove_dom_subtree(instance.root);
         }
         if self.dom.get(instance.owner).is_some() {
             self.dom.mark_restyle_subtree(instance.owner);

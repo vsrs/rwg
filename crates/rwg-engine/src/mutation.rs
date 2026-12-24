@@ -357,6 +357,59 @@ impl DocInner {
         self.dirty_flag.set(true);
     }
 
+    /// Direct child of `parent` containing the current event target. Follow
+    /// the live tree because an earlier listener may have moved the target.
+    fn child_with_target(&self, parent: NodeId) -> Option<NodeId> {
+        let mut child = self.dispatch_target?;
+        while let Some(p) = self.dom.parent(child) {
+            if p == parent {
+                return Some(child);
+            }
+            child = p;
+        }
+        None
+    }
+
+    fn detach_for_dispatch(&mut self, root: NodeId) {
+        self.dom.detach(root);
+        self.detached_during_dispatch.push(root);
+    }
+
+    fn clear_dom_children(&mut self, parent: NodeId) {
+        if self.dom.first_child(parent).is_some()
+            && let Some(branch) = self.child_with_target(parent)
+        {
+            self.detach_for_dispatch(branch);
+        }
+        let doomed = self.dom.descendants(parent);
+        self.reap_nodes(&doomed);
+        self.dom.clear_children(parent);
+    }
+
+    /// Remove immediately from the tree. Defer destruction only if the
+    /// current event still needs a node in this branch (ADR-0366).
+    pub(crate) fn remove_dom_subtree(&mut self, root: NodeId) {
+        if self.dispatch_target == Some(root) || self.child_with_target(root).is_some() {
+            self.detach_for_dispatch(root);
+            return;
+        }
+        let mut doomed = self.dom.descendants(root);
+        doomed.push(root);
+        self.reap_nodes(&doomed);
+        self.dom.remove(root);
+    }
+
+    pub(crate) fn finish_event_walk(&mut self) {
+        self.dispatch_target = None;
+        while let Some(root) = self.detached_during_dispatch.pop() {
+            // A later listener may have reinserted the branch or removed
+            // it again. Only reap roots that are still ours.
+            if self.dom.get(root).is_some() && self.dom.parent(root).is_none() {
+                self.remove_dom_subtree(root);
+            }
+        }
+    }
+
     /// Replace an **element**'s children with a single text node. An element
     /// whose only child already is a text node keeps it and has it
     /// overwritten in place (no restyle, nothing to reap - the common
@@ -391,9 +444,7 @@ impl DocInner {
         } else {
             Vec::new()
         };
-        let doomed = self.dom.descendants(id);
-        self.reap_nodes(&doomed);
-        self.dom.clear_children(id);
+        self.clear_dom_children(id);
         let t = self.dom.create_text(text);
         self.dom.append_child(id, t);
         #[cfg(feature = "script")]
@@ -472,10 +523,7 @@ impl DocInner {
         let parent = self.dom.parent(id);
         #[cfg(feature = "script")]
         self.record_move(id, true);
-        let mut doomed = self.dom.descendants(id);
-        doomed.push(id);
-        self.reap_nodes(&doomed);
-        self.dom.remove(id);
+        self.remove_dom_subtree(id);
         if let Some(p) = parent {
             self.dom.mark_restyle_subtree(p);
         }
@@ -501,9 +549,7 @@ impl DocInner {
         } else {
             Vec::new()
         };
-        let doomed = self.dom.descendants(id);
-        self.reap_nodes(&doomed);
-        self.dom.clear_children(id);
+        self.clear_dom_children(id);
         #[cfg(any(feature = "table", feature = "vtree"))]
         let frag = html::parse_fragment(&mut self.dom, html, context.as_deref());
         #[cfg(not(any(feature = "table", feature = "vtree")))]

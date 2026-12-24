@@ -26,10 +26,7 @@ impl DocInner {
             self.pointer_view = None;
         }
         self.view_requests.push(ViewRequest::Close { root });
-        let mut doomed = self.dom.descendants(root);
-        doomed.push(root);
-        self.reap_nodes(&doomed);
-        self.dom.remove(root);
+        self.remove_dom_subtree(root);
         self.needs_layout = true;
         self.needs_paint = true;
         self.dirty_flag.set(true);

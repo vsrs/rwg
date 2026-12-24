@@ -445,6 +445,10 @@ pub struct DocInner {
     /// current set (ADR-0132).
     #[cfg(feature = "script")]
     native_method_nodes: Vec<NodeId>,
+    /// The non-reentrant event walk keeps its target alive (ADR-0366).
+    dispatch_target: Option<NodeId>,
+    /// Removed branches that held the target. Empty on ordinary dispatch.
+    detached_during_dispatch: Vec<NodeId>,
     /// behavior actions queued via [`BehaviorCtx::post`], drained against the
     /// live `Document` after the current `dispatch_event` / `pump`
     deferred: Vec<behavior::DeferredAction>,
@@ -688,6 +692,8 @@ impl DocInner {
             removed_node_keys: Vec::new(),
             #[cfg(feature = "script")]
             native_method_nodes: Vec::new(),
+            dispatch_target: None,
+            detached_during_dispatch: Vec::new(),
             deferred: Vec::new(),
             pending_select_popup: None,
             picker: None,
@@ -848,6 +854,8 @@ impl DocInner {
 
     fn load_html(&mut self, src: &str) {
         // Old-page actions and metadata must not target reused node handles.
+        self.dispatch_target = None;
+        self.detached_during_dispatch.clear();
         self.deferred.clear();
         #[cfg(feature = "script")]
         {
