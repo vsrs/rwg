@@ -420,6 +420,14 @@ impl TextArea {
             return;
         }
         let p = ctx.document_point(node, m.pos);
+        let hit = self.fold_hit(p);
+        if let Some(folds) = &mut self.fold_gutter {
+            folds.pressed = hit;
+        }
+        if hit.is_some() {
+            event.prevent_default();
+            return;
+        }
         if let Some(bar) = self.bar.filter(|b| b.track.contains(p)) {
             event.prevent_default();
             if bar.thumb.contains(p) {

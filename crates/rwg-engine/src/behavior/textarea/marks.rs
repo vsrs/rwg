@@ -15,7 +15,7 @@ impl TextArea {
             .flat_map(|(_, ms)| ms.iter())
             .filter_map(|m| match &m.mark.kind {
                 MarkKind::Insert(w) | MarkKind::Replace(w) => w.element,
-                MarkKind::Style => None,
+                MarkKind::Style | MarkKind::FoldMarker { .. } => None,
             })
             .collect();
         if wanted.is_empty() && self.adopted.is_empty() {
@@ -54,7 +54,10 @@ impl TextArea {
                     resized = true;
                     continue;
                 }
-                ctx.place(el, Some(Point::new(a.rect.x - self.scroll_x, y + a.rect.y)));
+                // Placed children use the whole frame as their origin, while
+                // inline layout starts after the gutter (and any left bar).
+                let x = self.content.x - self.frame.x + a.rect.x - self.scroll_x;
+                ctx.place(el, Some(Point::new(x, y + a.rect.y)));
                 shown.push(el);
             }
         }
@@ -91,6 +94,7 @@ impl TextArea {
             for m in marks {
                 let (from, to) = (m.from, m.to);
                 match &m.mark.kind {
+                    MarkKind::FoldMarker { .. } => {}
                     MarkKind::Style => {
                         if from < to && from <= le && to >= ls && m.mark.class.is_some() {
                             let (a, b) = (from.max(ls) - ls, to.min(le) - ls);
@@ -167,6 +171,7 @@ impl TextArea {
     ) -> Result<(), String> {
         let Some(marks) = marks else {
             self.layers.retain(|(n, _)| &**n != layer);
+            self.markers_dirty = true;
             self.invalidate_views();
             return Ok(());
         };
@@ -181,7 +186,7 @@ impl TextArea {
         let len = self.core.text.len();
         let mut rt = Vec::with_capacity(marks.len());
         for m in marks {
-            let point = matches!(m.kind, MarkKind::Insert(_));
+            let point = matches!(m.kind, MarkKind::Insert(_) | MarkKind::FoldMarker { .. });
             let (mut a, mut b) = (m.range.start, m.range.end.max(m.range.start));
             for (_, ch) in self.history.iter().filter(|h| h.0 > v) {
                 let (at, rem, ins) = if utf16 {
@@ -210,6 +215,7 @@ impl TextArea {
             Some((_, l)) => *l = rt,
             None => self.layers.push((Rc::from(layer), rt)),
         }
+        self.markers_dirty = true;
         self.invalidate_views();
         Ok(())
     }
@@ -306,6 +312,7 @@ pub(super) fn script_marks(v: Option<&Value>) -> Vec<Mark> {
             };
             let mut mark = match (num(field(m, "at")), widget) {
                 (Some(at), Some(w)) => Mark::insert(at, w),
+                (Some(at), None) => Mark::fold_marker(at, field(m, "folded")?.as_bool()?),
                 (_, w) => {
                     let (a, b) = (num(field(m, ident::FROM))?, num(field(m, "to"))?);
                     match w {

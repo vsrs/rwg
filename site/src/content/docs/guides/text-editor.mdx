@@ -197,10 +197,11 @@ notes.setMarks("lint", v, [
 ]);
 ```
 
-- **Three kinds of mark:**
-  - `{ from, to, class, tip }` styles a range;
-  - `{ at, widget }` inserts a box at a position;
+- **Four kinds of mark**
+  - `{ from, to, class, tip }` styles a range.
+  - `{ at, widget }` inserts a box at a position.
   - `{ from, to, widget }` shows a box instead of a range.
+  - `{ at, folded }` adds a [fold button](#fold-buttons) beside the line number.
 - **Offsets** are UTF-16, as everywhere in script.
 - **Layers.** `setMarks` replaces a layer; `clearMarks(layer)` removes it.
 - **A widget** is a styled box (`textarea inline.<class>`) with optional
@@ -268,6 +269,45 @@ textarea gutter {
 ```
 
 The gutter is hidden by default. Its width follows the number of digits. Its inline-end margin is the gap before the text, and its inline-end border separates it from the text: that side is the right in a left-to-right textarea and the left in a right-to-left one, whose gutter is on its right. A folded block shows the number of its first line.
+
+## Fold buttons
+
+Enable the gutter and mark the first line of each foldable block. The
+buttons default to `-` and `+`. Use a quoted string in CSS `content` to
+choose other symbols. You can also set an icon font, color and background.
+Both states share the wider column so the text stays in place.
+
+```css
+textarea gutter { display: block; }
+textarea gutter expander { width: 20px; color: #3878c8; }
+textarea gutter expander.expanded { content: "\25BE"; }
+textarea gutter expander.collapsed { content: "\25B8"; }
+```
+
+Clicking a button sends `foldtoggle`. Its detail gives the marker's UTF-16
+offset and the requested state. Your handler decides what to hide. This
+example folds everything after the first line of a read-only preview.
+
+```js
+const preview = document.querySelector("#notes");
+const from = preview.value.indexOf("\n");
+if (from >= 0) {
+  const show = folded => {
+    const marks = [{ at: 0, folded }];
+    if (folded) {
+      marks.push({ from, to: preview.value.length, widget: { text: "..." } });
+    }
+    preview.setMarks("folds", preview.version, marks);
+  };
+  preview.on("foldtoggle", e => show(e.detail.folded));
+  show(false);
+}
+```
+
+For several blocks, use `e.detail.at` to find the block and update its
+state. Keep nested states when hiding a parent. Only the first marker
+on each logical line gets a button. In Rust, `Mark::fold_marker(at, folded)`
+takes a byte offset. The event still reports UTF-16 units.
 
 ## Limits
 

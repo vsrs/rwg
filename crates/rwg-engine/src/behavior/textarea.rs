@@ -41,6 +41,7 @@ use crate::text_edit::{EditKind, Replacement, TextEditCore};
 use crate::{EventType, Key, NamedKey};
 
 mod editing;
+mod fold_gutter;
 mod frame;
 mod heights;
 mod highlight;
@@ -507,6 +508,8 @@ pub(crate) struct TextArea {
     /// the full content box; `content` is the text's part of it
     frame: Rect,
     gutter: Option<(Rc<ComputedStyle>, f32)>,
+    markers_dirty: bool,
+    fold_gutter: Option<Box<fold_gutter::FoldGutter>>,
     /// the `::selection` style: what paints the selection (ADR-0194)
     selection: Option<Rc<ComputedStyle>>,
     /// each visible line's number and where it's drawn
@@ -602,6 +605,7 @@ impl Behavior for TextArea {
             Some(EventKind::MouseDown) => self.on_mouse_down(node, event, ctx),
             Some(EventKind::MouseMove) => self.on_mouse_move(node, event, ctx),
             Some(EventKind::MouseUp) => {
+                self.release_fold(node, event, ctx);
                 if self.dragging || self.bar_grab.is_some() {
                     ctx.post(move |doc| {
                         doc.release_pointer_capture(node);
@@ -656,6 +660,18 @@ impl Behavior for TextArea {
         if self.core.caret != self.core.anchor {
             crate::behavior::edit::refresh_selection(&mut self.selection, ctx);
         }
+        // Both native and script markers affect the width available to text.
+        self.sync_lines();
+        for (layer, version, marks) in ctx.d.mark_ops.remove(&ctx.node).unwrap_or_default() {
+            if let Err(e) = self.set_layer(&layer, version, marks, false) {
+                ctx.d.diagnostics.emit(rwg_diagnostics::Diagnostic::new(
+                    rwg_diagnostics::DiagnosticLevel::Warn,
+                    "engine.textarea",
+                    format!("marks `{layer}`: {e}"),
+                ));
+            }
+        }
+        self.index_markers();
         // the gutter (`textarea gutter`, off unless an author shows it)
         let gutter = ctx
             .virtual_style(ident::GUTTER, &[])
@@ -664,7 +680,11 @@ impl Behavior for TextArea {
                 let digits = (self.line_count().max(1).ilog10() + 1).max(2) as usize;
                 let w = ctx.measure.shape(&"0".repeat(digits), &g).width;
                 let (br, mr) = gutter_edges(&g);
-                let gw = px(g.padding.left) + w + px(g.padding.right) + br + mr;
+                let mut gw = px(g.padding.left) + w + px(g.padding.right) + br + mr;
+                if let Some(folds) = &mut self.fold_gutter {
+                    self.geom_dirty |= folds.resolve(ctx);
+                    gw += folds.width;
+                }
                 (g, gw.min(frame.w * 0.5))
             });
         let gw = gutter.as_ref().map_or(0.0, |(_, w)| *w);
@@ -697,7 +717,6 @@ impl Behavior for TextArea {
         let hl_answer = false;
         let hl_news = resized
             || hl_answer
-            || ctx.d.mark_ops.contains_key(&ctx.node)
             || ctx.d.highlighters.get(&ctx.node).map(|(g, _)| g * 2)
                 != self.hl.source.filter(|s| s % 2 == 0);
         if self.focused && Caret::of(&cs, overwrites(ctx.dom(), ctx.node)) != self.caret {
@@ -724,7 +743,6 @@ impl Behavior for TextArea {
         }
         self.geom_dirty = false;
         self.content = content;
-        self.sync_lines();
         if self.key != Some(key) {
             self.key = Some(key);
             self.wrap = wrap;
@@ -752,15 +770,6 @@ impl Behavior for TextArea {
             self.reset_layouts();
         }
 
-        for (layer, version, marks) in ctx.d.mark_ops.remove(&ctx.node).unwrap_or_default() {
-            if let Err(e) = self.set_layer(&layer, version, marks, false) {
-                ctx.d.diagnostics.emit(rwg_diagnostics::Diagnostic::new(
-                    rwg_diagnostics::DiagnosticLevel::Warn,
-                    "engine.textarea",
-                    format!("marks `{layer}`: {e}"),
-                ));
-            }
-        }
         self.adopt_elements(ctx);
         self.refresh_folds();
         self.highlight(ctx);
@@ -851,6 +860,9 @@ impl Behavior for TextArea {
             for (p, num) in &self.gutter_nums {
                 ctx.canvas
                     .draw_text(*p, &rwg_paint::text_run(g, num, None, 0));
+            }
+            if let Some(folds) = &self.fold_gutter {
+                folds.paint(ctx);
             }
         }
         ctx.canvas.push_clip_rect(c, Corners::uniform(0.0));
@@ -985,6 +997,9 @@ impl Behavior for TextArea {
     }
 
     fn cursor_at(&self, _node: NodeId, p: Point) -> Option<crate::CursorIcon> {
+        if self.fold_hit(p).is_some() {
+            return Some(crate::CursorIcon::Pointer);
+        }
         self.bar
             .filter(|b| b.track.contains(p))
             .map(|_| crate::CursorIcon::Default)

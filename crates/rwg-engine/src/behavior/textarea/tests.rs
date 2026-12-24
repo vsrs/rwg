@@ -1112,6 +1112,107 @@ fn placed_texts(d: &Document) -> Vec<(String, Point)> {
 }
 
 #[test]
+fn placed_element_starts_after_the_number_and_fold_columns() {
+    let (mut d, t) = doc("<style>textarea gutter{display:block}</style>\
+         <textarea id=t>alpha\nbeta</textarea><button id=b>Go</button>");
+    let b = d.query("#b").unwrap();
+    d.set_marks(
+        t,
+        "g",
+        None,
+        vec![
+            Mark::fold_marker(0, false),
+            Mark::insert(0, Widget::element(b)),
+        ],
+    );
+    d.pump(&mut crate::CrudeText);
+    let x = placed_texts(&d)
+        .into_iter()
+        .find(|(s, _)| s == "beta")
+        .unwrap()
+        .1
+        .x;
+    assert!((d.box_of(b).unwrap().x - x).abs() < 0.5);
+}
+
+#[test]
+fn gutter_markers_follow_lines_across_edits_and_scroll() {
+    let (mut d, t) = doc("<style>textarea gutter{display:block}\
+         textarea gutter expander.expanded{content:'v';width:17px}\
+         textarea gutter expander.collapsed{content:'>';width:20px}</style>\
+         <textarea id=t>alpha\nbeta\nc\nd\ne\nf\ng\nend</textarea>");
+    let pos = |d: &Document, name: &str| {
+        placed_texts(d)
+            .into_iter()
+            .find(|(s, _)| s == name)
+            .map(|p| p.1)
+    };
+    let x = pos(&d, "alpha").unwrap().x;
+    d.set_marks(
+        t,
+        "g",
+        None,
+        vec![
+            Mark::fold_marker(6, false),
+            Mark::fold_marker(7, true),
+            Mark::fold_marker(17, true),
+        ],
+    );
+    d.pump(&mut crate::CrudeText);
+    let glyph = pos(&d, "v").unwrap();
+    assert!(pos(&d, ">").is_none());
+    assert_eq!(pos(&d, "alpha").unwrap().x, x + 20.);
+    assert!(glyph.x > pos(&d, "2").unwrap().x && glyph.x < pos(&d, "beta").unwrap().x);
+    assert!((glyph.y - pos(&d, "beta").unwrap().y).abs() < 0.1);
+    d.text_input("x\n");
+    d.pump(&mut crate::CrudeText);
+    assert!((pos(&d, "v").unwrap().y - pos(&d, "beta").unwrap().y).abs() < 0.1);
+    key_with(&mut d, NamedKey::End, CTRL);
+    assert!(pos(&d, "v").is_none());
+    assert!(pos(&d, ">").is_some());
+    d.clear_marks(t, "g");
+    d.pump(&mut crate::CrudeText);
+    assert!(pos(&d, ">").is_none());
+    assert_eq!(pos(&d, "end").unwrap().x, x);
+}
+
+#[test]
+fn gutter_click_requests_a_toggle_without_selecting_text() {
+    use crate::events::EventData;
+    let (mut d, t) = doc("<style>textarea gutter{display:block}</style>\
+         <textarea id=t readonly>ab\u{1f600}\nsecond\nthird</textarea>");
+    d.set_marks(t, "g", None, vec![Mark::fold_marker(7, true)]);
+    d.pump(&mut crate::CrudeText);
+    let glyph = placed_texts(&d)
+        .into_iter()
+        .find(|(s, _)| s == "+")
+        .unwrap()
+        .1;
+    let p = Point::new(glyph.x + 2., glyph.y + 4.);
+    let count = Rc::new(Cell::new(0));
+    let calls = count.clone();
+    d.on(t, crate::EventType::parse("foldtoggle"), move |_, event| {
+        assert!(matches!(&event.data, EventData::Custom(detail)
+            if detail == r#"{"at":5,"folded":false}"#));
+        calls.set(calls.get() + 1);
+    });
+    d.pointer_moved(p, Modifiers::default(), 0);
+    assert_eq!(d.cursor(), crate::CursorIcon::Pointer);
+    for (dy, expected) in [(10., 0), (0., 1)] {
+        d.pointer_down(p, MouseButton::Left, Default::default());
+        d.pump(&mut crate::CrudeText);
+        d.pointer_up(
+            Point::new(p.x, p.y + dy),
+            MouseButton::Left,
+            Default::default(),
+        );
+        d.pump(&mut crate::CrudeText);
+        assert_eq!(count.get(), expected);
+        assert_eq!(sel(&mut d, t), (0., 0.));
+    }
+}
+
+#[test]
 fn a_fold_hides_its_lines_behind_one_widget() {
     let css = "textarea gutter{display:block;padding:0 3px;color:#777777;\
                background-color:#eeeeee}";

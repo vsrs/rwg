@@ -119,8 +119,10 @@ pub enum MarkKind {
     Style,
     /// shows a widget at the range's start; takes no text
     Insert(Widget),
-    /// shows a widget instead of the range's text (on one line for now)
+    /// shows a widget instead of the range's text
     Replace(Widget),
+    /// A gutter control at the start of the range. See [`Mark::fold_marker`].
+    FoldMarker { folded: bool },
 }
 
 /// A host's decoration of a textarea's text, kept through edits
@@ -139,6 +141,24 @@ pub struct Mark {
 }
 
 impl Mark {
+    /// Show a fold control beside the logical line containing byte `at`.
+    /// Enable `textarea gutter { display: block }` and optionally style
+    /// `textarea gutter expander.expanded` and `.collapsed` with CSS
+    /// `content`, font, color and width. The first marker on each line wins.
+    ///
+    /// Activation posts `foldtoggle` with JSON detail `{at, folded}` (UTF-16
+    /// position and requested state). The owner updates the marker and
+    /// any [`Mark::replace`] ranges, so it can retain nested fold state.
+    pub fn fold_marker(at: usize, folded: bool) -> Mark {
+        Mark {
+            range: at..at,
+            class: None,
+            tip: None,
+            kind: MarkKind::FoldMarker { folded },
+            inclusive: (false, false),
+        }
+    }
+
     /// Style `range` with `class` (`textarea run.<class>`).
     pub fn style(range: Range<usize>, class: impl Into<Arc<str>>) -> Mark {
         Mark {

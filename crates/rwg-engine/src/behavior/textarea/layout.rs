@@ -113,6 +113,7 @@ impl TextArea {
         }
         // a new text: nothing to map marks from
         self.layers.clear();
+        self.fold_gutter = None;
         self.history.clear();
         self.seq += 1;
         self.reset_layouts();
@@ -138,6 +139,7 @@ impl TextArea {
             return;
         }
         for ch in self.core.take_changes() {
+            self.markers_dirty = true;
             let l0 = self.lline_of(ch.at);
             let l1 = self.lline_of(ch.at + ch.removed);
             // the text itself may have moved on since (a step's later
@@ -159,7 +161,10 @@ impl TextArea {
             // marks move with the text; one whose text is gone goes too
             for (_, marks) in &mut self.layers {
                 marks.retain_mut(|m| {
-                    let point = matches!(m.mark.kind, MarkKind::Insert(_));
+                    let point = matches!(
+                        m.mark.kind,
+                        MarkKind::Insert(_) | MarkKind::FoldMarker { .. }
+                    );
                     let had = m.from < m.to;
                     m.from = map_pos(
                         m.from,
@@ -847,15 +852,19 @@ impl TextArea {
     /// line's first row: a fold's first line shows its own number.
     pub(super) fn number_lines(&mut self, ctx: &mut BehaviorFrameCtx<'_>) {
         self.gutter_nums.clear();
+        if let Some(folds) = &mut self.fold_gutter {
+            folds.buttons.clear();
+        }
         let Some((g, gw)) = self.gutter.clone() else {
             return;
         };
         let (br, mr) = gutter_edges(&g);
-        let right = self.frame.x + gw - mr - br - px(g.padding.right);
+        let width = self.fold_width(gw);
+        let right = self.frame.x + gw - mr - br - width - px(g.padding.right);
         // a right-to-left textarea's gutter is on the right, its numbers
         // against the text (ADR-0202)
         let rtl = self.rtl();
-        let left = self.frame.right() - gw + mr + br + px(g.padding.right);
+        let left = self.frame.right() - gw + mr + br + width + px(g.padding.right);
         for &(i, y) in &self.visible.clone() {
             if self.hidden(i) {
                 continue;
@@ -871,6 +880,15 @@ impl TextArea {
             let ty = self.content.y + y + row.top + (row.height - g.line_height_px()) * 0.5;
             let x = if rtl { left } else { right - w };
             self.gutter_nums.push((Point::new(x, ty), num));
+            if let Some(folds) = &mut self.fold_gutter {
+                let x = if rtl {
+                    self.frame.right() - gw + mr + br
+                } else {
+                    self.frame.x + gw - mr - br - width
+                };
+                let y = self.content.y + y + row.top;
+                folds.place(i, Rect::new(x, y, width, row.height));
+            }
         }
     }
 }
