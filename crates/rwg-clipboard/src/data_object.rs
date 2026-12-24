@@ -1,4 +1,4 @@
-//! Native offered data, independent of the user's general clipboard.
+//! Native offers from a drag source or an explicit system clipboard request.
 use crate::ClipboardError;
 use std::path::PathBuf;
 

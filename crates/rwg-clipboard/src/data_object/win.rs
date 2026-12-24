@@ -6,7 +6,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::DataExchange::GetClipboardFormatNameW;
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
-use windows::Win32::System::Ole::{CF_HDROP, ReleaseStgMedium};
+use windows::Win32::System::Ole::{CF_HDROP, OleGetClipboard, ReleaseStgMedium};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 
 /// An owned COM reference, confined to the UI apartment. A native session
@@ -51,6 +51,15 @@ impl Drop for Medium {
 }
 
 impl DataObject {
+    /// Get the system clipboard offer on an OLE-initialized UI thread.
+    /// This bypasses any document text clipboard. No format is requested.
+    /// Providers may render data on demand or become unavailable later.
+    /// Release the offer on this thread before uninitializing OLE.
+    pub fn from_clipboard() -> Result<Self, ClipboardError> {
+        // SAFETY: OLE supplies an owned apartment-local reference on success.
+        unsafe { OleGetClipboard() }.map(Self::new).map_err(err)
+    }
+
     pub fn new(native: IDataObject) -> Self {
         Self {
             native,

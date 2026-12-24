@@ -6,10 +6,10 @@
 //! system clipboard), and a platform host installs the real one -
 //! `SystemClipboard` on Windows and macOS, via [`system`].
 //!
-//! The general clipboard is text-only: what `<input>` copy / cut / paste
-//! and document selection copying need. `DataObject` (`data-object` feature) wraps a
-//! native drag offer with file-list helpers and native format access
-//! (ADR-0301); it never substitutes the general clipboard for that offer.
+//! The `Clipboard` trait covers text editing. With the `data-object` feature
+//! on Windows and macOS, `DataObject::from_clipboard()` gives applications
+//! the system offer with its native formats. Drop handlers receive their own
+//! independent `DataObject` from the drag source (ADR-0301).
 
 // the API docs on the site leave the sources out: they are in the repository
 #![doc(html_no_source)]

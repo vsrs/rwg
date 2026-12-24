@@ -12,6 +12,13 @@ pub struct DataObject {
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 impl DataObject {
+    /// Get the general pasteboard on the UI thread, bypassing any document
+    /// text clipboard. The board remains live and its contents can change.
+    /// Dropping this wrapper never releases the general board globally.
+    pub fn from_clipboard() -> Result<Self, ClipboardError> {
+        Ok(Self::new(NSPasteboard::generalPasteboard()))
+    }
+
     pub fn new(native: Retained<NSPasteboard>) -> Self {
         Self {
             native,
