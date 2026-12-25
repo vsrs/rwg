@@ -274,7 +274,7 @@ fn ratio(value: &str) -> Option<f32> {
     match value.split_once('/') {
         Some((a, b)) => {
             let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
-            (b > 0.0).then(|| a / b)
+            (b > 0.0).then_some(a / b)
         }
         None => value.trim().parse().ok(),
     }
