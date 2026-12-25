@@ -30,15 +30,6 @@ fn crlf(text: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn line_ends_become_crlf_once() {
-        assert_eq!(super::crlf("a\nb\r\nc\n"), "a\r\nb\r\nc\r\n");
-        assert_eq!(super::crlf("plain"), "plain");
-    }
-}
-
 /// The Windows clipboard. `owner` (an `HWND` as `isize`) becomes the
 /// clipboard owner on a write; a host passes its main window.
 #[derive(Clone, Copy, Debug)]
@@ -143,5 +134,14 @@ impl Clipboard for SystemClipboard {
                 Ok(Some(s.replace("\r\n", "\n")))
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn line_ends_become_crlf_once() {
+        assert_eq!(super::crlf("a\nb\r\nc\n"), "a\r\nb\r\nc\r\n");
+        assert_eq!(super::crlf("plain"), "plain");
     }
 }

@@ -536,54 +536,6 @@ impl TextMeasure for PassText<'_> {
     }
 }
 
-#[cfg(test)]
-mod pass_tests {
-    use super::*;
-
-    #[test]
-    fn shaping_cache_respects_style_direction_and_pass_lifetime() {
-        struct Counting(usize);
-        impl FontMetricsProvider for Counting {
-            fn font_metrics(&mut self, s: &ComputedStyle) -> FontMetrics {
-                crude_font_metrics(s)
-            }
-        }
-        impl TextShaper for Counting {
-            fn cache_shaping(&self) -> bool {
-                true
-            }
-            fn shape(&mut self, t: &str, s: &ComputedStyle) -> Shaped {
-                self.0 += 1;
-                CrudeText.shape(t, s)
-            }
-        }
-        impl TextMeasure for Counting {
-            fn measure(&mut self, t: &str, s: &ComputedStyle, w: Option<f32>) -> Size {
-                crude_text_measure(t, s, w)
-            }
-        }
-        let mut backend = Counting(0);
-        let mut style = ComputedStyle::initial();
-        {
-            let mut cached = PassText::new(&mut backend);
-            let first = cached.shape("hello", &style);
-            assert_eq!(first, cached.shape("hello", &style));
-            cached.shape_dir("hello", &style, false);
-            cached.shape_dir("hello", &style, true);
-            cached.shape_override("hello", &style, true);
-            style.font_size += 1.0;
-            assert_ne!(first.width, cached.shape("hello", &style).width);
-            assert_eq!(
-                cached.inner.font_metrics(&style),
-                crude_font_metrics(&style)
-            );
-        }
-        assert_eq!(backend.0, 5);
-        PassText::new(&mut backend).shape("hello", &style);
-        assert_eq!(backend.0, 6);
-    }
-}
-
 /// Deterministic portable shaper: one cluster per `char`, `0.52*font_size`
 /// advance each (`+ letter-spacing`, whitespace the same). It is both the test
 /// double (tests assert exact pixels) and the fallback when no platform
@@ -704,5 +656,53 @@ pub fn crude_text_measure(text: &str, style: &ComputedStyle, avail_width: Option
             widest = widest.max(cur);
             Size::new(widest, line_h * lines as f32)
         }
+    }
+}
+
+#[cfg(test)]
+mod pass_tests {
+    use super::*;
+
+    #[test]
+    fn shaping_cache_respects_style_direction_and_pass_lifetime() {
+        struct Counting(usize);
+        impl FontMetricsProvider for Counting {
+            fn font_metrics(&mut self, s: &ComputedStyle) -> FontMetrics {
+                crude_font_metrics(s)
+            }
+        }
+        impl TextShaper for Counting {
+            fn cache_shaping(&self) -> bool {
+                true
+            }
+            fn shape(&mut self, t: &str, s: &ComputedStyle) -> Shaped {
+                self.0 += 1;
+                CrudeText.shape(t, s)
+            }
+        }
+        impl TextMeasure for Counting {
+            fn measure(&mut self, t: &str, s: &ComputedStyle, w: Option<f32>) -> Size {
+                crude_text_measure(t, s, w)
+            }
+        }
+        let mut backend = Counting(0);
+        let mut style = ComputedStyle::initial();
+        {
+            let mut cached = PassText::new(&mut backend);
+            let first = cached.shape("hello", &style);
+            assert_eq!(first, cached.shape("hello", &style));
+            cached.shape_dir("hello", &style, false);
+            cached.shape_dir("hello", &style, true);
+            cached.shape_override("hello", &style, true);
+            style.font_size += 1.0;
+            assert_ne!(first.width, cached.shape("hello", &style).width);
+            assert_eq!(
+                cached.inner.font_metrics(&style),
+                crude_font_metrics(&style)
+            );
+        }
+        assert_eq!(backend.0, 5);
+        PassText::new(&mut backend).shape("hello", &style);
+        assert_eq!(backend.0, 6);
     }
 }

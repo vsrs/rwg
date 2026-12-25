@@ -59,7 +59,7 @@ fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         ));
     }
     let error = |message: String| syn::Error::new(folder.span(), message);
-    let prepared = resolve_folder(&folder.value()).map_err(&error)?;
+    let prepared = resolve_folder(&folder.value()).map_err(error)?;
     let metadata_path = prepared.join(METADATA);
     let bytes = std::fs::read(&metadata_path).map_err(|e| {
         error(format!(
@@ -67,7 +67,7 @@ fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             metadata_path.display()
         ))
     })?;
-    let metadata = parse_metadata(&bytes).map_err(&error)?;
+    let metadata = parse_metadata(&bytes).map_err(error)?;
     let literal = |path: &Path| -> syn::Result<LitStr> {
         path.to_str()
             .map(|s| LitStr::new(s, folder.span()))
