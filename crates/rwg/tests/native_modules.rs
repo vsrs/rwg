@@ -129,6 +129,96 @@ mod default_app {
 }
 
 #[test]
+fn context_follows_the_document_across_windows_and_reload() {
+    use std::{cell::Cell, rc::Rc};
+    let a = Rc::new(Cell::new(1_i32));
+    let b = Rc::new(Cell::new(10_i32));
+    let first = rwg::Window::builder()
+        .state(a.clone())
+        .html(CONTEXT_PAGE)
+        .open();
+    let second = rwg::Window::builder()
+        .state(b.clone())
+        .html(CONTEXT_PAGE)
+        .open();
+    let eval = |window: rwg::Window| {
+        window.with_document(|doc| {
+        doc.pump(&mut rwg::CrudeText);
+        doc.eval_script("[api.has_window(), api.add(2, 3), api.math.current(), new api.Reader().get(1)]").unwrap()
+    }).unwrap()
+    };
+    assert_eq!(eval(first), "[true,6,6,7]");
+    assert_eq!(eval(second), "[true,15,15,16]");
+    first
+        .with_document(|doc| doc.load_html(CONTEXT_PAGE))
+        .unwrap();
+    assert_eq!(eval(first), "[true,11,11,12]");
+    assert_eq!((a.get(), b.get()), (11, 15));
+    first.close();
+    second.close();
+    assert_eq!(Rc::strong_count(&a), 1);
+    assert_eq!(Rc::strong_count(&b), 1);
+}
+
+const CONTEXT_PAGE: &str = r#"<script type=module>
+    import * as api from "@app/context_test";
+    globalThis.api=api;
+</script>"#;
+
+#[rwg::es_module]
+mod context_test {
+    use std::cell::Cell;
+    type Caller = rwg::Call;
+
+    pub fn has_window(#[rwg(context)] call: &Caller) -> bool {
+        call.window().is_some()
+    }
+
+    pub fn add(a: i32, #[rwg(context)] call: &Caller, b: i32) -> Result<i32, String> {
+        let value = call.state::<Cell<i32>>()?;
+        value.set(value.get() + a + b);
+        Ok(value.get())
+    }
+
+    pub mod math {
+        pub fn current(#[rwg(context)] call: &rwg::Call) -> Result<i32, String> {
+            Ok(call.state::<std::cell::Cell<i32>>()?.get())
+        }
+    }
+
+    pub struct Reader;
+
+    impl Reader {
+        pub fn new(#[rwg(context)] _call: &Caller) -> Self {
+            Self
+        }
+
+        pub fn get(&self, n: i32, #[rwg(context)] call: &Caller) -> Result<i32, String> {
+            Ok(call.state::<Cell<i32>>()?.get() + n)
+        }
+    }
+}
+
+#[test]
+fn headless_context_handles_missing_and_replaced_state() {
+    use std::{cell::Cell, rc::Rc};
+    let mut doc = rwg::Document::new();
+    doc.load_html(CONTEXT_PAGE);
+    doc.pump(&mut rwg::CrudeText);
+    assert_eq!(doc.eval_script("api.has_window()").unwrap(), "false");
+    let error = doc.eval_script("api.add(1,2)").unwrap_err();
+    assert!(
+        error.to_string().contains("missing document state"),
+        "{error}"
+    );
+    doc.set_script_state(Rc::new(Cell::new(3_i32)));
+    doc.set_script_state(Rc::new("other"));
+    assert_eq!(doc.eval_script("api.add(1,2)").unwrap(), "6");
+    doc.set_script_state(Rc::new(Cell::new(12_i32)));
+    assert_eq!(doc.eval_script("api.math.current()").unwrap(), "12");
+}
+
+#[test]
 fn imports_functions_and_classes() {
     let mut document = rwg::Document::new();
     document.load_html(
@@ -202,7 +292,7 @@ fn converts_supported_bridge_values() {
             try {
                 checked(-1);
             } catch (error) {
-                globalThis.resultError = String(error).includes("must not be negative");
+                globalThis.resultError = error instanceof Error && error.message === "value must not be negative";
             }
         </script>"##,
     );

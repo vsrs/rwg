@@ -531,6 +531,15 @@ impl WindowBuilder {
         self
     }
 
+    /// Share state with native module and exposed callbacks via
+    /// [`crate::host::Call::state`]. Each type has its own slot per document.
+    #[cfg(feature = "native-modules")]
+    pub fn state<T: 'static>(mut self, state: std::rc::Rc<T>) -> Self {
+        self.setup
+            .push(Box::new(move |doc| doc.set_script_state(state)));
+        self
+    }
+
     /// Register a Rust function for this window's document, before HTML loads.
     /// It overrides the engine's function at that path and survives replacement
     /// of this document's JS realm. A bad path is reported to diagnostics.

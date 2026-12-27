@@ -95,6 +95,12 @@ pub use rwg_script::{ScriptError, ScriptResult};
 pub mod __native {
     pub use rwg_script::native::*;
     pub use rwg_script::native::{Ctx, Module, Object};
+
+    pub fn call(ctx: &Ctx<'_>) -> Result<crate::host::Call> {
+        Ok(crate::host::Call {
+            doc: native_document_id(ctx)?,
+        })
+    }
 }
 
 /// Source-loading budgets for one page's static JavaScript module graphs.

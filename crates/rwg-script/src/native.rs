@@ -19,6 +19,35 @@ use rwg_value::{Angle, Bytes, Color, DateTime, Duration, Length, Value};
 
 pub use linkme;
 
+// Each page has its own QuickJS runtime. Only the engine's document key
+// crosses the crate boundary. No window handle or application data enters JS.
+struct DocumentKey(u32);
+
+// SAFETY: the key contains no JS values, references or lifetime parameters.
+unsafe impl<'js> JsLifetime<'js> for DocumentKey {
+    type Changed<'to> = Self;
+}
+
+impl<H: crate::BindingHost + 'static> crate::ScriptEngine<H> {
+    #[doc(hidden)]
+    pub fn bind_native_document(&self, id: u32) -> crate::ScriptResult<()> {
+        self.ctx.with(|ctx| {
+            ctx.store_userdata(DocumentKey(id))
+                .map(|_| ())
+                .map_err(|_| crate::ScriptError::Native("document context is busy".into()))
+        })
+    }
+}
+
+#[doc(hidden)]
+pub fn native_document_id(ctx: &Ctx<'_>) -> Result<u32> {
+    ctx.userdata::<DocumentKey>()
+        .map(|key| key.0)
+        .ok_or_else(|| {
+            rwg_rquickjs::Exception::throw_message(ctx, "missing native module document context")
+        })
+}
+
 /// Convert a JavaScript value to a Rust value used by a native module.
 ///
 /// This trait belongs to rwg so foundational crates remain independent of
@@ -150,10 +179,10 @@ impl<'js, T: IntoJs<'js>, E: Display> IntoJs<'js> for std::result::Result<T, E> 
     fn into_js(self, ctx: &Ctx<'js>) -> Result<JsValue<'js>> {
         match self {
             Ok(value) => value.into_js(ctx),
-            Err(error) => Err(rwg_rquickjs::Error::new_into_js_message(
-                "Rust Result",
-                "JavaScript",
-                error.to_string(),
+            // An application error is already a message for the caller.
+            Err(error) => Err(rwg_rquickjs::Exception::throw_message(
+                ctx,
+                &error.to_string(),
             )),
         }
     }

@@ -832,10 +832,13 @@ impl Document {
             return Ok(());
         }
         let host = script_host::EngineHost::new(self.inner.clone(), self.dirty_flag.clone());
-        self.script = Some(rwg_script::ScriptEngine::new_with_diagnostics(
+        let engine = rwg_script::ScriptEngine::new_with_diagnostics(
             Rc::new(RefCell::new(host)),
             self.diagnostics.clone(),
-        )?);
+        )?;
+        #[cfg(feature = "native-modules")]
+        engine.bind_native_document(self.inner.borrow().doc_id)?;
+        self.script = Some(engine);
         // the host's exposed functions, all of them (ADR-0213)
         self.host_exposed = 0;
         self.install_host_exposed();

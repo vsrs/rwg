@@ -97,6 +97,45 @@ Use `#[rwg::es_module(name = "counters")]` when the specifier should be exactly 
 
 Generic functions, structs, and methods cannot produce one concrete JavaScript export, so the macro skips them and emits a compiler warning. Disable only these warnings for a module with `#[rwg::es_module(warn_skipped_generics = false)]`. Async functions, tuple structs, variadic functions, and `impl Trait` returns are not supported yet.
 
+### Access the caller's window and state
+
+Mark one parameter with `#[rwg(context)]` to receive the calling document's
+`&rwg::Call`. The parameter can appear anywhere. It consumes no JavaScript
+argument. The same rule works for methods, constructors and nested modules.
+
+```rust
+#[rwg::es_module]
+mod totals {
+    use std::cell::Cell;
+
+    pub fn add(a: i32, #[rwg(context)] call: &rwg::Call, b: i32) -> Result<i32, String> {
+        let total = call.state::<Cell<i32>>()?;
+        total.set(total.get() + a + b);
+        Ok(total.get())
+    }
+}
+
+fn open() -> rwg::Window {
+    rwg::Window::builder()
+        .state(std::rc::Rc::new(std::cell::Cell::new(0_i32)))
+        .html(r#"<script type="module">
+            import { add } from "@app/totals";
+            console.log(add(2, 3));
+        </script>"#)
+        .open()
+}
+```
+
+`WindowBuilder::state` registers an `Rc<T>` before loading the page.
+`Document::set_script_state` also works on a headless document. Each
+document keeps one value per type across page reloads. Registering the
+same type again replaces its value. `call.state::<T>()` returns a cloned
+`Rc<T>` or an error if that type is missing. Use `call.window()` when
+a callback needs the owning window. It returns `None` without a window.
+Unannotated parameters continue to come from JavaScript.
+When an export returns `Err(e)`, JavaScript receives an exception whose
+`message` is the display text of `e`.
+
 ### Typed arguments and results
 
 The bridge converts values directly, without a JSON serialization step. It supports:

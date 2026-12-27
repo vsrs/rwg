@@ -17,6 +17,10 @@ struct Options {
 }
 
 /// Export an inline Rust module as an automatically registered native ES module.
+///
+/// Mark one shared reference to `rwg::Call` with `#[rwg(context)]` in any
+/// argument position to receive the calling document's context. It consumes
+/// no JavaScript argument. Functions without this attribute are unchanged.
 #[proc_macro_attribute]
 pub fn es_module(attr: TokenStream, input: TokenStream) -> TokenStream {
     expand(attr.into(), parse_macro_input!(input as ItemMod))
@@ -341,7 +345,7 @@ fn generate_module(
     }
 
     for item in items.iter_mut() {
-        strip_skip_attributes(item);
+        strip_rwg_attributes(item);
     }
 
     Ok(result)
@@ -529,8 +533,17 @@ fn params(
         setup: Vec::new(),
         calls: Vec::new(),
     };
+    let mut has_context = false;
     for input in &sig.inputs {
         let FnArg::Typed(argument) = input else {
+            if let FnArg::Receiver(receiver) = input
+                && receiver.attrs.iter().any(is_context)
+            {
+                return Err(syn::Error::new_spanned(
+                    receiver,
+                    "context cannot annotate self",
+                ));
+            }
             continue;
         };
         let Pat::Ident(pattern) = argument.pat.as_ref() else {
@@ -540,6 +553,30 @@ fn params(
             ));
         };
         let name = &pattern.ident;
+        if let Some(attr) = argument.attrs.iter().find(|a| is_context(a)) {
+            if has_context || argument.attrs.iter().filter(|a| is_context(a)).count() != 1 {
+                return Err(syn::Error::new_spanned(
+                    attr,
+                    "only one #[rwg(context)] is allowed per function",
+                ));
+            }
+            if !matches!(&*argument.ty, Type::Reference(r) if r.mutability.is_none()) {
+                return Err(syn::Error::new_spanned(
+                    &argument.ty,
+                    "expected a shared reference to rwg::Call",
+                ));
+            }
+            has_context = true;
+            // QuickJS supplies Ctx without consuming a positional argument.
+            result
+                .declarations
+                .push(quote!(#name: #facade::__native::Ctx<'_>));
+            result
+                .setup
+                .push(quote!(let #name = #facade::__native::call(&#name)?;));
+            result.calls.push(quote!(&#name));
+            continue;
+        }
         match argument.ty.as_ref() {
             Type::Reference(reference) => {
                 let inner = reference.elem.as_ref();
@@ -736,11 +773,22 @@ fn push_warning(generated: &mut Generated, enabled: bool, ident: &Ident, kind: &
     });
 }
 
-fn strip_skip_attributes(item: &mut Item) {
+fn strip_context(sig: &mut Signature) {
+    for input in &mut sig.inputs {
+        if let FnArg::Typed(argument) = input {
+            argument.attrs.retain(|attribute| !is_context(attribute));
+        }
+    }
+}
+
+fn strip_rwg_attributes(item: &mut Item) {
     let attrs = match item {
         Item::Const(v) => &mut v.attrs,
         Item::Enum(v) => &mut v.attrs,
-        Item::Fn(v) => &mut v.attrs,
+        Item::Fn(v) => {
+            strip_context(&mut v.sig);
+            &mut v.attrs
+        }
         Item::Impl(v) => &mut v.attrs,
         Item::Mod(v) => &mut v.attrs,
         Item::Static(v) => &mut v.attrs,
@@ -753,6 +801,7 @@ fn strip_skip_attributes(item: &mut Item) {
     if let Item::Impl(block) = item {
         for item in &mut block.items {
             if let ImplItem::Fn(method) = item {
+                strip_context(&mut method.sig);
                 method.attrs.retain(|attribute| !is_skip(attribute));
             }
         }
@@ -764,12 +813,20 @@ fn skipped(attrs: &[Attribute]) -> bool {
 }
 
 fn is_skip(attribute: &Attribute) -> bool {
+    rwg_attribute(attribute, "skip")
+}
+
+fn is_context(attribute: &Attribute) -> bool {
+    rwg_attribute(attribute, "context")
+}
+
+fn rwg_attribute(attribute: &Attribute, name: &str) -> bool {
     attribute.path().is_ident("rwg")
         && attribute
             .meta
             .require_list()
             .ok()
-            .is_some_and(|list| list.tokens.to_string() == "skip")
+            .is_some_and(|list| list.tokens.to_string() == name)
 }
 
 fn public(visibility: &Visibility) -> bool {
@@ -798,4 +855,26 @@ fn type_name(ty: &Type) -> Option<String> {
 
 fn is_str(ty: &Type) -> bool {
     type_name(ty).as_deref() == Some("str")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_duplicate_context_and_invalid_receivers() {
+        for signature in [
+            "fn f(#[rwg(context)] a: &Call, #[rwg(context)] b: &Call)",
+            "fn f(#[rwg(context)] #[rwg(context)] a: &Call)",
+            "fn f(#[rwg(context)] call: Call)",
+            "fn f(#[rwg(context)] call: &mut Call)",
+            "fn f(#[rwg(context)] &self)",
+        ] {
+            let sig: Signature = syn::parse_str(signature).unwrap();
+            assert!(
+                params(&sig, &quote!(::rwg), &HashSet::new()).is_err(),
+                "{signature}"
+            );
+        }
+    }
 }

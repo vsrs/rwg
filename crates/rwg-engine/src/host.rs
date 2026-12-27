@@ -92,12 +92,14 @@ impl HostShared {
     }
 }
 
-/// What the host keeps of a live document: the flags it sets for it.
+/// Document registrations survive replacement of the page's JS runtime.
 struct DocHooks {
     /// the document's "a pump is needed"
     dirty: Rc<Cell<bool>>,
     /// a load it waited for landed: relayout and repaint
     loaded: Rc<Cell<Option<bool>>>,
+    #[cfg(feature = "native-modules")]
+    states: Vec<Rc<dyn std::any::Any>>,
 }
 
 /// The host of the current thread. Reached through the functions of this
@@ -174,7 +176,15 @@ pub(crate) fn add_document(dirty: Rc<Cell<bool>>, loaded: Rc<Cell<Option<bool>>>
     with(|h| {
         let id = h.next_doc.get();
         h.next_doc.set(id + 1);
-        h.docs.borrow_mut().insert(id, DocHooks { dirty, loaded });
+        h.docs.borrow_mut().insert(
+            id,
+            DocHooks {
+                dirty,
+                loaded,
+                #[cfg(feature = "native-modules")]
+                states: Vec::new(),
+            },
+        );
         id
     })
 }
@@ -183,8 +193,10 @@ pub(crate) fn add_document(dirty: Rc<Cell<bool>>, loaded: Rc<Cell<Option<bool>>>
 /// own (thread exit): then there's nothing left to tell.
 pub(crate) fn remove_document(doc: DocId) {
     let _ = HOST.try_with(|h| {
-        h.docs.borrow_mut().remove(&doc);
+        // Application state destructors may call back into the host.
+        let hooks = h.docs.borrow_mut().remove(&doc);
         h.resources.borrow_mut().release(doc);
+        drop(hooks);
     });
 }
 
@@ -416,10 +428,49 @@ pub struct Call {
 
 #[cfg(feature = "script")]
 impl Call {
+    /// Fetch shared state registered on the calling document by
+    /// [`crate::WindowBuilder::state`] or [`crate::Document::set_script_state`].
+    /// Missing state returns an error suitable for propagation to JavaScript.
+    #[cfg(feature = "native-modules")]
+    pub fn state<T: 'static>(&self) -> Result<Rc<T>, String> {
+        with(|h| {
+            let docs = h.docs.borrow();
+            let hooks = docs.get(&self.doc).ok_or("calling document is closed")?;
+            hooks
+                .states
+                .iter()
+                .find(|state| state.is::<T>())
+                .cloned()
+                .and_then(|state| state.downcast::<T>().ok())
+                .ok_or_else(|| format!("missing document state: {}", std::any::type_name::<T>()))
+        })
+    }
+
     /// The window whose document's script called (ADR-0214); `None` for a
     /// document no window shows.
     pub fn window(&self) -> Option<crate::Window> {
         crate::window::window_of(self.doc)
+    }
+}
+
+#[cfg(feature = "native-modules")]
+impl crate::Document {
+    /// Share a value with callbacks that request [`Call::state`].
+    /// Replaces the previous value of the same type. State survives page
+    /// replacement and is released when the document is dropped.
+    pub fn set_script_state<T: 'static>(&mut self, state: Rc<T>) {
+        let doc = self.inner.borrow().doc_id;
+        let previous = with(|h| {
+            let mut docs = h.docs.borrow_mut();
+            let states = &mut docs.get_mut(&doc).expect("live document").states;
+            if let Some(slot) = states.iter_mut().find(|s| s.is::<T>()) {
+                Some(std::mem::replace(slot, state))
+            } else {
+                states.push(state);
+                None
+            }
+        });
+        drop(previous);
     }
 }
 
