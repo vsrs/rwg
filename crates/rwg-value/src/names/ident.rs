@@ -131,6 +131,7 @@ identifiers! {
     COMMAND = "command",
     COMPLEMENTARY = "complementary",
     COMPLETE = "complete",
+    COMPONENT = "component",
     COMPOSITIONEND = "compositionend",
     COMPOSITIONSTART = "compositionstart",
     COMPOSITIONUPDATE = "compositionupdate",

@@ -162,6 +162,18 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
     /// Link a prepared graph and execute its root. Static-only policy rejects
     /// top-level await, so evaluation settles without waiting for external jobs.
     pub fn evaluate_module(&self, name: &str) -> ScriptResult<()> {
+        self.evaluate_root(name, false)
+    }
+
+    /// Evaluate a `<script type="module" component>` root. After success, expose
+    /// named Element subclass exports on globalThis for HTML tag resolution.
+    /// Re-exports use their public names. Imports and default exports stay local.
+    /// Conflicting globals prevent registration of the entire group.
+    pub fn evaluate_component_module(&self, name: &str) -> ScriptResult<()> {
+        self.evaluate_root(name, true)
+    }
+
+    fn evaluate_root(&self, name: &str, component: bool) -> ScriptResult<()> {
         self.ctx.with(|ctx| {
             let result = (|| -> rwg_rquickjs::Result<()> {
                 let module = self
@@ -173,10 +185,14 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
                     .ok_or_else(|| rwg_rquickjs::Error::new_loading(name))?
                     .restore(&ctx)?;
                 module.resolve()?;
-                let (_, promise) = module.eval()?;
+                let (evaluated, promise) = module.eval()?;
                 promise
                     .result::<()>()
                     .ok_or(rwg_rquickjs::Error::WouldBlock)??;
+                if component {
+                    let register: Function = ctx.globals().get("__rwgRegisterModuleComponents")?;
+                    register.call::<_, ()>((evaluated.namespace()?,))?;
+                }
                 Ok(())
             })();
             result.catch(&ctx).map_err(|e| ScriptError::Exception {

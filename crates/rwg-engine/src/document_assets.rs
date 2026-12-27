@@ -499,7 +499,8 @@ impl Document {
                 ScriptSource::Inline(src)
             };
             if is_module {
-                if let Err(e) = modules.push(n, source, d.base_url.as_ref()) {
+                let component = d.dom.get_attribute(n, ident::COMPONENT).is_some();
+                if let Err(e) = modules.push(n, source, d.base_url.as_ref(), component) {
                     error(&self.diagnostics, e);
                 }
                 continue;

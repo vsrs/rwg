@@ -1444,6 +1444,22 @@ function __rwg_sameTag(nid, v) {
 // one place, lintable, parsed once. Rust calls them by name with plain args
 // and reads a short status string back.
 
+// Check the complete namespace before publishing any component from this root.
+globalThis.__rwgRegisterModuleComponents = function (exports) {
+  const pending = [];
+  for (const name of Object.keys(exports)) {
+    if (name === "default") continue;
+    const C = exports[name];
+    if (typeof C !== "function" || !(C.prototype instanceof Element)) continue;
+    if (name in globalThis) {
+      if (globalThis[name] === C) continue;
+      throw new TypeError("component export conflicts with global " + name);
+    }
+    pending.push([name, C]);
+  }
+  for (const [name, C] of pending) globalThis[name] = C;
+};
+
 // Resolve an unknown tag to a `class extends Element` and register it.
 // `nsp` = the `ns=` segments (verbatim), `cands` = tag-name candidates
 // (`PascalCase`, then verbatim). Direct `eval` here reaches the global

@@ -10,8 +10,15 @@ struct Entry {
     failed: bool,
 }
 
+// A URL can be imported privately and later requested by a component script.
+struct Root {
+    node: NodeId,
+    name: String,
+    component: bool,
+}
+
 pub(super) struct ModuleQueue {
-    roots: VecDeque<(NodeId, String)>,
+    roots: VecDeque<Root>,
     entries: HashMap<String, Entry>,
     bytes: usize,
     limits: ModuleLimits,
@@ -41,6 +48,7 @@ impl ModuleQueue {
         node: NodeId,
         source: ScriptSource,
         base: Option<&Url>,
+        component: bool,
     ) -> Result<(), String> {
         let (name, base) = match &source {
             ScriptSource::External(url) => (url.to_string(), url.to_string()),
@@ -62,7 +70,11 @@ impl ModuleQueue {
             dependencies: Vec::new(),
             failed: false,
         });
-        self.roots.push_back((node, name));
+        self.roots.push_back(Root {
+            node,
+            name,
+            component,
+        });
         Ok(())
     }
 
@@ -218,17 +230,24 @@ impl ModuleQueue {
     }
 
     pub(super) fn execute(&mut self, doc: &mut Document) -> bool {
-        while let Some((node, name)) = self.roots.front() {
+        while let Some(root) = self.roots.front() {
+            let name = &root.name;
             let connected = {
                 let d = doc.inner.borrow();
-                d.dom.ancestors(*node).any(|n| n == d.root)
+                d.dom.ancestors(root.node).any(|n| n == d.root)
             };
             if connected {
                 match self.status(name) {
                     Status::Loading => return false,
                     Status::Failed => {}
                     Status::Ready => {
-                        if let Err(e) = doc.script.as_ref().unwrap().evaluate_module(name) {
+                        let engine = doc.script.as_ref().unwrap();
+                        let result = if root.component {
+                            engine.evaluate_component_module(name)
+                        } else {
+                            engine.evaluate_module(name)
+                        };
+                        if let Err(e) = result {
                             error(&doc.diagnostics, format!("{name}: {e}"));
                         }
                         doc.reap_script_side();

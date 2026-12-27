@@ -34,6 +34,116 @@ fn static_modules_share_dependencies_reexport_live_bindings_and_keep_scope_local
 }
 
 #[test]
+fn component_module_publishes_only_named_element_exports_for_html() {
+    let mut doc = Document::new();
+    load(
+        &mut doc,
+        r#"
+        <status-card id=card></status-card>
+        <script type=module component>
+            class Base extends Element {}
+            export class StatusCard extends Base { render(){return <b>ready</b>;} }
+            export class Data {}
+            export function helper() {}
+            export default class Hidden extends Element {}
+        </script>
+        <script type=module>export class Local extends Element {}</script>
+    "#,
+    );
+    until(&mut doc, Document::is_ready);
+    assert_eq!(doc.dom().text_content(doc.query("#card").unwrap()), "ready");
+    assert_eq!(
+        js(&mut doc, "$('#card') instanceof globalThis.StatusCard"),
+        "true"
+    );
+    assert_eq!(
+        js(
+            &mut doc,
+            "['Base','Data','helper','Hidden','default','Local'].some(k=>k in globalThis)"
+        ),
+        "false"
+    );
+    load(
+        &mut doc,
+        "<script>globalThis.fresh = typeof StatusCard;</script>",
+    );
+    until(&mut doc, Document::is_ready);
+    assert_eq!(js(&mut doc, "fresh"), r#""undefined""#);
+}
+
+#[test]
+fn component_flag_belongs_to_the_script_and_respects_export_aliases() {
+    let assets = Assets::new(&[
+        (
+            "app:///pages/shared.js",
+            "export class Base extends Element {} export class Row extends Base {}",
+        ),
+        (
+            "app:///pages/main.js",
+            "import {Base} from './shared.js'; export {Row as ListRow} from './shared.js'; globalThis.runs=(globalThis.runs||0)+1;",
+        ),
+    ]);
+    crate::host::register_scheme(assets.clone());
+    let mut doc = Document::new();
+    load(
+        &mut doc,
+        r#"
+        <script type=module src=main.js></script>
+        <script type=module>globalThis.before = 'ListRow' in globalThis;</script>
+        <script type=module component src=main.js></script>
+        <script type=module src=main.js component></script>
+        <script type=module>import {Row} from './shared.js'; globalThis.same = globalThis.ListRow === Row;</script>
+    "#,
+    );
+    until(&mut doc, Document::is_ready);
+    assert_eq!(
+        js(
+            &mut doc,
+            "[before,same,runs,'Row' in globalThis,'Base' in globalThis]"
+        ),
+        "[false,true,1,false,false]"
+    );
+    assert_eq!(assets.count("app:///pages/main.js"), 1);
+}
+
+#[test]
+fn component_module_failures_publish_nothing_and_allow_later_roots() {
+    #[derive(Default)]
+    struct Sink(Mutex<Vec<String>>);
+    impl rwg_diagnostics::DiagnosticSink for Sink {
+        fn emit(&self, d: &rwg_diagnostics::Diagnostic) {
+            self.0.lock().unwrap().push(d.message.clone());
+        }
+    }
+    let sink = Arc::new(Sink::default());
+    crate::host::set_diagnostics(sink.clone());
+    let mut doc = Document::new();
+    load(
+        &mut doc,
+        r#"
+        <script type=module component>export class Taken extends Element {}</script>
+        <script type=module>globalThis.original=globalThis.Taken;</script>
+        <script type=module component>export class Another extends Element {} export class Taken extends Element {}</script>
+        <script type=module component>export class Broken extends Element {} throw Error('failed');</script>
+        <script type=module component>export class Later extends Element {}</script>
+    "#,
+    );
+    until(&mut doc, Document::is_ready);
+    assert_eq!(
+        js(
+            &mut doc,
+            "[original===globalThis.Taken,'Another' in globalThis,'Broken' in globalThis,'Later' in globalThis]"
+        ),
+        "[true,false,false,true]"
+    );
+    let messages = sink.0.lock().unwrap().join("\n");
+    assert!(
+        messages.contains("component export conflicts with global Taken"),
+        "{messages}"
+    );
+}
+
+#[test]
 fn cyclic_modules_link_before_execution() {
     crate::host::register_scheme(Assets::new(&[
         (

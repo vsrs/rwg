@@ -76,7 +76,7 @@ Its HTML and JavaScript are in `examples/external-assets/src/modules.html` and `
 
 ## Scope and shared state
 
-Module declarations stay local. Exporting `Counter`, or importing it into another module, does not publish `globalThis.Counter`. Named exports, default exports, namespace imports, and re-exports work normally:
+Module declarations stay local by default. Ordinary module scripts can import and export `Counter` without creating `globalThis.Counter`. They support named exports, default exports, namespace imports, and re-exports.
 
 ```js
 import { Counter } from "./counter.js";
@@ -89,7 +89,27 @@ export { Counter } from "./counter.js";
 
 A canonical module URL identifies one module instance in a page. If two modules import `./labels.js` resolving to the same URL, it executes once and they share its exports. Imported bindings remain live when the exporting module updates them. Cyclic dependencies are supported; reading an uninitialized binding in a cycle still raises an error.
 
-JSX uses the imported constructor directly. The HTML form `<counter>` instead resolves a class in global script scope. To use an imported class from HTML, publish an explicit namespace:
+## Use module components in HTML
+
+JSX uses the imported constructor directly. An HTML tag such as `<counter>` looks up its class in global script scope. Add the boolean `component` attribute to publish named exports that extend `Element`.
+
+```html
+<counter caption="Click me"></counter>
+<script type="module" component src="./counter.js"></script>
+```
+
+After the module succeeds, rwg sets `globalThis.Counter` before mounting the HTML component. Helpers, default exports and private imports stay local. The attribute applies to this script only. To select classes from other modules, re-export them under the names you want HTML to use.
+
+```html
+<click-counter caption="Click me"></click-counter>
+<script type="module" component>
+  export { Counter as ClickCounter } from "./counter.js";
+</script>
+```
+
+Publishing the same constructor again is harmless. If another value already occupies a global property, rwg reports the conflicting name and skips the group's registration. Later scripts can still run.
+
+You can also publish an explicit namespace for tags with `ns`.
 
 ```html
 <counter ns="Controls" caption="Click me"></counter>

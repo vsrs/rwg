@@ -13,6 +13,37 @@ impl AppAssets for Bundle {
 }
 
 #[test]
+fn component_script_registers_bytecode_exports_before_html_mount() {
+    let bytes = Compiler::new()
+        .unwrap()
+        .compile(
+            "card.js",
+            "export class InfoCard extends Element { render(){return <b>loaded</b>;} }",
+            Mode::Module,
+        )
+        .unwrap();
+    crate::host::register_scheme(AppSchemeHandler::new(Bundle(vec![(
+        "card.js".into(),
+        Response::module_bytecode(bytes),
+    )])));
+    let mut doc = Document::new();
+    doc.load_html_with_base(
+        "<info-card id=card></info-card><script type=module component src=card.js></script>",
+        Url::parse("app:///page.html").unwrap(),
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !doc.is_ready() {
+        assert!(std::time::Instant::now() < deadline);
+        doc.pump(&mut m());
+        std::thread::yield_now();
+    }
+    assert_eq!(
+        doc.dom().text_content(doc.query("#card").unwrap()),
+        "loaded"
+    );
+}
+
+#[test]
 fn bytecode_mixed_cycle_meta_jsx_and_reload() {
     let c = Compiler::new().unwrap();
     let artifact = c.compile("build/main.js", "import {get} from './dep.js'; export const value=42; globalThis.result=[get(),import.meta.url]; $('#app').patch(<b>{get()}</b>);", Mode::Module).unwrap();
