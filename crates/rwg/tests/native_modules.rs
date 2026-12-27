@@ -170,18 +170,18 @@ mod context_test {
     use std::cell::Cell;
     type Caller = rwg::Call;
 
-    pub fn has_window(#[rwg(context)] call: &Caller) -> bool {
+    pub fn has_window(#[context] call: &Caller) -> bool {
         call.window().is_some()
     }
 
-    pub fn add(a: i32, #[rwg(context)] call: &Caller, b: i32) -> Result<i32, String> {
+    pub fn add(a: i32, #[context] call: &Caller, b: i32) -> Result<i32, String> {
         let value = call.state::<Cell<i32>>()?;
         value.set(value.get() + a + b);
         Ok(value.get())
     }
 
     pub mod math {
-        pub fn current(#[rwg(context)] call: &rwg::Call) -> Result<i32, String> {
+        pub fn current(#[context] call: &rwg::Call) -> Result<i32, String> {
             Ok(call.state::<std::cell::Cell<i32>>()?.get())
         }
     }
@@ -189,11 +189,11 @@ mod context_test {
     pub struct Reader;
 
     impl Reader {
-        pub fn new(#[rwg(context)] _call: &Caller) -> Self {
+        pub fn new(#[context] _call: &Caller) -> Self {
             Self
         }
 
-        pub fn get(&self, n: i32, #[rwg(context)] call: &Caller) -> Result<i32, String> {
+        pub fn get(&self, n: i32, #[context] call: &Caller) -> Result<i32, String> {
             Ok(call.state::<Cell<i32>>()?.get() + n)
         }
     }

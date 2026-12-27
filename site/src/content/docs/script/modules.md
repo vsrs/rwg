@@ -145,6 +145,10 @@ import { Counter, add } from "@app/counters";
 
 `@app/counters` is the default name for a Rust module named `counters`; the attribute can assign an exact name. These modules are registered in the executable at link time, use the same static import syntax, and are instantiated separately in each page environment. See [Native ES modules](/concepts/rust-bridge/#native-es-modules) for functions, classes, type conversion, and generic-item rules.
 
+An exported Rust function can request the calling window and its state
+with [`#[context]`](/concepts/rust-bridge/#access-the-callers-window-and-state).
+JavaScript callers omit this parameter.
+
 ## Loading and readiness
 
 rwg fetches the static dependency graphs through the host's resource workers. Waiting for a file or network response does not block the UI thread. Compilation, linking, and execution run on the UI thread. Dependencies are discovered by QuickJS itself, including imports and re-exports; source text is not rewritten.

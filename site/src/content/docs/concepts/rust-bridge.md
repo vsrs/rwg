@@ -99,16 +99,20 @@ Generic functions, structs, and methods cannot produce one concrete JavaScript e
 
 ### Access the caller's window and state
 
-Mark one parameter with `#[rwg(context)]` to receive the calling document's
-`&rwg::Call`. The parameter can appear anywhere. It consumes no JavaScript
-argument. The same rule works for methods, constructors and nested modules.
+Inside `#[rwg::es_module]`, mark a single `&rwg::Call` parameter with
+`#[context]` to access the calling document. The module macro handles the
+marker directly, so you need no extra import. You can place the parameter
+anywhere in a function, method or constructor, including in nested modules.
+
+In this example JavaScript passes two numbers. RWG supplies the middle
+parameter and the function updates the total for the calling window.
 
 ```rust
 #[rwg::es_module]
 mod totals {
     use std::cell::Cell;
 
-    pub fn add(a: i32, #[rwg(context)] call: &rwg::Call, b: i32) -> Result<i32, String> {
+    pub fn add(a: i32, #[context] call: &rwg::Call, b: i32) -> Result<i32, String> {
         let total = call.state::<Cell<i32>>()?;
         total.set(total.get() + a + b);
         Ok(total.get())
@@ -120,7 +124,8 @@ fn open() -> rwg::Window {
         .state(std::rc::Rc::new(std::cell::Cell::new(0_i32)))
         .html(r#"<script type="module">
             import { add } from "@app/totals";
-            console.log(add(2, 3));
+            console.log(add(2, 3)); // 5
+            console.log(add(1, 4)); // 10
         </script>"#)
         .open()
 }
@@ -132,7 +137,7 @@ document keeps one value per type across page reloads. Registering the
 same type again replaces its value. `call.state::<T>()` returns a cloned
 `Rc<T>` or an error if that type is missing. Use `call.window()` when
 a callback needs the owning window. It returns `None` without a window.
-Unannotated parameters continue to come from JavaScript.
+Without `#[context]`, all ordinary parameters come from JavaScript.
 When an export returns `Err(e)`, JavaScript receives an exception whose
 `message` is the display text of `e`.
 

@@ -18,9 +18,9 @@ struct Options {
 
 /// Export an inline Rust module as an automatically registered native ES module.
 ///
-/// Mark one shared reference to `rwg::Call` with `#[rwg(context)]` in any
-/// argument position to receive the calling document's context. It consumes
-/// no JavaScript argument. Functions without this attribute are unchanged.
+/// Mark a single `&rwg::Call` parameter with `#[context]` in any position
+/// to receive the calling document's context. The module macro consumes
+/// this marker, so it needs no import and takes no JavaScript argument.
 #[proc_macro_attribute]
 pub fn es_module(attr: TokenStream, input: TokenStream) -> TokenStream {
     expand(attr.into(), parse_macro_input!(input as ItemMod))
@@ -557,7 +557,7 @@ fn params(
             if has_context || argument.attrs.iter().filter(|a| is_context(a)).count() != 1 {
                 return Err(syn::Error::new_spanned(
                     attr,
-                    "only one #[rwg(context)] is allowed per function",
+                    "only one #[context] is allowed per function",
                 ));
             }
             if !matches!(&*argument.ty, Type::Reference(r) if r.mutability.is_none()) {
@@ -813,20 +813,16 @@ fn skipped(attrs: &[Attribute]) -> bool {
 }
 
 fn is_skip(attribute: &Attribute) -> bool {
-    rwg_attribute(attribute, "skip")
-}
-
-fn is_context(attribute: &Attribute) -> bool {
-    rwg_attribute(attribute, "context")
-}
-
-fn rwg_attribute(attribute: &Attribute, name: &str) -> bool {
     attribute.path().is_ident("rwg")
         && attribute
             .meta
             .require_list()
             .ok()
-            .is_some_and(|list| list.tokens.to_string() == name)
+            .is_some_and(|list| list.tokens.to_string() == "skip")
+}
+
+fn is_context(attribute: &Attribute) -> bool {
+    matches!(&attribute.meta, syn::Meta::Path(path) if path.is_ident("context"))
 }
 
 fn public(visibility: &Visibility) -> bool {
@@ -862,13 +858,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_bare_context_is_recognized() {
+        assert!(is_context(&syn::parse_quote!(#[context])));
+        assert!(!is_context(&syn::parse_quote!(#[other::context])));
+        assert!(!is_context(&syn::parse_quote!(#[context(value)])));
+    }
+
+    #[test]
     fn rejects_duplicate_context_and_invalid_receivers() {
         for signature in [
-            "fn f(#[rwg(context)] a: &Call, #[rwg(context)] b: &Call)",
-            "fn f(#[rwg(context)] #[rwg(context)] a: &Call)",
-            "fn f(#[rwg(context)] call: Call)",
-            "fn f(#[rwg(context)] call: &mut Call)",
-            "fn f(#[rwg(context)] &self)",
+            "fn f(#[context] a: &Call, #[context] b: &Call)",
+            "fn f(#[context] #[context] a: &Call)",
+            "fn f(#[context] call: Call)",
+            "fn f(#[context] call: &mut Call)",
+            "fn f(#[context] &self)",
         ] {
             let sig: Signature = syn::parse_str(signature).unwrap();
             assert!(
