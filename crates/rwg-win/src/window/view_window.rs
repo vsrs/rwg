@@ -779,7 +779,10 @@ unsafe extern "system" fn view_wndproc(
     unsafe {
         // on the stack as its owner, whose state it uses (ADR-0214)
         let owner = state_mut::<ViewState>(hwnd).map_or(hwnd, |v| v.owner);
-        let _busy = crate::platform::enter(owner);
+        let busy = crate::platform::enter(owner);
+        if msg == WM_ACTIVATE && busy.defer_activation(hwnd, wparam, lparam) {
+            return DefWindowProcW(hwnd, msg, wparam, lparam);
+        }
         if msg == WM_NCCREATE {
             attach_state(hwnd, lparam);
             if let Some(v) = state_mut::<ViewState>(hwnd)
@@ -820,6 +823,7 @@ unsafe extern "system" fn view_wndproc(
                 s.poll_view_requests();
             }
             drop(take_state::<ViewState>(hwnd));
+            busy.destroyed(hwnd);
             return LRESULT(0);
         }
         // a tip is never the mouse's target, never activated
@@ -948,9 +952,13 @@ unsafe extern "system" fn view_wndproc(
                 let _ = EndPaint(hwnd, &ps);
                 LRESULT(0)
             }
-            WM_ACTIVATE => {
+            WM_ACTIVATE | WM_APP_ACTIVATION => {
                 s.activated(hwnd, wparam, lparam);
-                DefWindowProcW(hwnd, msg, wparam, lparam)
+                if msg == WM_ACTIVATE {
+                    DefWindowProcW(hwnd, msg, wparam, lparam)
+                } else {
+                    LRESULT(0)
+                }
             }
             WM_CLOSE => {
                 // the close button, Alt+F4: like Esc, `cancel` then close

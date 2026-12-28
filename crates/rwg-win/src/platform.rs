@@ -16,7 +16,7 @@
 //! - **One text measurer** (DirectWrite, its font caches) for every window.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Once;
 
@@ -57,7 +57,13 @@ thread_local! {
     static PLATFORM: OnceCell<Rc<WinPlatform>> = const { OnceCell::new() };
     /// window procedures on the stack, by window (a view's counts as its
     /// owner's)
-    static DEPTH: RefCell<HashMap<isize, u32>> = RefCell::new(HashMap::new());
+    static DISPATCH: RefCell<HashMap<isize, Dispatch>> = RefCell::new(HashMap::new());
+}
+
+#[derive(Default)]
+struct Dispatch {
+    depth: u32,
+    activations: VecDeque<(HWND, WPARAM, LPARAM)>,
 }
 
 /// The platform, made and installed the first time it's asked for.
@@ -143,31 +149,77 @@ pub(crate) struct Busy {
 
 pub(crate) fn enter(key: HWND) -> Busy {
     let key = key.0 as isize;
-    DEPTH.with(|d| *d.borrow_mut().entry(key).or_insert(0) += 1);
+    DISPATCH.with(|d| d.borrow_mut().entry(key).or_default().depth += 1);
     Busy {
         key,
         _host: rwg_engine::window::platform_enter(),
     }
 }
 
-impl Drop for Busy {
-    fn drop(&mut self) {
-        // the count first: the host guard dropping next may run the queue,
-        // which may borrow this window again
-        DEPTH.with(|d| {
+impl Busy {
+    /// OLE can dispatch WM_ACTIVATE while a script is inside IDataObject::GetData.
+    /// Do not even borrow AppState then. Keep the notification outside the
+    /// document, in order with activation changes on its other windows.
+    pub(crate) fn defer_activation(&self, hwnd: HWND, wp: WPARAM, lp: LPARAM) -> bool {
+        DISPATCH.with(|d| {
             let mut d = d.borrow_mut();
-            if let Some(n) = d.get_mut(&self.key) {
-                *n -= 1;
-                if *n == 0 {
-                    d.remove(&self.key);
-                }
+            let dispatch = d.get_mut(&self.key).unwrap();
+            if dispatch.depth == 1 {
+                return false;
+            }
+            dispatch.activations.push_back((hwnd, wp, lp));
+            true
+        })
+    }
+
+    pub(crate) fn destroyed(&self, hwnd: HWND) {
+        DISPATCH.with(|d| {
+            let mut d = d.borrow_mut();
+            let dispatch = d.get_mut(&self.key).unwrap();
+            if hwnd.0 as isize == self.key {
+                dispatch.activations.clear();
+            } else {
+                dispatch.activations.retain(|a| a.0 != hwnd);
             }
         });
     }
 }
 
+impl Drop for Busy {
+    fn drop(&mut self) {
+        // Keep the outer guard during delivery. New activations join the
+        // tail, and the engine's queue runs only after we release the guard.
+        while let Some((hwnd, wp, lp)) = DISPATCH.with(|d| {
+            let mut d = d.borrow_mut();
+            let dispatch = d.get_mut(&self.key)?;
+            if dispatch.depth == 1
+                && let Some(next) = dispatch.activations.pop_front()
+            {
+                return Some(next);
+            }
+            dispatch.depth -= 1;
+            if dispatch.depth == 0 {
+                d.remove(&self.key);
+            }
+            None
+        }) {
+            // SAFETY: WM_DESTROY discards queued targets. No TLS or window
+            // borrow survives into the call. Only notify the document here,
+            // since Windows already handled the original WM_ACTIVATE.
+            unsafe {
+                windows::Win32::UI::WindowsAndMessaging::SendMessageW(
+                    hwnd,
+                    crate::window::WM_APP_ACTIVATION,
+                    Some(wp),
+                    Some(lp),
+                );
+            }
+        }
+    }
+}
+
 pub(crate) fn busy(hwnd: HWND) -> bool {
-    DEPTH.with(|d| d.borrow().contains_key(&(hwnd.0 as isize)))
+    DISPATCH.with(|d| d.borrow().contains_key(&(hwnd.0 as isize)))
 }
 
 impl WinPlatform {
@@ -543,6 +595,48 @@ pub(crate) fn enable(owner: HWND) {
     unsafe {
         let _ = EnableWindow(owner, true);
     }
+}
+
+#[test]
+#[ignore = "opens a native window on the interactive desktop"]
+fn activation_waits_for_the_script_that_triggered_it() {
+    use rwg_engine::EventKind;
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WA_ACTIVE, WM_ACTIVATE};
+
+    platform().unwrap();
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let off = events.clone();
+    let on = events.clone();
+    let window = Window::builder()
+        .title("Nested activation test")
+        .html("<p>Test</p>")
+        .on_event(EventKind::Deactivate, move |_, _| {
+            off.borrow_mut().push(false)
+        })
+        .on_event(EventKind::Activate, move |_, _| on.borrow_mut().push(true))
+        .expose("nestedActivation", |call, _| {
+            let hwnd = call.window().and_then(hwnd_of).ok_or("missing window")?;
+            // Simulate OLE dispatching activation while GetData is waiting.
+            // SAFETY: this test owns the live window on this thread. Neither
+            // message carries a pointer or accesses the system clipboard.
+            unsafe {
+                SendMessageW(hwnd, WM_ACTIVATE, None, None);
+                SendMessageW(hwnd, WM_ACTIVATE, Some(WPARAM(WA_ACTIVE as usize)), None);
+            }
+            Ok(rwg_value::Value::Undefined)
+        })
+        .open();
+    window
+        .with_document(|doc| {
+            doc.set_window_active(true);
+            events.borrow_mut().clear();
+            doc.eval_script("nestedActivation()").unwrap();
+            assert!(events.borrow().is_empty());
+        })
+        .unwrap();
+    let seen = events.take();
+    window.close();
+    assert_eq!(seen, [false, true]);
 }
 
 #[test]

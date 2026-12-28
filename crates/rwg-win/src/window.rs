@@ -84,6 +84,9 @@ pub(crate) const WM_APP_RESOURCE_READY: u32 = WM_APP + 1;
 /// (`crate::system`, ADR-0221): the window applies them to its document.
 pub(crate) const WM_APP_SETTINGS: u32 = WM_APP + 4;
 
+/// Document delivery only. The original WM_ACTIVATE already ran DefWindowProc.
+pub(crate) const WM_APP_ACTIVATION: u32 = WM_APP + 6;
+
 use crate::chrome;
 use crate::keyboard;
 use crate::render::{Renderer, is_recreate_target};
@@ -1171,7 +1174,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     // re-enter this procedure are deferred to `run_deferred` (ADR-0067)
     unsafe {
         // on the stack until it returns (ADR-0214)
-        let _busy = crate::platform::enter(hwnd);
+        let busy = crate::platform::enter(hwnd);
         // Documented pattern for a DWM-extended frame: give the DWM first refusal
         // on *every* message (Snap Layouts flyout tracking, the extended frame's
         // own non-client painting live here) - for a window that never called
@@ -1180,6 +1183,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         let mut dwm_result = LRESULT(0);
         if DwmDefWindowProc(hwnd, msg, wparam, lparam, &mut dwm_result).as_bool() {
             return dwm_result;
+        }
+        if msg == WM_ACTIVATE && busy.defer_activation(hwnd, wparam, lparam) {
+            return DefWindowProcW(hwnd, msg, wparam, lparam);
         }
 
         if msg == WM_NCCREATE {
@@ -1452,7 +1458,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     }
                     LRESULT(0)
                 }
-                WM_ACTIVATE => {
+                WM_ACTIVATE | WM_APP_ACTIVATION => {
                     if matches!(
                         state.chrome_mode,
                         Some(rwg_engine::TitleChromeMode::System(_))
@@ -1498,7 +1504,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         let _ = chrome::extend_frame_whole(hwnd, true);
                     }
                     state.activated(hwnd, wparam, lparam);
-                    DefWindowProcW(hwnd, msg, wparam, lparam)
+                    if msg == WM_ACTIVATE {
+                        DefWindowProcW(hwnd, msg, wparam, lparam)
+                    } else {
+                        LRESULT(0)
+                    }
                 }
                 WM_NCACTIVATE if state.chrome_mode == Some(rwg_engine::TitleChromeMode::Custom) => {
                     // The classic extended-frame flicker fix: don't let DefWindowProc
@@ -1712,6 +1722,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     let window = state.window;
                     // reclaim and drop the box; `state` isn't used past this point
                     drop(take_state::<AppState>(hwnd));
+                    busy.destroyed(hwnd);
                     // the host's policy decides what's next (ADR-0214)
                     crate::platform::forget(window);
                     rwg_engine::window::window_destroyed(window);
