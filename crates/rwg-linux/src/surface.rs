@@ -2,6 +2,30 @@ use rwg_gl::Renderer;
 use std::{ffi::CString, ptr, rc::Rc};
 use x11_dl::{glx, xlib};
 
+// Foreign windows and atoms can disappear between discovery and the
+// next request. Suppress only these protocol races on our own Display.
+// Xlib still returns failure for synchronous queries. All other errors
+// continue to the application's normal error handler.
+unsafe extern "C" fn peer_error(
+    _: *mut xlib::Display,
+    event: *mut xlib::XErrorEvent,
+    _: *mut xlib::xError,
+) -> xlib::Bool {
+    // SAFETY: Xlib supplies a decoded error for this wire conversion.
+    let e = unsafe { &*event };
+    // Core X11 request opcodes from Xproto.h.
+    let stale = match e.error_code {
+        // Change/GetWindowAttributes, Change/Delete/GetProperty, SendEvent, TranslateCoords.
+        xlib::BadWindow => matches!(e.request_code, 2 | 3 | 18..=20 | 25 | 40),
+        // GetAtomName or a property read/write with a peer-provided atom.
+        xlib::BadAtom => matches!(e.request_code, 17..=20),
+        // Focus request racing an unmap.
+        xlib::BadMatch => e.request_code == 42,
+        _ => false,
+    };
+    (!stale).into()
+}
+
 pub(crate) struct Connection {
     pub x: xlib::Xlib,
     pub d: *mut xlib::Display,
@@ -13,6 +37,12 @@ impl Connection {
         let d = unsafe { (x.XOpenDisplay)(ptr::null()) };
         if d.is_null() {
             return Err("cannot open DISPLAY".into());
+        }
+        // SAFETY: install display-local converters before exposing the connection.
+        unsafe {
+            for code in [xlib::BadWindow, xlib::BadAtom, xlib::BadMatch] {
+                (x.XESetWireToError)(d, code.into(), Some(peer_error));
+            }
         }
         Ok(Rc::new(Self { x, d }))
     }
@@ -182,6 +212,28 @@ impl Drop for Surface {
             (self.g.glXMakeCurrent)(d, 0, ptr::null_mut());
             (self.g.glXDestroyContext)(d, self.context);
             (self.conn.x.XDestroyWindow)(d, self.window);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires X11"]
+    fn disappearing_peer_does_not_close_display() {
+        let c = Connection::open().unwrap();
+        // SAFETY: use an already destroyed test window to exercise both
+        // asynchronous writes and synchronous property queries.
+        unsafe {
+            let w = (c.x.XCreateSimpleWindow)(c.d, c.root(), 0, 0, 1, 1, 0, 0, 0);
+            (c.x.XDestroyWindow)(c.d, w);
+            c.message(w, w, c"XdndLeave", [0; 5]);
+            assert!(c.read32(w, xlib::XA_WM_NAME, xlib::XA_STRING).is_empty());
+            assert!((c.x.XGetAtomName)(c.d, 0x7fff_ffff).is_null());
+            (c.x.XSync)(c.d, 0);
+            assert_ne!(c.atom(c"RWG_ALIVE"), 0);
         }
     }
 }

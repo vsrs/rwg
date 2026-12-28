@@ -174,16 +174,26 @@ impl Selection {
                 unsafe {
                     let mut a = std::mem::zeroed();
                     if queue.len() >= 16
-                        || queue.iter().any(|t| t.window == r.requestor)
+                        || queue
+                            .iter()
+                            .any(|t| t.window == r.requestor && t.prop == prop)
                         || (c.x.XGetWindowAttributes)(c.d, r.requestor, &mut a) == 0
                     {
                         prop = 0;
                     } else {
-                        (c.x.XSelectInput)(
-                            c.d,
-                            r.requestor,
-                            a.your_event_mask | PropertyChangeMask | StructureNotifyMask,
-                        );
+                        // Parallel formats share one event mask until the last
+                        // INCR stream on this requestor has terminated.
+                        let mask =
+                            if let Some(first) = queue.iter().find(|t| t.window == r.requestor) {
+                                first.mask
+                            } else {
+                                (c.x.XSelectInput)(
+                                    c.d,
+                                    r.requestor,
+                                    a.your_event_mask | PropertyChangeMask | StructureNotifyMask,
+                                );
+                                a.your_event_mask
+                            };
                         c.property32(r.requestor, prop, s.incr, &[text.len() as _]);
                         queue.push(Transfer {
                             window: r.requestor,
@@ -192,7 +202,7 @@ impl Selection {
                             bytes: text,
                             offset: 0,
                             expires: Instant::now() + Duration::from_secs(5),
-                            mask: a.your_event_mask,
+                            mask,
                         });
                     }
                 }
@@ -265,37 +275,40 @@ impl Selection {
             return;
         }
         let s = &self.0;
-        s.sending.borrow_mut().retain_mut(|t| {
-            if t.window != e.window || t.prop != e.atom {
-                return true;
-            }
-            let end = (t.offset + s.chunk).min(t.bytes.len());
-            self.put(t.window, t.prop, t.target, &t.bytes[t.offset..end]);
-            let more = end > t.offset;
+        let mut pending = s.sending.borrow_mut();
+        let Some(i) = pending
+            .iter()
+            .position(|t| t.window == e.window && t.prop == e.atom)
+        else {
+            return;
+        };
+        let t = &mut pending[i];
+        let end = (t.offset + s.chunk).min(t.bytes.len());
+        self.put(t.window, t.prop, t.target, &t.bytes[t.offset..end]);
+        if end == t.offset {
+            self.complete(&mut pending, i);
+        } else {
             t.offset = end;
             t.expires = Instant::now() + Duration::from_secs(5);
-            if !more {
-                // SAFETY: restore the original client mask on completion.
-                unsafe {
-                    (s.conn.x.XSelectInput)(s.conn.d, t.window, t.mask);
-                }
+        }
+    }
+    fn complete(&self, pending: &mut Vec<Transfer>, i: usize) {
+        let t = pending.swap_remove(i);
+        if !pending.iter().any(|p| p.window == t.window) {
+            // SAFETY: restore only our client's previous event subscription.
+            unsafe {
+                (self.0.conn.x.XSelectInput)(self.0.conn.d, t.window, t.mask);
             }
-            more
-        });
+        }
     }
     pub fn timeout(&self) -> i32 {
         let mut pending = self.0.sending.borrow_mut();
         let now = Instant::now();
-        pending.retain(|t| {
-            if t.expires > now {
-                return true;
+        for i in (0..pending.len()).rev() {
+            if pending[i].expires <= now {
+                self.complete(&mut pending, i);
             }
-            // SAFETY: DestroyNotify removes dead requestors before timeout.
-            unsafe {
-                (self.0.conn.x.XSelectInput)(self.0.conn.d, t.window, t.mask);
-            }
-            false
-        });
+        }
         if pending.is_empty() { i32::MAX } else { 500 }
     }
     fn wait(&self, kind: i32, deadline: Instant) -> Result<XEvent, ClipboardError> {
@@ -465,6 +478,47 @@ impl Clipboard for Selection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires X11"]
+    fn parallel_streams_restore_mask_after_last_property() {
+        let c = Connection::open().unwrap();
+        let mut a = Selection::new(c.clone());
+        Rc::get_mut(&mut a.0).unwrap().chunk = 4;
+        let s = &a.0;
+        // SAFETY: the test owns the requestor and all event fields.
+        unsafe {
+            let w = (c.x.XCreateSimpleWindow)(c.d, c.root(), 0, 0, 1, 1, 0, 0, 0);
+            let mask = || {
+                let mut attr = std::mem::zeroed();
+                assert_ne!((c.x.XGetWindowAttributes)(c.d, w, &mut attr), 0);
+                attr.your_event_mask
+            };
+            for prop in [s.utf8, s.mime] {
+                let mut e: XSelectionRequestEvent = std::mem::zeroed();
+                e.requestor = w;
+                e.selection = s.clipboard;
+                e.target = prop;
+                e.property = prop;
+                a.reply(e, &[], Some(Rc::from(&b"abcdefgh"[..])));
+            }
+            assert_eq!(s.sending.borrow().len(), 2);
+            let mut e: XPropertyEvent = std::mem::zeroed();
+            e.state = PropertyDelete;
+            e.window = w;
+            e.atom = s.mime;
+            for expected in [b"abcd".as_slice(), b"efgh", b""] {
+                a.advance(e);
+                assert_eq!(property(&c, w, s.mime, 4).unwrap().2, expected);
+            }
+            assert_eq!(s.sending.borrow().len(), 1);
+            assert_ne!(mask() & PropertyChangeMask, 0);
+            s.sending.borrow_mut()[0].expires = Instant::now();
+            assert_eq!(a.timeout(), i32::MAX);
+            assert_eq!(mask(), 0);
+            (c.x.XDestroyWindow)(c.d, w);
+        }
+    }
+
     #[test]
     #[ignore = "requires X11"]
     fn incremental_roundtrip() {

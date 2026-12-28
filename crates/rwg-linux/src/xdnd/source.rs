@@ -15,9 +15,17 @@ use x11_dl::{xcursor, xlib as x};
 
 #[derive(Default)]
 pub struct Source(Option<Active>);
+// XDND addresses the original window even when a proxy handles delivery.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Target {
+    window: x::Window,
+    recipient: x::Window,
+    version: u8,
+}
+
 struct Active {
     id: x::Window,
-    target: x::Window,
+    target: Target,
     drag: Drag,
     object: DataObject,
     local: Option<LocalOffer>,
@@ -33,14 +41,14 @@ struct Active {
 impl Active {
     fn send(&self, c: &Connection, name: &std::ffi::CStr, words: [libc::c_long; 4]) {
         c.message(
-            self.target,
-            self.target,
+            self.target.recipient,
+            self.target.window,
             name,
             [self.id as _, words[0], words[1], words[2], words[3]],
         );
     }
     fn leave(&self, c: &Connection) {
-        if self.target != 0 && !self.dropped {
+        if self.target.window != 0 && !self.dropped {
             self.send(c, c"XdndLeave", [0; 4]);
         }
     }
@@ -52,9 +60,10 @@ impl Active {
             self.accepted = false;
             self.waiting = false;
             self.queued = None;
-            if target != 0 {
+            if target.window != 0 {
                 let mut words = [
-                    (5 << 24) | libc::c_long::from(self.targets.len() > 3),
+                    (libc::c_long::from(target.version) << 24)
+                        | libc::c_long::from(self.targets.len() > 3),
                     0,
                     0,
                     0,
@@ -65,7 +74,7 @@ impl Active {
                 self.send(c, c"XdndEnter", words);
             }
         }
-        if target == 0 {
+        if target.window == 0 {
             return;
         }
         if self.waiting {
@@ -112,7 +121,7 @@ impl Source {
         let a = self
             .0
             .as_ref()
-            .filter(|a| a.id == id && a.target == target)?;
+            .filter(|a| a.id == id && a.target.window == target && a.target.recipient == target)?;
         Some((a.object.clone(), a.local.clone()))
     }
     pub fn start(
@@ -135,6 +144,12 @@ impl Source {
             if targets.is_empty() {
                 targets.push(c.atom(c"application/x-rwg-local"));
             }
+            c.property32(
+                id,
+                c.atom(c"XdndActionList"),
+                x::XA_ATOM,
+                &[c.atom(c"XdndActionCopy")],
+            );
             if targets.len() > 3 {
                 c.property32(id, c.atom(c"XdndTypeList"), x::XA_ATOM, &targets)
             }
@@ -181,7 +196,7 @@ impl Source {
             Ok((object, local, targets)) => {
                 let mut a = Active {
                     id,
-                    target: 0,
+                    target: Target::default(),
                     object,
                     local,
                     targets,
@@ -219,7 +234,7 @@ impl Source {
         if self
             .0
             .as_ref()
-            .is_some_and(|a| a.id == id || a.target == id)
+            .is_some_and(|a| a.id == id || a.target.window == id || a.target.recipient == id)
         {
             self.finish(c, s, DragResult::Cancelled)
         }
@@ -265,7 +280,7 @@ impl Source {
                 {
                     let msg = e.client_message;
                     let data = msg.data.as_longs();
-                    if data[0] as x::Window != a.target {
+                    if data[0] as x::Window != a.target.window {
                         return false;
                     }
                     if msg.message_type == c.atom(c"XdndStatus") && a.waiting {
@@ -278,7 +293,11 @@ impl Source {
                         a.release.and_then(|time| a.release(c, time))
                     } else if msg.message_type == c.atom(c"XdndFinished") && a.dropped {
                         Some(
-                            if data[1] & 1 != 0 && data[2] as x::Atom == c.atom(c"XdndActionCopy") {
+                            // Before v5 Finished has no status or action fields.
+                            if a.target.version < 5
+                                || data[1] & 1 != 0
+                                    && data[2] as x::Atom == c.atom(c"XdndActionCopy")
+                            {
                                 DragResult::Copy
                             } else {
                                 DragResult::Cancelled
@@ -298,10 +317,27 @@ impl Source {
     }
 }
 
-fn find_target(c: &Connection, px: i32, py: i32) -> x::Window {
+fn resolve(c: &Connection, window: x::Window) -> Option<Target> {
+    let proxy = c.atom(c"XdndProxy");
+    // A stale XID may have been reused. Only trust a self-referencing proxy.
+    let recipient = match c.read32(window, proxy, x::XA_WINDOW).as_slice() {
+        &[id] if id != 0 && c.read32(id, proxy, x::XA_WINDOW) == [id] => id,
+        _ => window,
+    };
+    let version = *c
+        .read32(recipient, c.atom(c"XdndAware"), x::XA_ATOM)
+        .first()?;
+    (version >= 3).then_some(Target {
+        window,
+        recipient,
+        version: version.min(5) as u8,
+    })
+}
+
+fn find_target(c: &Connection, px: i32, py: i32) -> Target {
     let root = c.root();
     let mut parent = root;
-    let aware = c.atom(c"XdndAware");
+
     for _ in 0..32 {
         let (mut child, mut x, mut y) = (0, 0, 0);
         // SAFETY: Xlib writes the immediate child at the root coordinates.
@@ -312,15 +348,12 @@ fn find_target(c: &Connection, px: i32, py: i32) -> x::Window {
         {
             break;
         }
-        if c.read32(child, aware, x::XA_ATOM)
-            .first()
-            .is_some_and(|v| *v >= 5)
-        {
-            return child;
+        if let Some(target) = resolve(c, child) {
+            return target;
         }
         parent = child;
     }
-    0
+    Target::default()
 }
 
 fn cursor(c: &Rc<Connection>, w: Window, scale: f32, request: &mut Request) -> x::Cursor {
@@ -409,5 +442,45 @@ fn cursor(c: &Rc<Connection>, w: Window, scale: f32, request: &mut Request) -> x
         let cursor = (api.XcursorImageLoadCursor)(c.d, img);
         (api.XcursorImageDestroy)(img);
         cursor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires X11"]
+    fn proxy_must_confirm_its_own_identity() {
+        let c = Connection::open().unwrap();
+        // SAFETY: both unmapped windows belong to the test connection.
+        let make = || unsafe { (c.x.XCreateSimpleWindow)(c.d, c.root(), 0, 0, 1, 1, 0, 0, 0) };
+        let (window, recipient) = (make(), make());
+        let proxy = c.atom(c"XdndProxy");
+        let aware = c.atom(c"XdndAware");
+        c.property32(window, proxy, x::XA_WINDOW, &[recipient]);
+        c.property32(recipient, aware, x::XA_ATOM, &[4]);
+        assert_eq!(resolve(&c, window), None);
+        c.property32(recipient, proxy, x::XA_WINDOW, &[recipient]);
+        assert_eq!(
+            resolve(&c, window),
+            Some(Target {
+                window,
+                recipient,
+                version: 4
+            })
+        );
+        c.property32(window, aware, x::XA_ATOM, &[6]);
+        // SAFETY: simulate a proxy exiting during a drag.
+        unsafe {
+            (c.x.XDestroyWindow)(c.d, recipient);
+        }
+        assert_eq!(
+            resolve(&c, window),
+            Some(Target {
+                window,
+                recipient: window,
+                version: 5
+            })
+        );
     }
 }

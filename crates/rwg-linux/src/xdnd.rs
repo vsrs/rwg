@@ -1,4 +1,4 @@
-//! XDND v5 copy sessions. Enumerate on enter and convert only when requested.
+//! XDND v3-v5 copy sessions. Enumerate on enter and convert only when requested.
 mod source;
 use crate::{clipboard::Selection, surface::Connection};
 use rwg_engine::{
@@ -10,6 +10,7 @@ pub use source::Source;
 use x11_dl::xlib as x;
 pub struct Drag {
     source: x::Window,
+    version: u8,
     target: x::Window,
     targets: Option<Vec<x::Atom>>,
     pos: Point,
@@ -24,7 +25,11 @@ impl Drag {
         };
         let mut words = [self.target as _, accepted.into(), 0, 0, 0];
         let message = if finished {
-            words[2] = action;
+            if self.version >= 5 {
+                words[2] = action;
+            } else {
+                words[1] = 0;
+            }
             c"XdndFinished"
         } else {
             words[1] |= 2;
@@ -75,6 +80,10 @@ impl Receiver {
         let data = msg.data.as_longs();
         let source = data[0] as x::Window;
         if ty == c.atom(c"XdndEnter") {
+            let version = (data[1] >> 24) as u8;
+            if source == 0 || !(3..=5).contains(&version) {
+                return;
+            }
             let targets = if data[1] & 1 == 0 {
                 data[2..]
                     .iter()
@@ -86,6 +95,7 @@ impl Receiver {
             };
             self.0 = Some(Drag {
                 source,
+                version,
                 target,
                 targets: Some(targets),
                 pos: Point::new(0., 0.),
