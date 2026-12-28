@@ -88,8 +88,12 @@ jobs:
       - run: cargo run -p xtask -- check-targets
 
   linux-x11:
-    name: linux (X11)
-    runs-on: ubuntu-latest
+    name: linux (X11, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: 0
@@ -101,24 +105,9 @@ jobs:
       - uses: ./.github/actions/linux-setup
         with:
           backend: x11
-      - name: Compile native C code with Ubuntu 22.04 and 26.04 headers
-        run: |
-          source /etc/os-release
-          for release in 22.04 26.04; do
-            echo "::group::Ubuntu $release"
-            if [[ "$VERSION_ID" == "$release" ]]; then
-              bash .github/actions/linux-setup/check-headers.sh
-            else
-              docker run --rm -w /src -v "$PWD/crates:/src/crates:ro" \
-                -v "$PWD/.github/actions/linux-setup:/src/ci:ro" \
-                -e DEBIAN_FRONTEND=noninteractive "ubuntu:$release" bash -ec '
-                  apt-get update -qq
-                  apt-get install -y --no-install-recommends gcc libc6-dev pkg-config \
-                    libx11-dev libglib2.0-dev libfontconfig-dev libharfbuzz-dev libfreetype-dev
-                  bash ci/check-headers.sh'
-            fi
-            echo "::endgroup::"
-          done
+          image: ${{ matrix.os }}
+      - name: Compile native C code with system headers
+        run: bash .github/actions/linux-setup/check-headers.sh
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace --all-targets
       - run: cargo test --locked --workspace --doc

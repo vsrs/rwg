@@ -41,12 +41,15 @@ Ubuntu 26.04 supplies the GIO headers in `libgio-2.0-dev` at the same
 revision as GLib. With these headers `g_free` can be a function-like
 macro. The desktop bridge calls the dynamically loaded symbol directly.
 
-The X11 job compiles the desktop, portal, XIM and font bridges against
-both distributions and also compiles the desktop bridge without GIO.
-It prints the installed package revisions because Ubuntu updates them.
-Run `bash .github/actions/linux-setup/check-headers.sh` from the workspace
-root to repeat the compilation on an Ubuntu installation. Full Rust and
-live X11 tests run on the primary CI runner only.
+The X11 CI matrix runs the full Rust and live X11 tests on both Ubuntu
+versions. Each runner prints the installed package revisions and compiles
+the desktop, portal, XIM and font bridges with its own headers. It also
+compiles the desktop bridge without GIO. To repeat the compilation on an
+Ubuntu installation, run the following command from the workspace root.
+
+```sh
+bash .github/actions/linux-setup/check-headers.sh
+```
 
 | Other native packages | Ubuntu 22.04 (local) | Ubuntu 26.04 (CI runner) |
 | --- | --- | --- |

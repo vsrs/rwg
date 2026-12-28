@@ -4,6 +4,9 @@ inputs:
   backend:
     description: Display server for live tests
     required: true
+  image:
+    description: Runner image for the native build cache
+    default: ubuntu-latest
 runs:
   using: composite
   steps:
@@ -12,7 +15,7 @@ runs:
         components: clippy
     - uses: Swatinem/rust-cache@v2
       with:
-        key: ${{ inputs.backend }}
+        key: ${{ inputs.backend }}-${{ inputs.image }}
     - shell: bash
       env:
         BACKEND: ${{ inputs.backend }}
