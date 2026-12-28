@@ -7,6 +7,7 @@ mod clipboard;
 mod dialog_view;
 mod host;
 mod input;
+mod keyboard_gen;
 mod menus;
 mod surface;
 mod tooltip;

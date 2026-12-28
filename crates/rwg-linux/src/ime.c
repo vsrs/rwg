@@ -18,7 +18,7 @@ void rwg_im_init_locale(void) {
 #endif
 }
 
-typedef void (*Edit)(void *, int, int, int, int, const char *, size_t);
+typedef void (*Edit)(void *, int, int, int, int, const char *, size_t, const XIMFeedback *, size_t);
 typedef struct {
     XIM im;
     XIC ic;
@@ -29,10 +29,10 @@ typedef struct {
 } Input;
 
 static int start(XIC ic, Input *in, XPointer data) {
-    in->edit(in->state, 0, 0, 0, 0, NULL, 0);
+    in->edit(in->state, 0, 0, 0, 0, NULL, 0, NULL, 0);
     return -1;
 }
-static void done(XIC ic, Input *in, XPointer data) { in->edit(in->state, 2, 0, 0, 0, NULL, 0); }
+static void done(XIC ic, Input *in, XPointer data) { in->edit(in->state, 2, 0, 0, 0, NULL, 0, NULL, 0); }
 static void draw(XIC ic, Input *in, XIMPreeditDrawCallbackStruct *d) {
     if (!d)
         return;
@@ -56,12 +56,15 @@ static void draw(XIC ic, Input *in, XIMPreeditDrawCallbackStruct *d) {
         text = t->string.multi_byte;
         n = strlen(text);
     }
-    in->edit(in->state, 1, d->chg_first, d->chg_length, d->caret, text, n);
+    // A draw can change only the highlighted clause, without replacing text.
+    int kind = !text && t && t->feedback ? 4 : 1;
+    in->edit(in->state, kind, d->chg_first, d->chg_length, d->caret, text, n,
+             t ? t->feedback : NULL, t ? t->length : 0);
     free(converted);
 }
 static void caret(XIC ic, Input *in, XIMPreeditCaretCallbackStruct *c) {
     if (c && c->direction == XIMAbsolutePosition)
-        in->edit(in->state, 3, 0, 0, c->position, NULL, 0);
+        in->edit(in->state, 3, 0, 0, c->position, NULL, 0, NULL, 0);
 }
 Input *rwg_im_new(Display *d, Window w, Edit edit, void *state) {
     Input *in = calloc(1, sizeof(Input));

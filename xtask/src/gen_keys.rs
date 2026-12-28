@@ -2,10 +2,11 @@
 //!
 //! `crates/rwg-engine/keys.txt` lists the W3C UI Events named `key` values
 //! with the Windows virtual keys that give them, and the `code` values with
-//! their location and Windows scan codes. From it:
+//! their location and platform key codes. From it:
 //!
 //! - `crates/rwg-engine/src/keys_gen.rs`: `NamedKey`, `Code`;
 //! - `crates/rwg-win/src/keyboard_gen.rs`: virtual key / scan code -> those;
+//! - `crates/rwg-linux/src/keyboard_gen.rs`: evdev code -> `Code`;
 //! - `crates/rwg-mac/src/keyboard_gen.rs`: macOS key code (`mac=`) -> those
 //!   (ADR-0243);
 //! - `crates/rwg-script/src/kbd.js`: `kbd.Key`, `kbd.Code`, `kbd.KeyCode`,
@@ -19,6 +20,7 @@ use std::path::Path;
 const TABLE: &str = "crates/rwg-engine/keys.txt";
 const ENGINE: &str = "crates/rwg-engine/src/keys_gen.rs";
 const WIN: &str = "crates/rwg-win/src/keyboard_gen.rs";
+const LINUX: &str = "crates/rwg-linux/src/keyboard_gen.rs";
 const MAC: &str = "crates/rwg-mac/src/keyboard_gen.rs";
 const JS: &str = "crates/rwg-script/src/kbd.js";
 
@@ -37,6 +39,7 @@ struct CodeRow {
     location: &'static str,
     usb: u32,
     scans: Vec<u32>,
+    evdev: Vec<u32>,
     /// the macOS key codes that give it
     macs: Vec<u32>,
 }
@@ -106,12 +109,18 @@ fn parse(text: &str) -> Result<Table, String> {
                     other => return Err(format!("{TABLE}:{line}: location {other:?}")),
                 };
                 let usb = number(words.next().unwrap_or(""), line)?;
-                let (scans, macs) = numbers(words, line)?;
+                let evdev = words
+                    .clone()
+                    .filter_map(|s| s.strip_prefix("evdev="))
+                    .map(|s| number(s, line))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let (scans, macs) = numbers(words.filter(|s| !s.starts_with("evdev=")), line)?;
                 t.codes.push(CodeRow {
                     name,
                     location,
                     usb,
                     scans,
+                    evdev,
                     macs,
                 });
             }
@@ -138,8 +147,14 @@ fn parse(text: &str) -> Result<Table, String> {
             }
         }
     }
+    let mut evdev = std::collections::HashSet::new();
     let mut scans = std::collections::HashSet::new();
     for c in &t.codes {
+        for &s in &c.evdev {
+            if !evdev.insert(s) {
+                return Err(format!("{TABLE}: evdev code {s:#04x} twice"));
+            }
+        }
         for &s in &c.scans {
             if !scans.insert(s) {
                 return Err(format!("{TABLE}: scan code {s:#05x} twice"));
@@ -325,24 +340,52 @@ fn win_rs(t: &Table) -> String {
     }
     let _ = writeln!(out, "        _ => return None,");
     let _ = writeln!(out, "    }})\n}}\n");
+    code_match(
+        &mut out,
+        t,
+        |c| &c.scans,
+        "/// The `code` of a scan code (the extended bit folded in as `0x1xx`).",
+        "scan_to_code",
+        5,
+    );
+    out
+}
+
+fn linux_rs(t: &Table) -> String {
+    let mut out = format!("// {HEADER}\n\nuse rwg_engine::Code;\n\n");
+    code_match(
+        &mut out,
+        t,
+        |c| &c.evdev,
+        "/// Physical Linux input code, before XKB adds its offset.",
+        "evdev_to_code",
+        4,
+    );
+    out
+}
+
+fn code_match(
+    out: &mut String,
+    t: &Table,
+    field: fn(&CodeRow) -> &[u32],
+    doc: &str,
+    name: &str,
+    width: usize,
+) {
     let mut scans: Vec<(u32, &str)> = t
         .codes
         .iter()
-        .flat_map(|c| c.scans.iter().map(move |&s| (s, c.name.as_str())))
+        .flat_map(|c| field(c).iter().map(move |&s| (s, c.name.as_str())))
         .collect();
     scans.sort();
-    let _ = writeln!(
-        out,
-        "/// The `code` of a scan code (the extended bit folded in as `0x1xx`)."
-    );
-    let _ = writeln!(out, "pub(crate) fn scan_to_code(scan: u32) -> Code {{");
+    let _ = writeln!(out, "{doc}");
+    let _ = writeln!(out, "pub(crate) fn {name}(scan: u32) -> Code {{");
     let _ = writeln!(out, "    match scan {{");
     for (s, n) in scans {
-        let _ = writeln!(out, "        {s:#05X} => Code::{n},");
+        let _ = writeln!(out, "        {s:#0width$X} => Code::{n},");
     }
     let _ = writeln!(out, "        _ => Code::Unidentified,");
     let _ = writeln!(out, "    }}\n}}");
-    out
 }
 
 fn mac_rs(t: &Table) -> String {
@@ -512,13 +555,14 @@ fn rustfmt(root: &Path, src: &str) -> Result<String, String> {
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }
 
-/// The four files from the table: `(path, contents)`.
+/// The files from the table: `(path, contents)`.
 pub fn generate(root: &Path) -> Result<Vec<(&'static str, String)>, String> {
     let text = std::fs::read_to_string(root.join(TABLE)).map_err(|e| format!("{TABLE}: {e}"))?;
     let t = parse(&text)?;
     Ok(vec![
         (ENGINE, rustfmt(root, &engine_rs(&t))?),
         (WIN, rustfmt(root, &win_rs(&t))?),
+        (LINUX, rustfmt(root, &linux_rs(&t))?),
         (MAC, rustfmt(root, &mac_rs(&t))?),
         (JS, js(&t)),
     ])

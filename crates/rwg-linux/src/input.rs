@@ -15,28 +15,55 @@ fn modifiers(bits: u32) -> Modifiers {
 pub(crate) fn key(sym: u32) -> Key {
     use NamedKey::*;
     let n = match sym {
-        k::XK_Left => ArrowLeft,
-        k::XK_Right => ArrowRight,
-        k::XK_Up => ArrowUp,
-        k::XK_Down => ArrowDown,
+        k::XK_Left | k::XK_KP_Left => ArrowLeft,
+        k::XK_Right | k::XK_KP_Right => ArrowRight,
+        k::XK_Up | k::XK_KP_Up => ArrowUp,
+        k::XK_Down | k::XK_KP_Down => ArrowDown,
         k::XK_Escape => Escape,
-        k::XK_Tab | 0xfe20 => Tab,
+        k::XK_Tab | k::XK_KP_Tab | k::XK_ISO_Left_Tab => Tab,
         k::XK_Return | k::XK_KP_Enter => Enter,
         k::XK_BackSpace => Backspace,
-        k::XK_Delete => Delete,
-        k::XK_Insert => Insert,
-        k::XK_Home => Home,
-        k::XK_End => End,
-        k::XK_Page_Up => PageUp,
-        k::XK_Page_Down => PageDown,
+        k::XK_Delete | k::XK_KP_Delete => Delete,
+        k::XK_Insert | k::XK_KP_Insert => Insert,
+        k::XK_Home | k::XK_KP_Home => Home,
+        k::XK_End | k::XK_KP_End => End,
+        k::XK_Page_Up | k::XK_KP_Page_Up => PageUp,
+        k::XK_Page_Down | k::XK_KP_Page_Down => PageDown,
         k::XK_Control_L | k::XK_Control_R => Control,
         k::XK_Shift_L | k::XK_Shift_R => Shift,
         k::XK_Alt_L | k::XK_Alt_R => Alt,
-        k::XK_Super_L | k::XK_Super_R => Meta,
+        k::XK_Super_L | k::XK_Super_R | k::XK_Meta_L | k::XK_Meta_R => Meta,
+        k::XK_ISO_Level3_Shift | k::XK_Mode_switch => AltGraph,
+        k::XK_Caps_Lock => CapsLock,
+        k::XK_Num_Lock => NumLock,
+        k::XK_Scroll_Lock => ScrollLock,
+        k::XK_KP_Begin | k::XK_Clear => Clear,
+        k::XK_Print => PrintScreen,
+        k::XK_Menu => ContextMenu,
+        k::XK_Multi_key => Compose,
+        k::XF86XK_AudioLowerVolume => AudioVolumeDown,
+        k::XF86XK_AudioRaiseVolume => AudioVolumeUp,
+        k::XF86XK_AudioMute => AudioVolumeMute,
+        k::XF86XK_AudioPlay => MediaPlayPause,
+        k::XF86XK_AudioStop => MediaStop,
+        k::XF86XK_AudioPrev => MediaTrackPrevious,
+        k::XF86XK_AudioNext => MediaTrackNext,
+        k::XF86XK_Back => BrowserBack,
+        k::XF86XK_Forward => BrowserForward,
+        k::XF86XK_HomePage => BrowserHome,
+        k::XF86XK_Refresh => BrowserRefresh,
+        k::XF86XK_Search => BrowserSearch,
+        k::XF86XK_Mail => LaunchMail,
         _ => {
             let ks = xkeysym::Keysym::new(sym);
             if let Some(ch) = ks.key_char().filter(|c| !c.is_control()) {
                 return Key::char(ch);
+            }
+            if ks
+                .name()
+                .is_some_and(|s| s.trim_start_matches("XK_").starts_with("dead_"))
+            {
+                return Key::Named(Dead);
             }
             ks.name()
                 .and_then(|n| NamedKey::parse(n.trim_start_matches("XK_")))
@@ -45,62 +72,12 @@ pub(crate) fn key(sym: u32) -> Key {
     };
     Key::Named(n)
 }
-// Physical key positions in the XKB evdev keymap, independent of layout.
+// The evdev XKB keymap reserves the first eight positions. A remapped
+// symbol (including Num Lock) must never change a known physical code.
 pub(crate) fn code(n: u32, key: &Key) -> Code {
-    match n {
-        10..=19 => [
-            Code::Digit1,
-            Code::Digit2,
-            Code::Digit3,
-            Code::Digit4,
-            Code::Digit5,
-            Code::Digit6,
-            Code::Digit7,
-            Code::Digit8,
-            Code::Digit9,
-            Code::Digit0,
-        ][n as usize - 10],
-        24..=33 => [
-            Code::KeyQ,
-            Code::KeyW,
-            Code::KeyE,
-            Code::KeyR,
-            Code::KeyT,
-            Code::KeyY,
-            Code::KeyU,
-            Code::KeyI,
-            Code::KeyO,
-            Code::KeyP,
-        ][n as usize - 24],
-        38..=46 => [
-            Code::KeyA,
-            Code::KeyS,
-            Code::KeyD,
-            Code::KeyF,
-            Code::KeyG,
-            Code::KeyH,
-            Code::KeyJ,
-            Code::KeyK,
-            Code::KeyL,
-        ][n as usize - 38],
-        52..=58 => [
-            Code::KeyZ,
-            Code::KeyX,
-            Code::KeyC,
-            Code::KeyV,
-            Code::KeyB,
-            Code::KeyN,
-            Code::KeyM,
-        ][n as usize - 52],
-        37 => Code::ControlLeft,
-        105 => Code::ControlRight,
-        50 => Code::ShiftLeft,
-        62 => Code::ShiftRight,
-        64 => Code::AltLeft,
-        108 => Code::AltRight,
-        65 => Code::Space,
-        104 => Code::NumpadEnter,
-        _ => Code::parse(key.as_str()).unwrap_or(Code::Unidentified),
+    match crate::keyboard_gen::evdev_to_code(n.saturating_sub(8)) {
+        Code::Unidentified => Code::parse(key.as_str()).unwrap_or(Code::Unidentified),
+        code => code,
     }
 }
 pub fn keyboard(
@@ -110,6 +87,15 @@ pub fn keyboard(
     pressed: &mut [bool; 256],
     ime: &mut crate::ime::Input,
 ) {
+    // XIM can deliver a commit without any physical key. Do not mark
+    // slot zero as pressed or discard composition callbacks on shortcuts.
+    if e.keycode == 0 {
+        if e.type_ == x::KeyPress {
+            let commit = ime.lookup(&mut e);
+            ime.flush(doc, commit);
+        }
+        return;
+    }
     let index = e.keycode as u8;
     let (mut consumed, mut sym) = (0, 0);
     // SAFETY: XKB writes to stack-owned outputs on this display.
@@ -123,10 +109,6 @@ pub fn keyboard(
     let repeat = std::mem::replace(&mut pressed[index as usize], down);
     if down {
         let commit = ime.lookup(&mut e);
-        if e.keycode == 0 {
-            ime.flush(doc, commit);
-            return;
-        }
         doc.key_down(key.clone(), code, mods, repeat);
         if (!mods.ctrl && !mods.alt && !mods.meta || mods.alt_graph)
             && !doc.last_key_default_prevented()
@@ -136,6 +118,8 @@ pub fn keyboard(
             } else if key.ch().is_some() {
                 doc.text_input(key.as_str());
             }
+        } else {
+            ime.flush(doc, None);
         }
     } else {
         doc.key_up(key, code, mods);
@@ -369,6 +353,26 @@ mod tests {
         bars.end_scroll(&mut doc);
         doc.pump(&mut text);
         assert!(doc.scroll_offset(s).y > after);
+    }
+    #[test]
+    fn keypad_and_layout_independent_positions() {
+        for (n, sym, expected) in [
+            (47, k::XK_colon, Code::Semicolon),
+            (47, 0x06d6, Code::Semicolon),
+            (79, k::XK_KP_Home, Code::Numpad7),
+            (79, k::XK_KP_7, Code::Numpad7),
+            (91, k::XK_KP_Delete, Code::NumpadDecimal),
+            (108, k::XK_ISO_Level3_Shift, Code::AltRight),
+            (133, k::XK_Super_L, Code::MetaLeft),
+            (121, k::XF86XK_AudioMute, Code::AudioVolumeMute),
+        ] {
+            assert_eq!(code(n, &key(sym)), expected);
+        }
+        assert!(key(k::XK_KP_Home).is(NamedKey::Home));
+        assert_eq!(key(k::XK_KP_7).ch(), Some('7'));
+        assert!(key(k::XK_ISO_Level3_Shift).is(NamedKey::AltGraph));
+        assert!(key(k::XK_dead_grave).is(NamedKey::Dead));
+        assert!(key(k::XK_Multi_key).is(NamedKey::Compose));
     }
     #[test]
     fn layout_and_position() {
