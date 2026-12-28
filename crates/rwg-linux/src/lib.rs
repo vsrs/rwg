@@ -9,6 +9,8 @@ mod host;
 mod input;
 mod keyboard_gen;
 mod menus;
+mod monitors;
+mod present;
 mod surface;
 mod tooltip;
 #[cfg(feature = "wayland")]

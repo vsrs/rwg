@@ -47,9 +47,26 @@ impl Connection {
             | x::FocusChangeMask
             | x::KeyPressMask
             | x::KeyReleaseMask;
-        // SAFETY: one valid XID and a one-element WM_PROTOCOLS list.
+        // SAFETY: Xlib copies the protocols and machine name for our window.
         unsafe {
-            let mut protocol = self.atom(c"WM_DELETE_WINDOW");
+            let mut protocols = [self.atom(c"WM_DELETE_WINDOW"), self.atom(c"_NET_WM_PING")];
+            let mut hostname = [0u8; 256];
+            if libc::gethostname(hostname.as_mut_ptr().cast(), hostname.len()) == 0 {
+                let len = hostname
+                    .iter()
+                    .position(|b| *b == 0)
+                    .unwrap_or(hostname.len());
+                (x.XChangeProperty)(
+                    d,
+                    win,
+                    x::XA_WM_CLIENT_MACHINE,
+                    x::XA_STRING,
+                    8,
+                    x::PropModeReplace,
+                    hostname.as_ptr(),
+                    len as _,
+                );
+            }
             let pid = std::process::id() as libc::c_ulong;
             (x.XChangeProperty)(
                 d,
@@ -61,7 +78,7 @@ impl Connection {
                 (&pid as *const libc::c_ulong).cast(),
                 1,
             );
-            (x.XSetWMProtocols)(d, win, &mut protocol, 1);
+            (x.XSetWMProtocols)(d, win, protocols.as_mut_ptr(), protocols.len() as _);
             (x.XSelectInput)(d, win, mask);
             (x.XMoveWindow)(d, win, position.0, position.1);
             (x.XMapWindow)(d, win);
@@ -293,61 +310,19 @@ impl Connection {
 }
 
 impl Connection {
-    pub fn dpi_scale(&self) -> f32 {
-        // SAFETY: XGetDefault returns borrowed resource text owned by the display.
-        unsafe {
-            let p = (self.x.XGetDefault)(self.d, c"Xft".as_ptr(), c"dpi".as_ptr());
-            if !p.is_null()
-                && let Ok(s) = CStr::from_ptr(p).to_str()
-                && let Ok(dpi) = s.parse::<f32>()
-                && (48.0..=384.0).contains(&dpi)
-            {
-                return dpi / 96.;
-            }
+    pub fn atom_name(&self, id: x::Atom) -> Option<String> {
+        if id == 0 {
+            return None;
         }
-        1.
-    }
-    /// Prefer the monitor containing the owner, otherwise the primary.
-    pub fn monitor(&self, point: Option<(i32, i32)>) -> (i32, i32, i32, i32) {
-        // SAFETY: check the protocol version and copy geometry before releasing the list.
+        // SAFETY: Xlib returns a NUL-terminated allocation or null.
         unsafe {
-            if let Ok(randr) = x11_dl::xrandr::Xrandr::open() {
-                let (mut major, mut minor, mut count) = (0, 0, 0);
-                if (randr.XRRQueryVersion)(self.d, &mut major, &mut minor) != 0
-                    && (major, minor) >= (1, 5)
-                {
-                    let ptr = (randr.XRRGetMonitors)(self.d, self.root(), 1, &mut count);
-                    if !ptr.is_null() {
-                        let rows = std::slice::from_raw_parts(ptr, count.max(0) as usize);
-                        let best = rows
-                            .iter()
-                            .filter(|m| m.width > 0 && m.height > 0)
-                            .max_by_key(|m| {
-                                (
-                                    point.is_some_and(|(x, y)| {
-                                        x >= m.x
-                                            && y >= m.y
-                                            && x < m.x + m.width
-                                            && y < m.y + m.height
-                                    }),
-                                    m.primary,
-                                )
-                            })
-                            .map(|m| (m.x, m.y, m.width, m.height));
-                        (randr.XRRFreeMonitors)(ptr);
-                        if let Some(rect) = best {
-                            return rect;
-                        }
-                    }
-                }
+            let name = (self.x.XGetAtomName)(self.d, id);
+            if name.is_null() {
+                return None;
             }
-            let n = (self.x.XDefaultScreen)(self.d);
-            (
-                0,
-                0,
-                (self.x.XDisplayWidth)(self.d, n),
-                (self.x.XDisplayHeight)(self.d, n),
-            )
+            let text = CStr::from_ptr(name).to_string_lossy().into_owned();
+            (self.x.XFree)(name.cast());
+            Some(text)
         }
     }
 }

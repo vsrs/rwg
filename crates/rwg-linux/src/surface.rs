@@ -27,6 +27,8 @@ unsafe extern "C" fn peer_error(
 }
 
 pub(crate) struct Connection {
+    pub monitors: std::cell::RefCell<crate::monitors::Monitors>,
+    pub present: std::cell::OnceCell<Option<crate::present::Present>>,
     pub x: xlib::Xlib,
     pub d: *mut xlib::Display,
 }
@@ -44,7 +46,12 @@ impl Connection {
                 (x.XESetWireToError)(d, code.into(), Some(peer_error));
             }
         }
-        Ok(Rc::new(Self { x, d }))
+        Ok(Rc::new(Self {
+            x,
+            d,
+            monitors: Default::default(),
+            present: Default::default(),
+        }))
     }
     pub fn atom(&self, name: &std::ffi::CStr) -> xlib::Atom {
         // SAFETY: name is NUL terminated.
@@ -252,6 +259,16 @@ impl Surface {
         })
     }
 
+    pub(crate) fn pixels(&self) -> Result<(i32, i32), String> {
+        // SAFETY: query this surface's live window before a desktop DPI update.
+        unsafe {
+            let mut a = std::mem::zeroed();
+            if (self.conn.x.XGetWindowAttributes)(self.conn.d, self.window, &mut a) == 0 {
+                return Err("cannot read window geometry".into());
+            }
+            Ok((a.width, a.height))
+        }
+    }
     fn current(&self) -> Result<(), String> {
         // SAFETY: both handles belong to this display.
         if unsafe { (self.g.glXMakeCurrent)(self.conn.d, self.window, self.context) } == 0 {

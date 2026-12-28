@@ -91,7 +91,7 @@ fn main() {
                     "-p",
                     "rwg-linux",
                     "--features",
-                    "a11y,system-dialogs,system-drag-drop,clipboard-watch",
+                    "desktop,a11y,system-dialogs,system-drag-drop,clipboard-watch",
                     "--",
                     "--include-ignored",
                     "--nocapture",

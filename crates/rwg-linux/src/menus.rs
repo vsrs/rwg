@@ -20,9 +20,7 @@ struct Panel {
 pub(crate) struct Menus(Vec<Panel>);
 
 pub(crate) fn work_area(c: &Connection, anchor: Rect) -> Rect {
-    let center = anchor.center();
-    let (x, y, w, h) = c.monitor(Some((center.x as i32, center.y as i32)));
-    let monitor = Rect::new(x as _, y as _, w as _, h as _);
+    let monitor = c.output(Some(anchor)).bounds;
     // EWMH work areas cover the virtual desktop. Also constrain placement
     // to the monitor containing the button. Bare X servers have neither hint.
     let read = |atom| c.read32(c.root(), c.atom(atom), x::XA_CARDINAL);

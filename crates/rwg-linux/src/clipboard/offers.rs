@@ -1,24 +1,6 @@
 use super::*;
 use rwg_clipboard::{ClipboardVersion, DataFormat, DataObject, SelectionData};
-use std::ffi::CStr;
 
-impl Connection {
-    fn atom_name(&self, id: Atom) -> Option<String> {
-        if id == 0 {
-            return None;
-        }
-        // SAFETY: Xlib returns a NUL-terminated allocation or null.
-        unsafe {
-            let name = (self.x.XGetAtomName)(self.d, id);
-            if name.is_null() {
-                return None;
-            }
-            let text = CStr::from_ptr(name).to_string_lossy().into_owned();
-            (self.x.XFree)(name.cast());
-            Some(text)
-        }
-    }
-}
 impl Selection {
     pub fn install(&self) {
         let weak = Rc::downgrade(&self.0);

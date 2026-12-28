@@ -5,7 +5,7 @@ use rwg_engine::{
     Document, FramePacing, ViewRequest, Window, WindowError, WindowPlacement, WindowSpec, host,
     window::{self, Platform},
 };
-use rwg_geom::Size;
+use rwg_geom::{Rect, Size};
 use rwg_linux_text::Text;
 use std::{
     cell::{Cell, RefCell},
@@ -18,6 +18,7 @@ use std::{
 use x11_dl::xlib as x;
 
 struct FrameClock {
+    display: Option<crate::present::Subscription>,
     next: Instant,
     pacing: FramePacing,
 }
@@ -27,7 +28,7 @@ impl FrameClock {
         doc.use_frame_clock();
         Self {
             next: Instant::now(),
-            // GLX currently has no display callback in this host.
+            display: None,
             pacing: match requested {
                 FramePacing::Uncapped => FramePacing::Uncapped,
                 FramePacing::Timer | FramePacing::Vsync => FramePacing::Timer,
@@ -35,9 +36,29 @@ impl FrameClock {
         }
     }
 
+    fn for_surface(doc: &mut Document, requested: FramePacing, surface: &Surface) -> Self {
+        let mut clock = Self::new(doc, requested);
+        if requested == FramePacing::Vsync
+            && let Some(sub) = crate::present::Subscription::new(&surface.conn, surface.window)
+        {
+            clock.display = Some(sub);
+            clock.pacing = FramePacing::Vsync;
+        }
+        clock
+    }
     fn tick(&mut self, doc: &mut Document, now: Instant) -> bool {
         if now < self.next || !doc.animating() {
             return false;
+        }
+        if let Some(sub) = &mut self.display {
+            if sub.pending {
+                // A server advertising Present may stop sending callbacks.
+                self.display = None;
+                self.pacing = FramePacing::Timer;
+            } else {
+                sub.request();
+                self.next = now + Duration::from_millis(150);
+            }
         }
         // Start-to-start pacing includes layout, replay and swap. A late
         // frame samples the current time once, without replaying missed ticks.
@@ -98,6 +119,7 @@ struct View {
     focused: Option<x::Window>,
     focus_changed: bool,
     dialogs: Vec<Dialog>,
+    clock: FrameClock,
     surface: Surface,
     doc: Document,
     text: Text,
@@ -108,7 +130,6 @@ struct View {
     exposed: bool,
     dirty: bool,
     chrome: crate::chrome::Chrome,
-    clock: FrameClock,
     caret: CaretTimer,
 }
 
@@ -118,19 +139,29 @@ impl View {
         mut doc: Document,
         spec: &WindowSpec,
         owner: Option<x::Window>,
+        #[cfg(feature = "desktop")] prefs: crate::desktop::Preferences,
     ) -> Result<Self, String> {
         doc.set_host_text_input(true);
         doc.set_split_popup_views(true);
         doc.set_dialog_views(true);
         let mut text = Text::default();
-        let scale = crate::scale_override().unwrap_or_else(|| conn.dpi_scale());
+        let anchor = spec
+            .position
+            .or_else(|| owner.map(|id| conn.origin(id)))
+            .map(|(x, y)| Rect::new(x as _, y as _, spec.size.w, spec.size.h));
+        let monitor = conn.output(anchor);
+        let scale = monitor.scale;
         #[cfg(feature = "desktop")]
-        let desktop_dark = crate::desktop::apply(&mut doc);
+        let desktop_dark = {
+            prefs.apply(Default::default(), &mut doc, None);
+            prefs.dark()
+        };
         #[cfg(not(feature = "desktop"))]
         let desktop_dark = false;
         let chrome = crate::chrome::Chrome::new(&mut doc, desktop_dark);
         let d = conn.d;
-        let (sx, sy, sw, sh) = conn.monitor(owner.map(|id| conn.origin(id)));
+        let work = crate::menus::work_area(&conn, monitor.bounds);
+        let (sx, sy, sw, sh) = (work.x as i32, work.y as i32, work.w as i32, work.h as i32);
         let mut size = spec.size;
         if spec.size_to_content {
             let asked =
@@ -164,7 +195,7 @@ impl View {
         conn.map_toplevel(win, position);
         Ok(Self {
             chrome,
-            clock: FrameClock::new(&mut doc, spec.frame_pacing),
+            clock: FrameClock::for_surface(&mut doc, spec.frame_pacing, &surface),
             caret: CaretTimer::default(),
             popup: None,
             menus: Default::default(),
@@ -300,6 +331,55 @@ impl View {
         Ok(true)
     }
 
+    fn configure(&mut self, w: i32, h: i32) -> Result<(), String> {
+        let c = &self.surface.conn;
+        let origin = c.origin(self.surface.window);
+        let extents = c.frame_extents(self.surface.window);
+        if !self.maximized {
+            self.position = (origin.0 - extents[0], origin.1 - extents[2]);
+        }
+        #[cfg(feature = "a11y")]
+        self.access.bounds(origin, w, h, extents);
+        let scale = c
+            .output(Some(Rect::new(
+                origin.0 as _,
+                origin.1 as _,
+                w as _,
+                h as _,
+            )))
+            .scale;
+        self.doc.close_popups();
+        if self.scale != scale {
+            self.popup = None;
+            self.pointer.tips.leave(&mut self.doc);
+            self.pointer.end_scroll(&mut self.doc);
+            self.scale = scale;
+            self.chrome.invalidate();
+            self.dirty = true;
+            // A document and all of its auxiliary views use one DIP scale.
+            for v in &mut self.dialogs {
+                let (w, h) = v.surface.pixels()?;
+                let size = v.surface.draw(|r| {
+                    r.resize(w, h, scale)?;
+                    Ok(r.size())
+                })?;
+                self.doc.set_view_size(v.root, size);
+            }
+        }
+        let size = self.surface.draw(|r| {
+            r.resize(w, h, scale)?;
+            Ok(r.size())
+        })?;
+        if !self.maximized {
+            self.restored = size;
+        }
+        if size != self.doc.viewport() {
+            self.doc.set_viewport(size);
+            self.dirty = true;
+        }
+        Ok(())
+    }
+
     fn event(
         &mut self,
         win: Window,
@@ -385,27 +465,7 @@ impl View {
                         && state.contains(&c.atom(c"_NET_WM_STATE_MAXIMIZED_HORZ"));
                 }
                 x::ConfigureNotify => {
-                    doc.close_popups();
-                    let c = e.configure;
-                    let conn = &self.surface.conn;
-                    let origin = conn.origin(self.surface.window);
-                    let extents = conn.frame_extents(self.surface.window);
-                    if !self.maximized {
-                        self.position = (origin.0 - extents[0], origin.1 - extents[2]);
-                    }
-                    #[cfg(feature = "a11y")]
-                    self.access.bounds(origin, c.width, c.height, extents);
-                    let size = self.surface.draw(|r| {
-                        r.resize(c.width, c.height, self.scale)?;
-                        Ok(r.size())
-                    })?;
-                    if !self.maximized {
-                        self.restored = size;
-                    }
-                    if size != doc.viewport() {
-                        doc.set_viewport(size);
-                        self.dirty = true
-                    }
+                    self.configure(e.configure.width, e.configure.height)?;
                 }
                 x::ClientMessage
                     if e.client_message.message_type == protocols
@@ -626,6 +686,10 @@ impl View {
 }
 
 struct Host {
+    #[cfg(feature = "desktop")]
+    settings: crate::desktop::Settings,
+    #[cfg(feature = "desktop")]
+    prefs: Cell<crate::desktop::Preferences>,
     #[cfg(feature = "clipboard-watch")]
     watch: crate::clipboard::Watch,
     #[cfg(feature = "system-drag-drop")]
@@ -638,6 +702,7 @@ struct Host {
     conn: Rc<Connection>,
     selection: Selection,
     protocols: x::Atom,
+    ping: x::Atom,
     delete: x::Atom,
     views: RefCell<HashMap<Window, Rc<RefCell<View>>>>,
     done: Cell<bool>,
@@ -652,6 +717,7 @@ impl Host {
             let mut supported = 0;
             (conn.x.XkbSetDetectableAutoRepeat)(conn.d, 1, &mut supported);
         }
+        conn.refresh_monitors();
         let selection = Selection::new(conn.clone());
         host::set_clipboard(selection.clone());
         #[cfg(feature = "data-object")]
@@ -663,7 +729,13 @@ impl Host {
         host::set_waker(move || {
             let _ = tx.send(&[1]);
         });
+        #[cfg(feature = "desktop")]
+        let settings = crate::desktop::Settings::new();
         Ok(Self {
+            #[cfg(feature = "desktop")]
+            prefs: Cell::new(settings.read()),
+            #[cfg(feature = "desktop")]
+            settings,
             #[cfg(feature = "system-dialogs")]
             dialogs: Default::default(),
             #[cfg(feature = "system-drag-drop")]
@@ -675,6 +747,7 @@ impl Host {
             watch: crate::clipboard::Watch::new(&selection),
             selection,
             protocols: conn.atom(c"WM_PROTOCOLS"),
+            ping: conn.atom(c"_NET_WM_PING"),
             delete: conn.atom(c"WM_DELETE_WINDOW"),
             conn,
             views: Default::default(),
@@ -706,6 +779,47 @@ impl Host {
                 (x.XNextEvent)(d, &mut e);
                 #[cfg(feature = "clipboard-watch")]
                 if self.watch.event(e.get_type()) {
+                    continue;
+                }
+                // EWMH pings test the whole event loop. Reply even when
+                // input to the addressed parent is blocked by a modal view.
+                if e.get_type() == x::ClientMessage
+                    && e.client_message.format == 32
+                    && e.client_message.message_type == self.protocols
+                    && e.client_message.data.get_long(0) as x::Atom == self.ping
+                    && e.client_message.window != self.conn.root()
+                {
+                    let root = self.conn.root();
+                    self.conn.message(
+                        root,
+                        root,
+                        c"WM_PROTOCOLS",
+                        std::array::from_fn(|i| e.client_message.data.get_long(i)),
+                    );
+                    continue;
+                }
+                if self.conn.monitor_event(&e) {
+                    self.conn.refresh_monitors();
+                    let _guard = window::platform_enter();
+                    for v in self.views.borrow().values() {
+                        let mut v = v.borrow_mut();
+                        let (w, h) = v.surface.pixels()?;
+                        v.configure(w, h)?;
+                    }
+                    continue;
+                }
+                if e.get_type() == x::GenericEvent {
+                    if let Some(Some(api)) = self.conn.present.get()
+                        && let Some(event) = api.completion(&self.conn, &mut e)
+                    {
+                        for v in self.views.borrow().values() {
+                            let mut v = v.borrow_mut();
+                            if v.clock.display.as_mut().is_some_and(|s| s.complete(&event)) {
+                                v.clock.next = Instant::now();
+                                break;
+                            }
+                        }
+                    }
                     continue;
                 }
                 if e.get_type() == x::MappingNotify {
@@ -911,10 +1025,24 @@ impl Host {
                 if (self.conn.x.XPending)(self.conn.d) > 0 {
                     continue;
                 }
-                if libc::poll(fds.as_mut_ptr(), 2, timeout) < 0 {
+                #[cfg(feature = "desktop")]
+                let status = self.settings.poll(&mut fds, timeout);
+                #[cfg(not(feature = "desktop"))]
+                let status = libc::poll(fds.as_mut_ptr(), 2, timeout);
+                if status < 0 {
                     let err = std::io::Error::last_os_error();
                     if err.kind() != std::io::ErrorKind::Interrupted {
                         return Err(err.to_string());
+                    }
+                }
+                #[cfg(feature = "desktop")]
+                if status > 0 {
+                    let prefs = self.settings.read();
+                    let old = self.prefs.replace(prefs);
+                    let _guard = window::platform_enter();
+                    for v in self.views.borrow().values() {
+                        let View { doc, chrome, .. } = &mut *v.borrow_mut();
+                        prefs.apply(old, doc, Some(chrome));
                     }
                 }
             }
@@ -963,8 +1091,15 @@ impl Platform for Host {
             .owner
             .and_then(|w| self.view(w))
             .map(|v| v.borrow().surface.window);
-        let v = View::new(self.conn.clone(), doc, spec, owner)
-            .inspect_err(|e| *self.failure.borrow_mut() = Some(e.clone()))?;
+        let v = View::new(
+            self.conn.clone(),
+            doc,
+            spec,
+            owner,
+            #[cfg(feature = "desktop")]
+            self.prefs.get(),
+        )
+        .inspect_err(|e| *self.failure.borrow_mut() = Some(e.clone()))?;
         self.ids.borrow_mut().insert(w, v.surface.window);
         self.views.borrow_mut().insert(w, Rc::new(RefCell::new(v)));
         Ok(())
@@ -1013,8 +1148,7 @@ impl Platform for Host {
             // SAFETY: map before setting focus.
             unsafe {
                 (self.conn.x.XMapRaised)(self.conn.d, id);
-                self.conn
-                    .message(self.conn.root(), id, c"_NET_ACTIVE_WINDOW", [1, 0, 0, 0, 0]);
+                self.conn.activate(id);
             }
         }
     }
@@ -1182,6 +1316,93 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires X11"]
+    fn resource_dpi_changes_live_document_and_target() {
+        if crate::scale_override().is_some() {
+            return;
+        }
+        let host = Rc::new(Host::new().unwrap());
+        ACTIVE.set(Rc::downgrade(&host));
+        window::set_platform(host.clone());
+        let w = Window::builder().size(360., 240.).html("<input>").open();
+        window::run_pending();
+        let view = host.view(w).unwrap();
+        let mut v = view.borrow_mut();
+        let c = &host.conn;
+        // Put the resource database on our own window to leave the user's
+        // root properties untouched. Exercise the same parser as xrdb.
+        let id = v.surface.window;
+        let (width, height) = v.surface.pixels().unwrap();
+        for (resource, scale) in [("Xft.dpi: 144\n", 1.5), ("Xft.dpi: 192\n", 2.), ("", 1.)] {
+            // SAFETY: Xlib copies this exact number of bytes.
+            unsafe {
+                (c.x.XChangeProperty)(
+                    c.d,
+                    id,
+                    x::XA_RESOURCE_MANAGER,
+                    x::XA_STRING,
+                    8,
+                    x::PropModeReplace,
+                    resource.as_ptr(),
+                    resource.len() as _,
+                );
+            }
+            c.read_monitors(id);
+            v.configure(width, height).unwrap();
+            let size = Size::new(width as f32 / scale, height as f32 / scale);
+            assert_eq!(v.doc.viewport(), size);
+            assert_eq!(v.surface.draw(|r| Ok(r.size())).unwrap(), size);
+            assert_eq!(v.restored, size);
+            v.frame(w).unwrap();
+        }
+        drop(v);
+        w.close();
+        window::run_pending();
+    }
+
+    #[test]
+    #[ignore = "requires X11"]
+    fn display_ticks_and_watchdog() {
+        let host = Rc::new(Host::new().unwrap());
+        ACTIVE.set(Rc::downgrade(&host));
+        window::set_platform(host.clone());
+        let w = Window::builder().size(180., 120.).html("clock").open();
+        window::run_pending();
+        let view = host.view(w).unwrap();
+        if view.borrow().clock.display.is_some() {
+            view.borrow_mut().doc.animate(|_, _| true);
+            let start = Instant::now();
+            let mut timings = Vec::new();
+            for _ in 0..5 {
+                let mut v = view.borrow_mut();
+                let View {
+                    doc, clock, text, ..
+                } = &mut *v;
+                assert!(clock.tick(doc, Instant::now()));
+                doc.pump(text);
+                assert!(!clock.tick(doc, Instant::now()));
+                drop(v);
+                while view.borrow().clock.display.as_ref().unwrap().pending {
+                    assert!(start.elapsed() < Duration::from_secs(2));
+                    host.events().unwrap();
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                timings.push(start.elapsed());
+            }
+            eprintln!("X Present notifications: {timings:?}");
+            let mut v = view.borrow_mut();
+            let View { doc, clock, .. } = &mut *v;
+            assert!(clock.tick(doc, Instant::now()));
+            assert!(clock.tick(doc, clock.next));
+            assert_eq!(clock.pacing, FramePacing::Timer);
+        } else {
+            assert_eq!(view.borrow().clock.pacing, FramePacing::Timer);
+        }
+        w.close();
+        window::run_pending();
+    }
+
+    #[test]
     #[ignore = "requires an isolated X11 server for the popup pointer grab"]
     fn owned_windows_and_select() {
         if std::env::var("RWG_CI_DISPLAY").as_deref() != Ok("managed") {
@@ -1203,6 +1424,8 @@ mod tests {
         let c = &host.conn;
         let id = host.ids.borrow()[&parent];
         assert_eq!(host.modal_child(parent), Some(child));
+        let protocols = c.read32(id, host.protocols, x::XA_ATOM);
+        assert!(protocols.contains(&host.delete) && protocols.contains(&host.ping));
         assert_eq!(
             c.read32(
                 host.ids.borrow()[&child],

@@ -56,6 +56,13 @@ impl Chrome {
         chrome
     }
 
+    #[cfg(feature = "desktop")]
+    pub fn desktop_theme(&mut self, doc: &mut Document, dark: bool) {
+        self.desktop_dark = dark;
+        doc.set_dark_mode(self.mode.map_or(dark, |m| m.frame_dark_scheme(dark)));
+        self.invalidate();
+    }
+
     fn system(&self) -> bool {
         matches!(self.mode, Some(Mode::System(_)))
     }
