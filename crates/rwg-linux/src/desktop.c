@@ -4,6 +4,8 @@
 
 #ifdef RWG_HAVE_GIO
 #include <gio/gio.h>
+// GLib can define g_free(mem) as a macro. Call the loaded symbol via api.g_free.
+#undef g_free
 
 #define RWG_LIBRARY "libgio-2.0.so.0"
 #define RWG_SYMBOLS(F) F(g_bus_get_sync) \
