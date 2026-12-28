@@ -44,6 +44,51 @@ use crate::window::{Deferred, WindowState, as_contents};
 use objc2_core_foundation::CFRetained;
 use rwg_dom::NodeId;
 
+// A provider can offer just one type, with no text or TIFF fallback.
+#[cfg(feature = "system-drag-drop")]
+fn drag_types() -> Retained<NSArray<NSString>> {
+    use objc2_foundation::ns_string;
+    // SAFETY: AppKit's exported pasteboard types are immutable constants.
+    let types = unsafe {
+        [
+            crate::drag::marker(),
+            NSPasteboardTypeFileURL,
+            NSPasteboardTypeString,
+            NSPasteboardTypeURL,
+            NSPasteboardTypeHTML,
+            NSPasteboardTypeRTF,
+            NSPasteboardTypeRTFD,
+            NSPasteboardTypePNG,
+            NSPasteboardTypeTIFF,
+            ns_string!("public.utf16-plain-text"),
+            ns_string!("public.utf16-external-plain-text"),
+            ns_string!("public.jpeg"),
+            ns_string!("com.compuserve.gif"),
+            ns_string!("com.microsoft.bmp"),
+            ns_string!("public.xml"),
+            ns_string!("public.svg-image"),
+            ns_string!("com.apple.xml-property-list"),
+        ]
+    };
+    NSArray::from_slice(&types)
+}
+
+#[cfg(all(test, feature = "system-drag-drop"))]
+#[test]
+fn xml_offers_match_without_a_text_fallback() {
+    let types = drag_types();
+    for ty in [
+        "public.xml",
+        "public.svg-image",
+        "com.apple.xml-property-list",
+    ] {
+        let offer = rwg_engine::drag_drop::DataObject::empty().unwrap();
+        offer.set_bytes(ty, b"<root/>").unwrap();
+        let matched = offer.native().availableTypeFromArray(&types);
+        assert_eq!(matched.unwrap().to_string(), ty);
+    }
+}
+
 pub(crate) struct ViewIvars {
     /// `None` once the window is gone, and for a view's window
     state: RefCell<Option<Box<WindowState>>>,
@@ -593,29 +638,9 @@ impl RwgView {
         view.setWantsLayer(true);
         #[cfg(feature = "system-drag-drop")]
         if view.ivars().target.is_none() {
-            // SAFETY: AppKit's exported offer types; this is the UI thread.
             // The default handler rejects non-files. Custom hooks can inspect
             // the original pasteboard for these common native offers.
-            let types = unsafe {
-                [
-                    crate::drag::marker(),
-                    NSPasteboardTypeFileURL,
-                    NSPasteboardTypeString,
-                    NSPasteboardTypeURL,
-                    NSPasteboardTypeHTML,
-                    NSPasteboardTypeRTF,
-                    NSPasteboardTypeRTFD,
-                    NSPasteboardTypePNG,
-                    NSPasteboardTypeTIFF,
-                    // A provider need not offer a plain UTF-8 or TIFF fallback.
-                    objc2_foundation::ns_string!("public.utf16-plain-text"),
-                    objc2_foundation::ns_string!("public.utf16-external-plain-text"),
-                    objc2_foundation::ns_string!("public.jpeg"),
-                    objc2_foundation::ns_string!("com.compuserve.gif"),
-                    objc2_foundation::ns_string!("com.microsoft.bmp"),
-                ]
-            };
-            view.registerForDraggedTypes(&NSArray::from_slice(&types));
+            view.registerForDraggedTypes(&drag_types());
         }
         if let Some(layer) = view.layer() {
             // a frame is shown at its size, from the top-left, while a
