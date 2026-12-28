@@ -7,18 +7,22 @@ The same HTML, CSS and application logic can run in a [Document](/concepts/docum
 
 [Linux support is experimental](#linux-x11-experimental). The Linux column covers X11, including applications running through XWayland.
 
+<div class="platform-comparison">
+
 | Capability | Windows | macOS | Linux (X11) | Headless document |
 | --- | --- | --- | --- | --- |
 | Window and text rendering | Direct2D and DirectWrite | CoreGraphics and CoreText | GLX, HarfBuzz and FreeType | Layout and display list. CrudeText supplies deterministic metrics. |
-| [Off-screen snapshots](/guides/testing-ui/#snapshots-the-rendered-pixels) | `rwg::win::snapshot` | `rwg::mac::snapshot` | `rwg::linux::snapshot` on a GLX display | Native pixels require a platform renderer. |
+| [Off-screen snapshots](/guides/testing-ui/#snapshots-the-rendered-pixels) | <code>rwg::win::<wbr>snapshot</code> | <code>rwg::mac::<wbr>snapshot</code> | <code>rwg::linux::<wbr>snapshot</code> on a GLX display | Native pixels require a platform renderer. |
 | [Keyboard and IME](/concepts/keyboard-and-ime/) | System input method | System input method | XKB and XIM | Feed keys, committed text and composition separately. |
-| [Clipboard notifications](/script/events/#clipboard) with `clipboard-watch` | `WM_CLIPBOARDUPDATE` | One app timer checks the pasteboard version every 500 ms. | XFixes or owner polling every 250 ms | Dispatch a synthetic event. |
+| [Clipboard notifications](/script/events/#clipboard) with `clipboard-watch` | <code>WM_CLIPBOARD<wbr>UPDATE</code> | One app timer checks the pasteboard version every 500 ms. | XFixes or owner polling every 250 ms | Dispatch a synthetic event. |
 | [Accessibility](/guides/accessibility/) with `a11y` | UI Automation | VoiceOver | AT-SPI | Inspect the tree. Spoken output requires the screen reader. |
 | [File and folder pickers](/html/dialogs/#system-file-and-folder-dialogs) with `system-dialogs` | Native picker | Returns `Unsupported` | FileChooser portal for local paths | Supply test values from the host. |
 | [Receive drops](/native/drag-and-drop/#the-drop-pipeline) with `system-drag-drop` | Files, folders and custom offers | Files, folders and custom offers | XDND Copy, local files and named formats | A synthetic drop event has no native data. |
 | [Start a drag](/native/drag-and-drop/#starting-a-drag) with `system-drag-drop` | Copy local data or offer system formats through `IDataObject` | Copy local data or offer system formats through `NSPasteboard` | XDND Copy with local data or public formats | The system drag loop requires a native window. |
 | [Images](/guides/images/) | WIC by default | ImageIO by default | Rust `image` crate | Decoding depends on the target and enabled codecs. |
 | [Window chrome](/html/window-chrome/) | Native caption and Windows materials | AppKit title bar and materials | Window manager decorations or a client title bar | Test document state separately from native hit testing. |
+
+</div>
 
 The default Cargo features include all three platform selections. Cargo builds the host for the current target. In a [minimal build](/getting-started/installation/#choosing-features) select `win` on Windows, `mac` on macOS or `x11` and/or `wayland` on Linux. A feature can expose a shared API even when the host returns an unsupported-operation error. For example, an application can offer a recent-document list when the system picker is unavailable.
 

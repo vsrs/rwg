@@ -74,6 +74,84 @@
   border-top: 1px solid var(--sl-color-gray-6);
 }
 
+/* The sidebars change the available width independently of the viewport. */
+.platform-comparison {
+  container-type: inline-size;
+}
+
+.platform-comparison table {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.platform-comparison :is(th, td),
+.platform-comparison code {
+  overflow-wrap: anywhere;
+}
+
+@container (width >= 40rem) {
+  .platform-comparison :is(th, td):not(:first-child) {
+    padding-inline-start: 0.5rem;
+  }
+
+  .platform-comparison :is(th, td):not(:last-child) {
+    padding-inline-end: 0.5rem;
+  }
+}
+
+@container (width < 40rem) {
+  .platform-comparison :is(table, tbody) {
+    display: block;
+    margin: 0;
+  }
+
+  /* Keep the column headers available to assistive technology. */
+  .platform-comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .platform-comparison tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem 1rem;
+    margin: 0;
+    padding-block: 1rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+
+  .platform-comparison td {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .platform-comparison td:first-child {
+    grid-column: 1 / -1;
+    color: var(--sl-color-white);
+    font-weight: 600;
+    font-size: 1rem;
+  }
+
+  .platform-comparison td::before {
+    display: block;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    color: var(--sl-color-gray-2);
+  }
+
+  .platform-comparison td:nth-child(2)::before { content: "Windows" / ""; }
+  .platform-comparison td:nth-child(3)::before { content: "macOS" / ""; }
+  .platform-comparison td:nth-child(4)::before { content: "Linux (X11)" / ""; }
+  .platform-comparison td:nth-child(5)::before { content: "Headless document" / ""; }
+}
+
 /* Home page: use the splash width for content instead of stacking narrow
    blocks down the middle of the screen. */
 .home-cards {
