@@ -134,14 +134,21 @@ impl Popup {
         Ok(Some(p))
     }
     fn draw(&mut self) -> Result<(), String> {
+        self.present(false)
+    }
+    fn present(&mut self, expose: bool) -> Result<(), String> {
         let options = &self.request.options[self.first..self.first + self.count];
-        self.surface.draw(|r| {
-            let mut d = picker_document(r.size().w, options, self.current - self.first);
-            d.pump(&mut Text::default());
-            r.replay(d.display_list(), None, d.background())?;
-            Ok(())
-        })?;
-        self.surface.swap()
+        self.surface.retained(|surface, reset| {
+            if !expose || reset {
+                surface.draw(|r| {
+                    let mut d = picker_document(r.size().w, options, self.current - self.first);
+                    d.pump(&mut Text::default());
+                    r.replay(d.display_list(), None, d.background())?;
+                    Ok(())
+                })?;
+            }
+            surface.swap()
+        })
     }
     pub fn owns(&self, id: x::Window) -> bool {
         self.surface.window == id
@@ -158,7 +165,7 @@ impl Popup {
         // SAFETY: each union field is accessed under its corresponding type.
         unsafe {
             match e.get_type() {
-                x::Expose => self.surface.swap()?,
+                x::Expose => self.present(true)?,
                 x::FocusOut | x::UnmapNotify => return Ok(true),
                 x::MotionNotify => {
                     if let Some(row) = self.at(e.motion.x, e.motion.y) {

@@ -124,20 +124,17 @@ impl Tips {
     }
 
     pub fn draw(&mut self, doc: &Document) -> Result<(), String> {
-        if let Some((root, surface)) = &mut self.window
-            && let Some(list) = doc.view_display_list(*root)
-        {
-            surface.draw(|r| r.replay(list, None, doc.background()))?;
-            surface.swap()?;
+        if let Some((root, surface)) = &mut self.window {
+            surface.view(doc, *root, false)?;
         }
         Ok(())
     }
 
-    pub fn expose(&mut self, id: x::Window) -> Result<bool, String> {
-        if let Some((_, surface)) = &mut self.window
+    pub fn expose(&mut self, id: x::Window, doc: &Document) -> Result<bool, String> {
+        if let Some((root, surface)) = &mut self.window
             && surface.window == id
         {
-            surface.swap()?;
+            surface.view(doc, *root, true)?;
             return Ok(true);
         }
         Ok(false)

@@ -345,7 +345,10 @@ impl View {
         // SAFETY: union members are read only for their X event tags.
         unsafe {
             match e.get_type() {
-                x::Expose if let Some(i) = dialog => self.dialogs[i].surface.swap()?,
+                x::Expose if let Some(i) = dialog => {
+                    let v = &mut self.dialogs[i];
+                    v.surface.view(doc, v.root, true)?;
+                }
                 x::MapNotify if dialog.is_some() => {
                     if self.modal().is_none_or(|v| v.surface.window == id) {
                         self.surface.conn.activate(id);
@@ -532,10 +535,7 @@ impl View {
                 self.pointer.tips.draw(doc)?;
                 self.menus.draw(doc)?;
                 for v in &mut self.dialogs {
-                    if let Some(list) = doc.view_display_list(v.root) {
-                        v.surface.draw(|r| r.replay(list, None, doc.background()))?;
-                        v.surface.swap()?;
-                    }
+                    v.surface.view(doc, v.root, false)?;
                 }
             }
             if sync || self.dirty || stats.changed || caption {
@@ -549,8 +549,10 @@ impl View {
                     stats.damage
                 };
                 let active = self.focused == Some(self.surface.window);
-                self.chrome
-                    .draw(&mut self.surface, doc, damage, active, self.maximized)?;
+                self.surface.retained(|surface, _| {
+                    self.chrome
+                        .draw(surface, doc, damage, active, self.maximized)
+                })?;
                 self.exposed = true;
                 self.dirty = false;
             }
@@ -586,7 +588,14 @@ impl View {
             c.title(self.surface.window, &t);
         }
         if self.visible && self.exposed {
-            self.surface.swap()?;
+            let active = self.focused == Some(self.surface.window);
+            self.surface.retained(|surface, reset| {
+                if reset {
+                    self.chrome
+                        .draw(surface, doc, None, active, self.maximized)?;
+                }
+                surface.swap()
+            })?;
             doc.frame_rendered(self.clock.pacing);
             self.exposed = false
         }
@@ -756,7 +765,7 @@ impl Host {
                         surface,
                         ..
                     } = &mut *view;
-                    if event.get_type() == x::Expose && pointer.tips.expose(id)? {
+                    if event.get_type() == x::Expose && pointer.tips.expose(id, doc)? {
                         break;
                     }
                     if let Some(p) = popup

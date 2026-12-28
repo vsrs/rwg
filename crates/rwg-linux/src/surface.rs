@@ -70,6 +70,8 @@ pub struct Surface {
     g: glx::Glx,
     pub(crate) window: xlib::Window,
     context: glx::GLXContext,
+    visual: xlib::XVisualInfo,
+    bind_failed: bool,
 }
 impl Surface {
     pub fn open(title: &str, w: i32, h: i32, scale: f32) -> Result<Self, String> {
@@ -150,6 +152,7 @@ impl Surface {
             (x.XStoreName)(d, window, title.as_ptr());
             (x.XFreeColormap)(d, a.colormap);
             mark("visual");
+            let visual = *v;
             let context = (g.glXCreateContext)(d, v, ptr::null_mut(), 1);
             (x.XFree)(v.cast());
             if context.is_null() {
@@ -161,14 +164,13 @@ impl Surface {
                 g,
                 window,
                 context,
+                visual,
+                bind_failed: false,
                 renderer: None,
             };
             this.current()?;
             mark("context");
-            let mut renderer = Renderer::new(|name| {
-                let s = CString::new(name).unwrap();
-                (this.g.glXGetProcAddress)(s.as_ptr().cast()).map_or(ptr::null(), |p| p as *const _)
-            })?;
+            let mut renderer = this.new_renderer()?;
             mark("shaders");
             renderer.resize(w, h, scale)?;
             mark("target");
@@ -176,6 +178,80 @@ impl Surface {
             Ok(this)
         }
     }
+    fn new_renderer(&self) -> Result<Renderer, String> {
+        // SAFETY: this dedicated context is current and outlives the renderer.
+        unsafe {
+            Renderer::new(|name| {
+                let s = CString::new(name).unwrap();
+                (self.g.glXGetProcAddress)(s.as_ptr().cast()).map_or(ptr::null(), |p| p as *const _)
+            })
+        }
+    }
+
+    fn rebuild(&mut self) -> Result<(), String> {
+        // SAFETY: the visual points into the same live Display. Keep the
+        // old context until its replacement has successfully bound.
+        unsafe {
+            let d = self.conn.d;
+            let next = (self.g.glXCreateContext)(d, &mut self.visual, ptr::null_mut(), 1);
+            if next.is_null() {
+                return Err("cannot recreate GLX context".into());
+            }
+            if (self.g.glXMakeCurrent)(d, self.window, next) == 0 {
+                (self.g.glXDestroyContext)(d, next);
+                return Err("cannot bind replacement GLX context".into());
+            }
+            let old = self.renderer.take().unwrap();
+            let (w, h, scale) = old.target_size();
+            let fonts = old.abandon();
+            (self.g.glXDestroyContext)(d, self.context);
+            self.context = next;
+            self.bind_failed = false;
+            let mut renderer = self.new_renderer()?;
+            renderer.resize(w, h, scale)?;
+            if let Some(fonts) = fonts {
+                renderer.set_fonts(fonts);
+            }
+            self.renderer = Some(renderer);
+        }
+        Ok(())
+    }
+
+    // Only replay host-owned rendering. A public draw callback may have
+    // side effects and must never be invoked twice. Bound retries to one.
+    pub(crate) fn retained(
+        &mut self,
+        paint: impl Fn(&mut Self, bool) -> Result<(), String>,
+    ) -> Result<(), String> {
+        match paint(self, false) {
+            Err(_)
+                if self.bind_failed
+                    || self.renderer.as_ref().is_some_and(Renderer::context_lost) =>
+            {
+                self.rebuild()?;
+                paint(self, true)
+            }
+            other => other,
+        }
+    }
+
+    pub(crate) fn view(
+        &mut self,
+        doc: &rwg_engine::Document,
+        root: rwg_dom::NodeId,
+        expose: bool,
+    ) -> Result<(), String> {
+        self.retained(|surface, reset| {
+            if !expose || reset {
+                let Some(list) = doc.view_display_list(root) else {
+                    return Ok(());
+                };
+                surface.draw(|r| r.replay(list, None, doc.background()))?;
+            }
+            surface.swap()
+        })
+    }
+
     fn current(&self) -> Result<(), String> {
         // SAFETY: both handles belong to this display.
         if unsafe { (self.g.glXMakeCurrent)(self.conn.d, self.window, self.context) } == 0 {
@@ -187,8 +263,8 @@ impl Surface {
         &mut self,
         f: impl FnOnce(&mut Renderer) -> Result<R, String>,
     ) -> Result<R, String> {
-        self.current()?;
-        f(self.renderer.as_mut().unwrap())
+        self.current().inspect_err(|_| self.bind_failed = true)?;
+        f(self.renderer.as_mut().ok_or("GLX renderer unavailable")?)
     }
     pub fn swap(&mut self) -> Result<(), String> {
         self.draw(|r| r.present())?;
@@ -203,7 +279,7 @@ impl Drop for Surface {
             if self.current().is_ok() {
                 drop(renderer)
             } else {
-                std::mem::forget(renderer)
+                renderer.abandon();
             }
         }
         // SAFETY: release current context, then the native resources.
@@ -219,6 +295,53 @@ impl Drop for Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires GLX"]
+    fn rebuild_preserves_drawable_scale_and_retained_content() {
+        let mut s = Surface::open("recover", 120, 90, 1.5).unwrap();
+        let original = (s.window, s.context);
+        let mut doc = rwg_engine::Document::new();
+        doc.set_viewport(rwg_geom::Size::new(80., 60.));
+        doc.load_html("<div style='background:red'>Test</div>");
+        doc.pump(&mut crate::Text::default());
+        let paint = |surface: &mut Surface| {
+            surface.draw(|r| {
+                assert_eq!(r.target_size(), (120, 90, 1.5));
+                r.replay(doc.display_list(), None, doc.background())?;
+                r.pixels()
+            })
+        };
+        s.draw(|r| {
+            r.set_fonts(Box::<crate::Text>::default());
+            Ok(())
+        })
+        .unwrap();
+        let before = paint(&mut s).unwrap();
+        assert!(
+            before
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[0] > 200 && p[1] < 40)
+        );
+        s.retained(|surface, reset| {
+            if !reset {
+                surface.bind_failed = true;
+                return Err("simulated bind failure".into());
+            }
+            assert_eq!(surface.window, original.0);
+            assert_ne!(surface.context, original.1);
+            assert!(paint(surface)? == before);
+            Ok(())
+        })
+        .unwrap();
+        let current = s.context;
+        assert!(
+            s.retained(|_, _| Err("ordinary drawing failure".into()))
+                .is_err()
+        );
+        assert_eq!(s.context, current);
+    }
 
     #[test]
     #[ignore = "requires X11"]

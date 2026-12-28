@@ -202,11 +202,8 @@ impl Menus {
 
     pub fn draw(&mut self, doc: &Document) -> Result<(), String> {
         for p in &mut self.0 {
-            if doc.is_popup_instance(p.root, p.serial)
-                && let Some(list) = doc.view_display_list(p.root)
-            {
-                p.surface.draw(|r| r.replay(list, None, doc.background()))?;
-                p.surface.swap()?;
+            if doc.is_popup_instance(p.root, p.serial) {
+                p.surface.view(doc, p.root, false)?;
             }
         }
         Ok(())
@@ -229,7 +226,7 @@ impl Menus {
         let (x, y) = unsafe {
             match kind {
                 x::Expose => {
-                    panel.surface.swap()?;
+                    panel.surface.view(doc, panel.root, true)?;
                     return Ok(true);
                 }
                 x::MotionNotify => (event.motion.x_root, event.motion.y_root),
