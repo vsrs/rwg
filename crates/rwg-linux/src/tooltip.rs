@@ -14,6 +14,7 @@ const LIFETIME: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub(crate) struct Tips {
     key: Option<TooltipKey>,
+    wheel: bool,
     at: Option<Instant>,
     pos: Point,
     window: Option<(NodeId, Box<Surface>)>,
@@ -35,7 +36,16 @@ impl Tips {
         }
     }
 
+    /// The final hovered element is only known after scrolling has settled.
+    pub fn wheel(&mut self, doc: &mut Document, pos: Point, now: Instant) {
+        self.leave(doc);
+        self.pos = pos;
+        self.wheel = true;
+        self.at = Some(now + DELAY);
+    }
+
     pub fn dismiss(&mut self, doc: &mut Document) {
+        self.wheel = false;
         self.at = None;
         if let Some(root) = doc.tip_view() {
             doc.close_tip(root);
@@ -59,6 +69,9 @@ impl Tips {
         // The layout or the hovered node may have changed during the delay.
         // Only dispatch tooltiprequest once the deadline is reached.
         doc.refresh_hover();
+        if std::mem::take(&mut self.wheel) {
+            self.key = doc.tooltip().map(|t| t.key);
+        }
         if let Some(tip) = doc.tooltip()
             && Some(tip.key) == self.key
             && let Some(tip) = doc.resolve_tooltip(&tip)
@@ -228,6 +241,13 @@ mod tests {
         tips.dismiss(&mut doc);
         tips.tick(&mut doc, end + 2 * DELAY);
         assert!(doc.tip_view().is_none());
+        let p = Point::new(40., 50.);
+        tips.wheel(&mut doc, p, end + 3 * DELAY);
+        tips.wheel(&mut doc, p, end + 4 * DELAY);
+        tips.tick(&mut doc, end + 4 * DELAY);
+        assert!(doc.tip_view().is_none());
+        tips.tick(&mut doc, end + 5 * DELAY);
+        assert!(doc.tip_view().is_some());
     }
 
     #[test]

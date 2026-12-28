@@ -278,6 +278,11 @@ impl Pointer {
                         (0., delta)
                     };
                     doc.wheel_notched(p, dx, dy, mods);
+                    self.tips.wheel(
+                        doc,
+                        Point::new(e.x_root as _, e.y_root as _),
+                        std::time::Instant::now(),
+                    );
                 }
                 return;
             }
