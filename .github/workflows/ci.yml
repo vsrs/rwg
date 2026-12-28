@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, linux-x11]
     paths-ignore:
       - 'site/**'
   pull_request:
@@ -87,27 +87,52 @@ jobs:
       - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
       - run: cargo run -p xtask -- check-targets
 
-  linux-headless:
-    name: linux (headless crates)
+  linux-x11:
+    name: linux (X11)
     runs-on: ubuntu-latest
-    # rwg-win is Windows-only; everything else is portable and must stay that way.
+    timeout-minutes: 60
     env:
-      HEADLESS: >-
-        -p rwg-value -p rwg-geom -p rwg-css -p rwg-dom -p rwg-layout
-        -p rwg-gfx -p rwg-paint -p rwg-engine -p rwg -p rwg-text -p rwg-script
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_DEV_OPT_LEVEL: 0
+      GSETTINGS_BACKEND: memory
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/linux-setup
         with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy $HEADLESS --all-targets -- -D warnings
-      - run: cargo test $HEADLESS --all-targets
-      - run: cargo test -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
-      # Check documentation and intra-doc links.
-      - run: cargo doc $HEADLESS --no-deps
+          backend: x11
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --all-targets
+      - run: cargo test --locked --workspace --doc
+      - run: cargo test --locked -p rwg-image -p rwg-engine --features rwg-engine/animated-gif,rwg-engine/animated-webp
+      - run: cargo test --locked -p rwg --no-default-features --lib
+      - run: cargo run --locked -p xtask -- check-features
+      - run: cargo doc --locked --workspace --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: GLX, clipboard, window manager and backend fallback
+        timeout-minutes: 10
+        run: xvfb-run -a -s "-screen 0 1280x900x24 -noreset" bash .github/actions/linux-setup/x11.sh
+
+  linux-wayland:
+    name: linux (Wayland)
+    # Enable when the native Wayland host is ready.
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_DEV_OPT_LEVEL: 0
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/linux-setup
+        with:
+          backend: wayland
+      - run: cargo clippy --locked -p rwg-linux --all-targets --no-default-features --features wayland -- -D warnings
+      - run: cargo test --locked -p rwg-linux --lib --no-default-features --features wayland
+      - name: Native EGL and fallback without DISPLAY
+        run: bash .github/actions/linux-setup/wayland.sh
 
   perf-budget:
     name: perf budget
