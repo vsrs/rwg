@@ -607,6 +607,12 @@ impl RwgView {
                     NSPasteboardTypeRTFD,
                     NSPasteboardTypePNG,
                     NSPasteboardTypeTIFF,
+                    // A provider need not offer a plain UTF-8 or TIFF fallback.
+                    objc2_foundation::ns_string!("public.utf16-plain-text"),
+                    objc2_foundation::ns_string!("public.utf16-external-plain-text"),
+                    objc2_foundation::ns_string!("public.jpeg"),
+                    objc2_foundation::ns_string!("com.compuserve.gif"),
+                    objc2_foundation::ns_string!("com.microsoft.bmp"),
                 ]
             };
             view.registerForDraggedTypes(&NSArray::from_slice(&types));

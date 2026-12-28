@@ -25,6 +25,7 @@ fn native_formats_coexist_with_multiple_file_urls() {
     data.set_files(&paths).unwrap();
     data.set_text("note").unwrap();
     assert!(data.has_files());
+    assert_eq!(data.file_paths().unwrap(), paths);
     assert_eq!(
         data.files()
             .unwrap()

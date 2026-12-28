@@ -6,6 +6,8 @@ use objc2_foundation::{NSArray, NSDictionary, NSObject, NSURL};
 pub use write::DataFormat;
 
 /// An owned reference to the offered pasteboard, confined to the UI thread.
+/// Retaining a drag pasteboard does not keep its promised data available.
+/// Read representations needed after the drag during the drop callback.
 pub struct DataObject {
     native: Retained<NSPasteboard>,
     owned: bool,
@@ -40,6 +42,19 @@ impl DataObject {
     /// Failed metadata leaves Unknown kind. Remote/provider queries can block;
     /// call from cold native hooks, not per frame or dragover.
     pub fn files(&self) -> Result<Vec<DroppedFile>, ClipboardError> {
+        self.map_file_paths(DroppedFile::from_path)
+    }
+
+    /// Read all file URLs in offer order without querying filesystem metadata.
+    /// The pasteboard provider can still block while supplying the URLs.
+    pub fn file_paths(&self) -> Result<Vec<std::path::PathBuf>, ClipboardError> {
+        self.map_file_paths(std::convert::identity)
+    }
+
+    fn map_file_paths<T>(
+        &self,
+        map: impl Fn(std::path::PathBuf) -> T,
+    ) -> Result<Vec<T>, ClipboardError> {
         use objc2::{ClassType, msg_send};
         let classes = NSArray::from_slice(&[NSURL::class()]);
         let options: Retained<NSDictionary<objc2_foundation::NSString, NSObject>> =
@@ -58,7 +73,7 @@ impl DataObject {
                 .path()
                 .ok_or_else(|| ClipboardError("file URL has no path".into()))?;
             let path = std::path::PathBuf::from(path.to_string());
-            files.push(DroppedFile::from_path(path));
+            files.push(map(path));
         }
         Ok(files)
     }
