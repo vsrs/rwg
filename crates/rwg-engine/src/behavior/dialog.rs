@@ -339,7 +339,9 @@ impl Behavior for Dialog {
 /// its `title` attribute. Without host support it stays in the page.
 fn window_view(node: NodeId, options: Option<&Value>, modal: bool, ctx: &mut BehaviorCtx<'_>) {
     let Some(options) = options else { return };
-    if !ctx.d.window_views || !options.get(ident::WINDOW).is_some_and(truthy) {
+    if !(ctx.d.window_views || ctx.d.dialog_views)
+        || !options.get(ident::WINDOW).is_some_and(truthy)
+    {
         return;
     }
     let title = options

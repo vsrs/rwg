@@ -13,7 +13,7 @@ name = "table"
 path = "src/main.rs"
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "table", "a11y"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "x11", "wayland", "table", "a11y"] }
 
 [dev-dependencies]
 rwg-text = { path = "../../crates/rwg-text" }

@@ -130,7 +130,10 @@ pub struct CommandData {
 
 #[derive(Clone, Debug)]
 pub enum EventData {
-    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+    #[cfg(all(
+        any(windows, target_os = "macos", target_os = "linux"),
+        feature = "system-drag-drop"
+    ))]
     DragRequest {
         start: Point,
         mouse: MouseData,
@@ -429,7 +432,10 @@ impl Event {
     pub fn mouse(&self) -> Option<&MouseData> {
         match &self.data {
             EventData::Mouse(m) => Some(m),
-            #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+            #[cfg(all(
+                any(windows, target_os = "macos", target_os = "linux"),
+                feature = "system-drag-drop"
+            ))]
             EventData::DragRequest { mouse, .. } => Some(mouse),
             EventData::Wheel(w) => Some(&w.mouse),
             _ => None,
@@ -1171,7 +1177,10 @@ fn script_detail(data: &EventData) -> Option<std::borrow::Cow<'_, str>> {
 #[cfg(feature = "script")]
 fn script_props(data: &EventData) -> Option<String> {
     match data {
-        #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+        #[cfg(all(
+            any(windows, target_os = "macos", target_os = "linux"),
+            feature = "system-drag-drop"
+        ))]
         EventData::DragRequest { start, mouse: m } => Some(format!(
             "{{\"startX\":{},\"startY\":{},\"clientX\":{},\"clientY\":{},\"x\":{},\"y\":{},\"button\":0,\"buttons\":{},\"ctrlKey\":{},\"shiftKey\":{},\"altKey\":{},\"metaKey\":{}}}",
             start.x,

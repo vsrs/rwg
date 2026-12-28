@@ -221,6 +221,9 @@ fn real_editor_persists_to_the_worker_and_refreshes_the_source_revision() {
 #[ignore = "writes a real-render PNG for visual review"]
 fn render_snapshot() {
     let (mut d, _, recorder) = ready();
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     d.set_viewport(Size::new(899.0, 720.0));
     d.pump(text.as_mut());
@@ -232,6 +235,8 @@ fn render_snapshot() {
     let shot = rwg::win::snapshot(&d, Size::new(900.0, 720.0), 1.0).unwrap();
     #[cfg(target_os = "macos")]
     let shot = rwg::mac::snapshot(&d, Size::new(900.0, 720.0), 1.0).unwrap();
+    #[cfg(target_os = "linux")]
+    let shot = rwg::linux::snapshot(&d, Size::new(900.0, 720.0), 1.0).unwrap();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/shots/native-table.png");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

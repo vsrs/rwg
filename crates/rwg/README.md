@@ -15,7 +15,9 @@ and JSX.
 
 Use Rust 1.98 or later. On Windows, use the MSVC toolchain and Visual
 Studio Build Tools with Desktop development with C++. On macOS 13 or
-later, install the Xcode Command Line Tools.
+later, install the Xcode Command Line Tools. Linux requires X11 and
+desktop OpenGL 3.3. On Ubuntu install libx11-dev, libfontconfig-dev,
+libharfbuzz-dev, libfreetype-dev, libglib2.0-dev and pkg-config.
 
 ```sh
 cargo add rwg

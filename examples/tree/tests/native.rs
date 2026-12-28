@@ -92,6 +92,9 @@ fn render_snapshot() {
     let (mut doc, tree, recorder) = ready(false);
     tree.set_item_expanded(&mut doc, ItemId(1), true).unwrap();
     until(&mut doc, |d| tree.item_node(d, ItemId(1_000_001)).is_some());
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     doc.set_viewport(Size::new(899.0, 620.0));
     doc.pump(text.as_mut());
@@ -127,6 +130,8 @@ fn render_snapshot() {
         let shot = rwg::win::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
         #[cfg(target_os = "macos")]
         let shot = rwg::mac::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
+        #[cfg(target_os = "linux")]
+        let shot = rwg::linux::snapshot(&doc, Size::new(900.0, 620.0), 1.0).unwrap();
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/shots")
             .join(file);
@@ -147,6 +152,9 @@ fn render_snapshot() {
 #[ignore = "profiles real text layout during animated mouse wheel scrolling"]
 fn mouse_wheel_profile() {
     let (mut doc, _, recorder) = ready(false);
+    #[cfg(target_os = "linux")]
+    let mut text = Box::<rwg::linux::Text>::default();
+    #[cfg(not(target_os = "linux"))]
     let mut text = rwg_text::default_engine();
     doc.set_viewport(Size::new(899.0, 620.0));
     doc.pump(text.as_mut());

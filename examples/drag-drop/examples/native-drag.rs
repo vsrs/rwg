@@ -1,6 +1,9 @@
 //! Drag the card to the other window or a native editor. Optional absolute
 //! paths on the command line also offer files to other applications.
-#[cfg(all(feature = "system-drag-drop", any(windows, target_os = "macos")))]
+#[cfg(all(
+    feature = "system-drag-drop",
+    any(windows, target_os = "macos", target_os = "linux")
+))]
 fn main() {
     use rwg::{DataObject, Drag, Window, events::EventKind};
     use std::{path::PathBuf, rc::Rc};
@@ -58,7 +61,10 @@ fn main() {
     rwg::run().unwrap();
 }
 
-#[cfg(not(all(feature = "system-drag-drop", any(windows, target_os = "macos"))))]
+#[cfg(not(all(
+    feature = "system-drag-drop",
+    any(windows, target_os = "macos", target_os = "linux")
+)))]
 fn main() {
-    eprintln!("This example requires system-drag-drop on Windows or macOS.");
+    eprintln!("This example requires system-drag-drop on Windows, macOS or X11.");
 }

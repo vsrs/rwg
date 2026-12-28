@@ -1,7 +1,7 @@
 //! # rwg
 //!
 //! rwg is an HTML/CSS UI engine in Rust with native hosts for Windows
-//! (`win`) and macOS (`mac`). Both features are enabled by default.
+//! (`win`), macOS (`mac`) and Linux (`x11`, `wayland`). These features are enabled by default.
 //!
 //! The `rwg` crate re-exports the engine API. See the [installation
 //! guide](https://rwg.rs/getting-started/installation/) for dependencies
@@ -48,6 +48,10 @@
 
 extern crate self as rwg;
 
+/// Open a Linux desktop window or start the platform loop.
+#[cfg(all(target_os = "linux", any(feature = "x11", feature = "wayland")))]
+pub use rwg_linux::{run, run_window};
+
 #[cfg(feature = "table")]
 pub use rwg_engine::table;
 #[cfg(feature = "tree")]
@@ -77,7 +81,10 @@ pub use rwg_engine::drag_drop::{
     DataObject, DragData, DropError, DropHandler, DropOutcome, DroppedFile, DroppedFileKind,
     FileDropHandler,
 };
-#[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+#[cfg(all(
+    any(windows, target_os = "macos", target_os = "linux"),
+    feature = "system-drag-drop"
+))]
 pub use rwg_engine::drag_drop::{Drag, DragResult};
 /// Optional native open/save file selection, available without scripting.
 #[cfg(feature = "system-dialogs")]
@@ -243,9 +250,16 @@ macro_rules! include_js {
 /// installs [`clipboard::system`]'s, and an app may install its own
 /// ([`set_clipboard`], ADR-0081): one for every document of the UI thread.
 pub mod clipboard {
+    #[cfg(target_os = "linux")]
+    pub use rwg_clipboard::ClipboardVersion;
     pub use rwg_clipboard::{Clipboard, ClipboardError, MemoryClipboard, system};
     #[cfg(any(windows, target_os = "macos"))]
     pub use rwg_clipboard::{ClipboardVersion, SystemClipboard};
+    #[cfg(all(
+        feature = "data-object",
+        any(windows, target_os = "linux", target_os = "macos")
+    ))]
+    pub use rwg_clipboard::{DataFormat, DataObject};
 }
 
 /// The Windows host (Win32 window, Direct2D / DirectWrite rendering,
@@ -329,4 +343,12 @@ mod tests {
         let a = doc.query("#a").unwrap();
         assert_eq!(doc.box_of(a).unwrap().w, 80.0);
     }
+}
+
+/// Linux desktop services, text measurement and GLX snapshots.
+#[cfg(all(target_os = "linux", any(feature = "x11", feature = "wayland")))]
+pub mod linux {
+    pub use rwg_linux::{BackendPreference, Text, notify, set_backend_preference};
+    #[cfg(feature = "x11")]
+    pub use rwg_linux::{Snapshot, set_icon, snapshot};
 }

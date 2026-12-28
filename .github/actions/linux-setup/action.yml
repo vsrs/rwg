@@ -1,0 +1,33 @@
+name: Linux setup
+description: Install the native host dependencies and Rust tooling
+inputs:
+  backend:
+    description: Display server for live tests
+    required: true
+  image:
+    description: Runner image for the native build cache
+    default: ubuntu-latest
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: clippy
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.backend }}-${{ inputs.image }}
+    - shell: bash
+      env:
+        BACKEND: ${{ inputs.backend }}
+      run: |
+        case "$BACKEND" in
+          x11) packages=(libx11-dev libxpresent1 libxrandr2 libxfixes3 libxcursor1
+                         xvfb xauth x11-utils openbox) ;;
+          wayland) packages=(weston libx11-dev) ;;
+          *) exit 1 ;;
+        esac
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+          libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev \
+          libgl1 libgl1-mesa-dri libxkbcommon-dev libwayland-egl1 libegl1 \
+          fonts-dejavu-core fonts-noto-color-emoji xkb-data "${packages[@]}"

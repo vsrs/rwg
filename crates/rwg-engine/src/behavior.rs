@@ -432,6 +432,12 @@ pub trait Behavior: 'static {
         None
     }
 
+    /// Selected plaintext offered by the control to a primary selection.
+    /// Password fields and controls without a selection must return None.
+    fn primary_selection(&self, _node: NodeId, _dom: &Dom) -> Option<&str> {
+        None
+    }
+
     /// An editable field's text, for a screen reader reading it by
     /// character, word and line (ADR-0210): the text, the selection and,
     /// where it's laid out, each character's box. `None` (the default) =

@@ -15,7 +15,7 @@ fn main() {
     if env::var_os("CARGO_FEATURE_SYSTEM_DRAG_DROP").is_some()
         && matches!(
             env::var("CARGO_CFG_TARGET_OS").as_deref(),
-            Ok("windows" | "macos")
+            Ok("windows" | "macos" | "linux")
         )
     {
         files.push("drag_source.js");

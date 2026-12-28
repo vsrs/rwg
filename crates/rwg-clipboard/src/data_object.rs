@@ -33,7 +33,7 @@ pub struct DroppedFile {
     pub kind: DroppedFileKind,
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl DroppedFile {
     /// Native path lists do not reliably supply type attributes. Query metadata
     /// once per read, outside frames; never inspect contents or follow links.
@@ -65,11 +65,11 @@ mod mac;
 pub use mac::{DataFormat, DataObject};
 
 // Portable engines can name the hook argument without depending on a host.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub struct DataObject {
     _private: (),
 }
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 impl DataObject {
     pub fn has_files(&self) -> bool {
         false
@@ -80,3 +80,8 @@ impl DataObject {
         ))
     }
 }
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::*;
