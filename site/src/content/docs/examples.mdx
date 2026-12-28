@@ -12,6 +12,10 @@ For a complete application, try the [graphing calculator](https://github.com/vsr
 or the [project launcher](https://github.com/vsrs/rwg/tree/main/examples/project-launcher).
 For individual HTML and CSS features, browse the [sample gallery](/samples/).
 
+On Linux, follow the [source checkout instructions](/getting-started/installation/#linux-source-checkout)
+and try the [experimental X11 host](/getting-started/platforms/#linux-x11-experimental)
+with `RWG_BACKEND=x11 cargo run -p rwg-example-hello`.
+
 ## First steps
 
 <GalleryItem name="hello" title="Hello, rwg" alt="Three cards for layout, style and paint above a click counter and a scrollable list">
@@ -162,7 +166,7 @@ cargo run -p rwg-docs-host -- controls/checkbox-states
 cargo run -p rwg-docs-host -- --list
 ```
 
-`--list` prints every page and sample. The native host requires Windows or macOS. Other build targets can use the [headless checks](/guides/testing-ui/). The samples live in `site/samples/`; edit one, close the window and run it again.
+`--list` prints every page and sample. The sample launcher (`rwg-docs-host`) runs on Windows and macOS only. On Linux, use the [headless checks](/guides/testing-ui/) for these samples. The samples live in `site/samples/`; edit one, close the window and run it again.
 
 ## Rust and JavaScript toggle switches
 

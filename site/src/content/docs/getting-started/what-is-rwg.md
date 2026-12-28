@@ -20,7 +20,7 @@ rwg provides a native UI engine based on HTML, CSS, and JavaScript without a dep
 
 - **Built in Rust.** The engine, controls, and window hosts are implemented in Rust: memory-safe, compiled, and single-threaded by design - heavy work still runs on other threads and posts results back through [`DocumentRemote`](/concepts/rust-bridge/#heavy-work-and-other-threads).
 - **JSX out of the box.** JavaScript runs in an embedded QuickJS runtime with built-in JSX parsing, allowing developers to write interactive interfaces and reusable components without transpilers or bundlers.
-- **Native rendering.** rwg uses the operating system's own text and graphics stacks: Direct2D and DirectWrite on Windows, CoreGraphics and CoreText on macOS, delivering native-quality text rendering without shipping a separate graphics stack.
+- **Native rendering.** rwg uses Direct2D and DirectWrite on Windows, CoreGraphics and CoreText on macOS, and OpenGL, HarfBuzz and FreeType on Linux with X11.
 - **Accessibility and internationalization by design.** [Accessibility](/guides/accessibility/), [right-to-left layout and bidirectional text](/guides/rtl/) (RTL and BiDi), and [input methods](/concepts/keyboard-and-ime/) (IME) have shaped rwg's architecture from the start. The engine exposes document semantics to screen readers, mirrors layouts, and keeps caret movement and selection aligned with mixed-direction text.
 - **Small binary footprint.** On Windows x64, the [minimal checkbox example](/getting-started/installation/#build-a-minimal-native-window) produced a **1.75 MB** release executable with only the Windows host enabled and a **3.55 MB** executable with the default features, including JavaScript.
 - **Memory efficiency.** Computed styles are interned and shared among elements with identical styles. Tag, attribute, and class names use compact strings with inline storage for short names. Infrequently used properties are stored in shared structures. Decoded images are shared across documents within a configurable cache budget (64 MiB by default), and long content, such as textarea lines and log views, is virtualized to minimize the memory footprint of rendering.
@@ -65,9 +65,10 @@ Every rwg application follows the same basic structure:
 |---|---|
 | Windows | Win32, Direct2D / DirectWrite - the most mature host |
 | macOS | AppKit, CoreGraphics / CoreText - a newer host with the same core feature set |
-| Linux / Embedded | Under development, not yet publicly available |
+| Linux (X11) | [Experimental support](/getting-started/platforms/#linux-x11-experimental) on X11 and XWayland. [Build from source](/getting-started/installation/#linux-source-checkout). |
+| Embedded | Under development, not yet publicly available |
 
-Both published hosts share the same core capabilities: IME text input, accessibility (UI Automation on Windows and VoiceOver on macOS), RTL and bidirectional text support, and custom title bars with platform-specific window materials. Application code and document markup remain platform-independent.
+You can use the same markup and application logic on all three desktop platforms. The hosts support IME input, RTL and bidirectional text, and custom title bars. Accessibility uses UI Automation on Windows, VoiceOver on macOS and AT-SPI on Linux. See [platform support](/getting-started/platforms/) for differences in window decorations, file pickers and drag and drop.
 
 Optional capabilities are controlled through Cargo features, all enabled by default: `a11y`, `rtl`, `bidi`, `grid`, `textarea`, `script`, `system-dialogs`, `system-drag-drop`, and `animated-gif`. Disable features you do not need to reduce binary size. See [choosing features](/getting-started/installation/#choosing-features).
 

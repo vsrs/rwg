@@ -25,15 +25,48 @@ You need Rust and a C compiler. The scripting runtime (QuickJS) is C code compil
   2. **Xcode Command Line Tools.** Run `xcode-select --install` to install clang and the macOS SDK.
 
   </TabItem>
+  <TabItem label="Linux X11 (experimental)">
+
+  Install **Rust 1.98 or later** with [rustup](https://rustup.rs/). To open a window you need an X11 display (XWayland works too) and desktop OpenGL 3.3 through GLX.
+
+  On Ubuntu 22.04, install the build tools, libraries and fonts for the default build.
+
+  ```sh
+  sudo apt install git build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
+    libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
+    libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji \
+    xkb-data libxkbcommon-dev libwayland-egl1 libegl1
+  ```
+
+  See the [tested library versions](https://github.com/vsrs/rwg/blob/ed29196d5e26e10d8c81c6c90a1c31429c78c4da/crates/rwg-linux/README.md#native-library-versions) for Ubuntu 22.04 and 26.04.
+
+  </TabItem>
 </Tabs>
 
 ## Adding rwg to a project
+
+On Windows and macOS, run this command in your application directory.
 
 ```sh
 cargo add rwg
 ```
 
 With default features you get the engine, JavaScript scripting, and the native window host.
+
+### Linux source checkout
+
+The `0.1.0` and `0.1.1` releases do not include the [experimental X11 host](/getting-started/platforms/#linux-x11-experimental). To try it, check out a revision with Linux support. Run these commands in the directory that will contain both `rwg` and your application.
+
+```sh
+git clone https://github.com/vsrs/rwg.git
+git -C rwg checkout ed29196d5e26e10d8c81c6c90a1c31429c78c4da
+```
+
+From your application directory, add the local crate.
+
+```sh
+cargo add rwg --path ../rwg/crates/rwg
+```
 
 ## Choosing features
 
@@ -44,6 +77,7 @@ Default features:
 | Feature | What it brings |
 |---|---|
 | `win` / `mac` | The native window host for the platform being compiled. |
+| `x11` / `wayland` | Linux backends in the source checkout. The default build [tries X11 first](/getting-started/platforms/#linux-x11-experimental). |
 | `script` | QuickJS: `<script>`, the DOM API, components, JSX. The largest single feature. |
 | `textarea` | `<textarea>` as a multi-line editor with highlighting and marks. |
 | `grid` | `display: grid` layout. |
@@ -77,6 +111,13 @@ For a Windows application that embeds its HTML and needs only the native window 
 ```toml
 [dependencies]
 rwg = { version = "{{rwgVersion}}", default-features = false, features = ["win"] }
+```
+
+For an X11-only window, use the [Linux source checkout](#linux-source-checkout) and enable just `x11`.
+
+```toml
+[dependencies]
+rwg = { path = "../rwg/crates/rwg", default-features = false, features = ["x11"] }
 ```
 
 The [minimal example](https://github.com/vsrs/rwg/tree/main/examples/minimal) opens a window with a working checkbox. The built-in control handles clicks even when `script` and the entire JavaScript runtime are absent. See [building without JavaScript](/concepts/scripting/#building-without-javascript) for more examples.

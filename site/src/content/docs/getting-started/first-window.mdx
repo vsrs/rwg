@@ -20,15 +20,23 @@ The finished project is `site/examples/hello` in the repository - you can run it
 
 ## 1. Create the project
 
+On Linux, follow the [X11 installation instructions](/getting-started/installation/#prerequisites) and [check out the source](/getting-started/installation/#linux-source-checkout) first. Create `hello-rwg` next to the `rwg` checkout.
+
 ```sh
 cargo new hello-rwg
 cd hello-rwg
 ```
 
-Add rwg to the project:
+On Windows or macOS, add the published crate.
 
 ```sh
 cargo add rwg
+```
+
+On Linux, add the checkout with experimental X11 support.
+
+```sh
+cargo add rwg --path ../rwg/crates/rwg
 ```
 
 ## 2. The Rust host
@@ -64,6 +72,8 @@ You can attach the listener to the button itself, or to the document and let the
 
 ## 4. Run it
 
+Run the application with the default host. To test X11 explicitly on Linux, use `RWG_BACKEND=x11 cargo run`.
+
 ```sh
 cargo run
 ```
@@ -80,7 +90,7 @@ Behind the scenes, in order:
 2. The inline script ran during `load_html` and attached the click listener, before layout or native presentation.
 3. The style system applied the user-agent stylesheet, then yours, computing styles for the rendered tree.
 4. The layout engine placed the boxes; the painter recorded a **display list** of drawing commands.
-5. The window host replayed the display list - through Direct2D on Windows, CoreGraphics on macOS - and showed the frame. Each later click updated the paragraph's text and marked work for the next **frame**, which updated layout and paint.
+5. The window host replayed the display list through Direct2D on Windows, CoreGraphics on macOS or OpenGL on Linux and showed the frame. Each later click updated the paragraph's text and marked work for the next **frame**, which updated layout and paint.
 
 That last sentence is the engine's core loop, and it is worth a section of its own: [the frame](/concepts/the-frame/).
 
@@ -100,6 +110,13 @@ The first build compiles the engine and its native dependencies and takes a few 
 
   - **A missing C compiler.** Install the Xcode Command Line Tools: `xcode-select --install`.
   - **An old toolchain or OS.** `rustc --version` must report 1.98 or later; the host needs macOS 13 or later. The macOS host is younger than the Windows one and rougher around the edges, but the same project builds and runs.
+
+  </TabItem>
+  <TabItem label="Linux X11 (experimental)">
+
+  - **Missing headers.** Check the [Linux prerequisites](/getting-started/installation/#prerequisites) if the build cannot find Xlib, Fontconfig or HarfBuzz.
+  - **Cannot open the display.** Run `echo "$DISPLAY"` in the same terminal. If it is empty, launch the example from an X11 session or a Wayland desktop with XWayland enabled.
+  - **GLX context creation failed.** Check that the display and graphics driver provide desktop OpenGL 3.3. On Ubuntu, `glxinfo -B` from `mesa-utils` reports the available OpenGL versions.
 
   </TabItem>
 </Tabs>

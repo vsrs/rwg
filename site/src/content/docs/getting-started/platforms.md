@@ -1,9 +1,11 @@
 ---
 title: Platform support
-description: Choose what to verify in a headless document and what needs a Windows, macOS or Linux window.
+description: Choose what to verify in a headless document and what needs a native window on Windows, macOS or experimental Linux X11.
 ---
 
 The same HTML, CSS and application logic can run in a [Document](/concepts/documents-and-host/) on all three platforms. Use a headless document for fast checks and the target operating system for the final interaction and appearance.
+
+[Linux support is experimental](#linux-x11-experimental). The Linux column covers X11, including applications running through XWayland.
 
 | Capability | Windows | macOS | Linux (X11) | Headless document |
 | --- | --- | --- | --- | --- |
@@ -20,9 +22,35 @@ The same HTML, CSS and application logic can run in a [Document](/concepts/docum
 
 The default Cargo features include all three platform selections. Cargo builds the host for the current target. In a [minimal build](/getting-started/installation/#choosing-features) select `win` on Windows, `mac` on macOS or `x11` and/or `wayland` on Linux. A feature can expose a shared API even when the host returns an unsupported-operation error. For example, an application can offer a recent-document list when the system picker is unavailable.
 
-On Linux the default build tries X11 (including XWayland) first, then native Wayland. Set `RWG_BACKEND=wayland,x11` to reverse the order or use a single name to require that backend. A minimal build with both features disabled supports headless documents. Native Wayland is experimental and lacks some of the X11 services in the table.
+## Linux X11 (experimental)
 
-Both hosts need desktop OpenGL 3.3. Building the default host requires pkg-config and development files for X11, libxkbcommon, Fontconfig, FreeType, HarfBuzz and GLib. X11 follows GNOME preferences when available. `clipboard-watch` is opt-in.
+To try the X11 host, [install the Linux prerequisites](/getting-started/installation/#prerequisites) and [check out the source](/getting-started/installation/#linux-source-checkout). Run the following command from the repository root in a desktop session with `DISPLAY` set. The example opens a window with a click counter and a scrollable list.
+
+```sh
+RWG_BACKEND=x11 cargo run -p rwg-example-hello
+```
+
+X11 needs desktop OpenGL 3.3 through GLX. On a Wayland desktop, XWayland can provide the X11 display. Native Wayland uses EGL and is still under development. It supports windows, input and text clipboard operations, with fewer desktop services than X11.
+
+### Choosing a Linux backend
+
+The default build includes both `x11` and `wayland`. Set `RWG_BACKEND` in the shell that starts your application to choose between them.
+
+| `RWG_BACKEND` | Startup behavior |
+| --- | --- |
+| Unset, `auto` or `x11,wayland` | Try X11 first, then Wayland. |
+| `wayland,x11` | Try Wayland first, then X11. |
+| `x11` or `wayland` | Require that backend. |
+
+Fallback applies while connecting to the display and creating the first graphics context. Once a window is running, it stays on that backend. Ordered preferences skip backends omitted at build time. Requesting a disabled backend by name fails at startup. With both features disabled, you can still use a headless `Document`.
+
+### What to test on your desktop
+
+CI runs X11 tests on Ubuntu 22.04 and 26.04 using Xvfb, Openbox and software OpenGL. Check your application's input method, display scaling and window decorations on the desktops you support.
+
+- **File pickers** need the session D-Bus, `xdg-desktop-portal` and a portal backend for your desktop. The picker returns local paths only.
+- **Clipboard notifications** require the opt-in `clipboard-watch` feature. Without XFixes, polling can miss repeated copies from the same owner.
+- **Desktop preferences** such as the GNOME color scheme and caret blink settings depend on GIO support at build time and the settings available at runtime.
 
 ## Check one interaction on each host
 
