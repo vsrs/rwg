@@ -2366,11 +2366,13 @@ name = "rwg-linux-text"
 version = "0.1.1"
 dependencies = [
  "cc",
+ "pkg-config",
  "rwg-css",
  "rwg-geom",
  "rwg-gfx",
  "rwg-gl",
  "rwg-layout",
+ "rwg-text",
  "unicode-segmentation",
 ]
 

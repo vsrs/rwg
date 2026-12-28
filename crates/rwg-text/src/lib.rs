@@ -23,10 +23,33 @@ use rwg_css::properties::{ComputedStyle, FontStyle};
 use rwg_geom::Size;
 use rwg_layout::{FontMetrics, FontMetricsProvider, TextMeasure};
 
+/// Iterate a serialized CSS family list without allocating. Keep commas
+/// within quoted names and leave empty entries for the host to interpret.
+pub fn font_families(list: &str) -> impl Iterator<Item = &str> {
+    let mut quote = None;
+    let mut escaped = false;
+    list.split(move |c| {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() {
+            if matches!(c, '\'' | '"') {
+                quote = Some(c);
+            } else if c == ',' {
+                return true;
+            }
+        }
+        false
+    })
+    .map(|f| f.trim().trim_matches(['"', '\'']))
+}
+
 /// Shared font/family mapping so measurement and painting agree.
 pub fn primary_family(list: &str) -> String {
-    let first = list.split(',').next().unwrap_or("Segoe UI").trim();
-    let first = first.trim_matches('"').trim_matches('\'');
+    let first = font_families(list).next().unwrap_or_default();
     match first.to_ascii_lowercase().as_str() {
         "system-ui" | "ui-sans-serif" | "sans-serif" | "" => "Segoe UI".to_string(),
         "ui-monospace" | "monospace" => "Consolas".to_string(),
@@ -133,6 +156,10 @@ mod tests {
 
     #[test]
     fn family_mapping() {
+        assert_eq!(
+            font_families("'A, B', C D, monospace").collect::<Vec<_>>(),
+            ["A, B", "C D", "monospace"]
+        );
         assert_eq!(primary_family("system-ui, sans-serif"), "Segoe UI");
         assert_eq!(primary_family("\"Fira Code\", monospace"), "Fira Code");
         assert_eq!(primary_family("monospace"), "Consolas");

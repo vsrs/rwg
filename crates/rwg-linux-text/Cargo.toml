@@ -11,9 +11,11 @@ description = "Fontconfig, HarfBuzz and FreeType text for rwg"
 unicode-segmentation = "1"
 rwg-gl.workspace = true
 rwg-layout.workspace = true
+rwg-text = { workspace = true, default-features = false }
 rwg-css.workspace = true
 rwg-gfx.workspace = true
 rwg-geom.workspace = true
 
 [build-dependencies]
 cc = "1"
+pkg-config = "0.3"

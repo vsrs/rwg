@@ -24,7 +24,11 @@ static int match(FT_Library lib, FT_Face *face, const char *family,
                  int weight, int italic, unsigned cp) {
     FcPattern *p = FcPatternCreate();
     if (!p) return 0;
-    FcPatternAddString(p, FC_FAMILY, (const FcChar8 *)family);
+    // The Rust side supplies an ordered list with an empty terminator.
+    while (*family) {
+        FcPatternAddString(p, FC_FAMILY, (const FcChar8 *)family);
+        family += strlen(family) + 1;
+    }
     FcPatternAddInteger(p, FC_WEIGHT, FcWeightFromOpenType(weight));
     FcPatternAddInteger(p, FC_SLANT, italic ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
     if (cp) {
@@ -52,6 +56,12 @@ static int match(FT_Library lib, FT_Face *face, const char *family,
 
 void rw_add_fonts(const char *dir) {
     FcConfigAppFontAddDir(FcConfigGetCurrent(), (const FcChar8 *)dir);
+}
+
+unsigned rw_script(unsigned cp) {
+    hb_script_t s = hb_unicode_script(hb_unicode_funcs_get_default(), cp);
+    return s == HB_SCRIPT_COMMON || s == HB_SCRIPT_INHERITED ||
+           s == HB_SCRIPT_UNKNOWN ? 0 : (unsigned)s;
 }
 
 int rw_has(Face *f, unsigned cp) {

@@ -51,9 +51,7 @@ use unicode_segmentation::UnicodeSegmentation;
 /// `sans-serif`, `-apple-system` and a list with nothing installed take
 /// the system UI font; `monospace` the user's fixed-pitch one.
 pub fn font_for(families: &str, size: f64, weight: u16, italic: bool) -> CFRetained<CTFont> {
-    let font = families
-        .split(',')
-        .map(|f| f.trim().trim_matches(|c| c == '"' || c == '\''))
+    let font = crate::font_families(families)
         .filter(|f| !f.is_empty())
         .find_map(|f| family(f, size))
         .unwrap_or_else(|| ui_font(CTFontUIFontType::System, size));

@@ -23,6 +23,7 @@ struct Item {
 }
 unsafe extern "C" {
     fn rw_add_fonts(dir: *const c_char);
+    fn rw_script(cp: u32) -> u32;
     fn rw_has(f: *mut c_void, cp: u32) -> i32;
     fn rw_open(
         family: *const c_char,
@@ -39,6 +40,12 @@ unsafe extern "C" {
 }
 
 struct Face {
+    family: String,
+    weight: u16,
+    italic: bool,
+    // Zero for a primary face. Fontconfig returns a best match even when
+    // no font covers the requested code point. Remember that result too.
+    requested: u32,
     ptr: NonNull<c_void>,
     metrics: [f32; 5],
 }
@@ -55,19 +62,9 @@ fn size64(px: f32) -> i32 {
     (px * 64.).round().clamp(1., 65536.) as i32
 }
 
-struct CachedFace {
-    family: String,
-    weight: u16,
-    italic: bool,
-    // Zero for a primary face. Fontconfig returns a best match even when
-    // no font covers the requested code point. Remember that result too.
-    requested: u32,
-    font: FontFace,
-}
-
 #[derive(Default)]
 pub struct Text {
-    faces: Vec<CachedFace>,
+    faces: Vec<FontFace>,
     items: Vec<Item>,
     key: TextCacheKey,
 }
@@ -85,21 +82,33 @@ impl Text {
                 unsafe { rw_add_fonts(dir.as_ptr()) }
             }
         });
-        let name = family
-            .split(',')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .trim_matches(['\'', '"']);
-        if let Some(entry) = self.faces.iter().find(|entry| {
-            entry.family == name
+        if let Some(font) = self.faces.iter().find(|font| {
+            let entry = face(font);
+            entry.family == family
                 && entry.weight == weight
                 && entry.italic == italic
-                && (entry.requested == cp || (cp != 0 && has(&entry.font, cp)))
+                && (entry.requested == cp || (cp != 0 && has(font, cp)))
         }) {
-            return entry.font.clone();
+            return font.clone();
         }
-        let family = CString::new(name).unwrap_or_default();
+        // Build the Fontconfig list only on a cache miss. Never interpret
+        // CSS family names as Fontconfig pattern syntax.
+        let mut names = Vec::new();
+        let mut families = rwg_text::font_families(family)
+            .filter(|s| !s.is_empty() && !s.contains('\0'))
+            .peekable();
+        let name = families.peek().copied().unwrap_or("");
+        for item in families {
+            let item = match item {
+                "ui-monospace" => "monospace",
+                "ui-serif" => "serif",
+                "ui-sans-serif" | "ui-rounded" => "sans-serif",
+                other => other,
+            };
+            names.extend_from_slice(item.as_bytes());
+            names.push(0);
+        }
+        names.push(0);
         let path = std::env::var_os("RWG_GL_SEGOE_DIR")
             .filter(|p| {
                 cp == 0
@@ -120,7 +129,7 @@ impl Text {
         // SAFETY: both strings live through the call. The face is confined to this thread.
         let ptr = NonNull::new(unsafe {
             rw_open(
-                family.as_ptr(),
+                names.as_ptr().cast(),
                 path.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
                 weight as _,
                 italic as _,
@@ -133,17 +142,18 @@ impl Text {
         unsafe { rw_metrics(ptr.as_ptr(), metrics.as_mut_ptr()) }
         // rwg-gfx uses Arc<dyn Any> for UI-thread-only native font handles.
         #[allow(clippy::arc_with_non_send_sync)]
-        let f = FontFace(Arc::new(Face { ptr, metrics }));
-        if self.faces.len() >= 64 {
-            self.faces.remove(0);
-        }
-        self.faces.push(CachedFace {
-            family: name.into(),
+        let f = FontFace(Arc::new(Face {
+            ptr,
+            metrics,
+            family: family.to_owned(),
             weight,
             italic,
             requested: cp,
-            font: f.clone(),
-        });
+        }));
+        if self.faces.len() >= 64 {
+            self.faces.remove(0);
+        }
+        self.faces.push(f.clone());
         f
     }
     fn styled(&mut self, s: &ComputedStyle) -> FontFace {
@@ -168,6 +178,8 @@ impl Text {
         // Keep combining marks, flags and ZWJ sequences with their base.
         // Neighbouring clusters in the same face must be shaped together.
         let mut segments: Vec<(usize, FontFace)> = Vec::new();
+        let primary = face(&handle);
+        let mut script = 0;
         for (start, g) in text.grapheme_indices(true) {
             let ch = g.chars().next().unwrap();
             let first = ch as u32;
@@ -178,12 +190,22 @@ impl Text {
             } else if (0x1f000..=0x1faff).contains(&first) || g.contains('\u{fe0f}') {
                 self.lookup("Noto Color Emoji", 400, false, first)
             } else if !has(&handle, first) {
-                self.lookup("sans-serif", 400, false, first)
+                self.lookup(&primary.family, primary.weight, primary.italic, first)
             } else {
                 handle.clone()
             };
-            if segments.last().is_none_or(|(_, f)| *f != selected) {
-                segments.push((start, selected))
+            // HarfBuzz guesses a single script per buffer. Split even
+            // when two scripts share the same face. Common punctuation
+            // stays with the current run. Direction comes from layout.
+            // SAFETY: HarfBuzz reads only this Unicode scalar.
+            let current = unsafe { rw_script(first) };
+            if segments.last().is_none_or(|(_, f)| *f != selected)
+                || (current != 0 && script != 0 && script != current)
+            {
+                segments.push((start, selected));
+                script = current;
+            } else if current != 0 {
+                script = current;
             }
         }
         let mut runs = Vec::with_capacity(segments.len());
@@ -367,6 +389,26 @@ fn has(f: &FontFace, cp: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn missing_family_falls_through_and_mixed_scripts_keep_byte_offsets() {
+        let mut t = Text::default();
+        let mut s = ComputedStyle::initial();
+        s.font_family = "'Missing, rwg Test', monospace".into();
+        let sh = t.shape("iW", &s);
+        assert!((sh.clusters[0].advance - sh.clusters[1].advance).abs() < 0.01);
+        let mixed = t.shape("Ab\u{430}\u{431}c", &s);
+        assert_eq!(mixed.runs.len(), 3);
+        assert_eq!(
+            mixed.clusters.iter().map(|g| g.start).collect::<Vec<_>>(),
+            [0, 1, 2, 4, 6]
+        );
+        let rtl = t.shape_dir("Ab\u{430}\u{431}c", &s, true);
+        assert_eq!(
+            rtl.clusters.iter().map(|g| g.start).collect::<Vec<_>>(),
+            [0, 1, 2, 4, 6]
+        );
+    }
+
     #[test]
     fn line_breaks_in_mixed_text_do_not_evict_fonts() {
         let mut t = Text::default();
