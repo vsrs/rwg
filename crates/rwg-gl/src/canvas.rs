@@ -20,6 +20,7 @@ pub(super) struct State {
     gradients: VecDeque<(Vec<GradientStop>, gl::Texture)>,
     pub(super) labels: VecDeque<(TextRun, f32, Rc<Vec<GlyphRun>>)>,
     paths: crate::paths::Meshes,
+    path_mask: Option<(Target, gpu::Stream)>,
 }
 
 impl State {
@@ -34,6 +35,10 @@ impl State {
         self.clips.is_empty() && self.transforms.is_empty() && self.layers.is_empty()
     }
     pub fn release(&mut self, g: &gl::Context) {
+        if let Some((t, stream)) = self.path_mask.take() {
+            stream.delete(g);
+            t.delete(g);
+        }
         // SAFETY: cached textures are private to this renderer.
         unsafe {
             for (_, t) in self.images.drain(..) {
@@ -122,6 +127,107 @@ impl Renderer {
                 g.disable(gl::STENCIL_TEST)
             }
         }
+    }
+    // Supersample only the path's ink. An R8 scratch target stores the
+    // union of all triangles, so translucent strokes are blended once at
+    // joins. One linear sample at the centre averages four subpixels.
+    fn path(&mut self, p: &Path, rule: FillRule, stroke: Option<Stroke>, color: Color) {
+        const TILE: i32 = 256;
+        const SIDE: i32 = TILE * 2;
+        if p.is_empty() || color.a == 0 {
+            return;
+        }
+        let ink = self.transform.transform_rect_bounds(p.ink(stroke.as_ref()));
+        let area = Region::pixels(ink, self.scale, self.w, self.h).intersection(self.clip);
+        if area.empty() {
+            return;
+        }
+        self.flush();
+        if self.state.path_mask.is_none() {
+            let g = &self.gl;
+            let mask = Target::mask(g, SIDE).and_then(|t| match gpu::Stream::new(g) {
+                Ok(stream) => Ok((t, stream)),
+                Err(err) => {
+                    t.delete(g);
+                    Err(err)
+                }
+            });
+            match mask {
+                Ok(mask) => self.state.path_mask = Some(mask),
+                Err(err) => {
+                    // SAFETY: restore the active layer even on allocation failure.
+                    unsafe {
+                        self.gl.bind_framebuffer(
+                            gl::FRAMEBUFFER,
+                            Some(self.targets[self.state.depth].fbo),
+                        );
+                    }
+                    self.fault = Some(err);
+                    return;
+                }
+            }
+        }
+        // Upload the triangles once. Compositing a tile uses the normal
+        // quad stream and leaves the path buffer intact for the next tile.
+        self.state
+            .paths
+            .emit(&mut self.instances, p, rule, stroke, WHITE, &mut self.fault);
+        let (mask, stream) = self.state.path_mask.as_ref().unwrap();
+        let stream = *stream;
+        let (fbo, tex) = (mask.fbo, mask.color);
+        if self.instances.is_empty() {
+            self.pipe.stream.bind(&self.gl);
+            return;
+        }
+        stream.bind(&self.gl);
+        let count = self.upload_instances();
+        let transform = std::mem::take(&mut self.transform);
+        let clip = self.clip;
+        // Anchor tiles in physical screen space so a partial repaint samples
+        // exactly the same grid as a full one at a fractional scale.
+        for y in (area.y / TILE * TILE..area.y + area.h).step_by(TILE as usize) {
+            for x in (area.x / TILE * TILE..area.x + area.w).step_by(TILE as usize) {
+                let tile = Region {
+                    x,
+                    y,
+                    w: TILE,
+                    h: TILE,
+                };
+                let dirty = tile.intersection(area);
+                let r = tile.rect(self.scale);
+                // SAFETY: the mask has its own FBO and no stencil. Restore
+                // the parent's viewport and stencil before compositing.
+                unsafe {
+                    let g = &self.gl;
+                    g.bind_framebuffer(gl::FRAMEBUFFER, Some(fbo));
+                    g.disable(gl::STENCIL_TEST);
+                    g.viewport(0, 0, SIDE, SIDE);
+                    g.uniform_2_f32(Some(&self.pipe.viewport), r.w, r.h);
+                    g.scissor(
+                        (dirty.x - x) * 2,
+                        SIDE - (dirty.y - y + dirty.h) * 2,
+                        dirty.w * 2,
+                        dirty.h * 2,
+                    );
+                    g.clear_color(0., 0., 0., 0.);
+                    g.clear(gl::COLOR_BUFFER_BIT);
+                    stream.bind(g);
+                    self.draw_instances(transform.then(Affine::translate(-r.x, -r.y)), count);
+                    self.pipe.stream.bind(&self.gl);
+                    let g = &self.gl;
+                    g.bind_framebuffer(gl::FRAMEBUFFER, Some(self.targets[self.state.depth].fbo));
+                    g.viewport(0, 0, self.w, self.h);
+                    g.uniform_2_f32(Some(&self.pipe.viewport), self.size().w, self.size().h);
+                    if self.state.level > 0 {
+                        g.enable(gl::STENCIL_TEST);
+                    }
+                }
+                self.clip = dirty;
+                self.sampled(tex, r, Corners::ZERO, color, 1., [0., 1., 1., -1.]);
+            }
+        }
+        self.transform = transform;
+        self.clip = clip;
     }
     fn sampled(
         &mut self,
@@ -530,28 +636,10 @@ impl Canvas for Renderer {
         self.clip = clip;
     }
     fn fill_path(&mut self, p: &Path, rule: FillRule, c: Color) {
-        // Tessellated triangles bypass put. Bound them by the active clip.
-        if self.state.depth != 0 {
-            self.targets[self.state.depth].dirty.include(self.clip);
-        }
-        self.batch(self.transform);
-        self.state
-            .paths
-            .emit(&mut self.instances, p, rule, None, c, &mut self.fault)
+        self.path(p, rule, None, c)
     }
     fn stroke_path(&mut self, p: &Path, s: &Stroke, c: Color) {
-        if self.state.depth != 0 {
-            self.targets[self.state.depth].dirty.include(self.clip);
-        }
-        self.batch(self.transform);
-        self.state.paths.emit(
-            &mut self.instances,
-            p,
-            FillRule::NonZero,
-            Some(*s),
-            c,
-            &mut self.fault,
-        )
+        self.path(p, FillRule::NonZero, Some(*s), c)
     }
     fn draw_decoration_line(&mut self, l: DecorationLine) {
         let t = l.thickness.max(0.5);

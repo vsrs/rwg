@@ -3,8 +3,7 @@ use glow::{self as gl, HasContext as _};
 
 pub struct Pipeline {
     pub program: gl::Program,
-    pub vao: gl::VertexArray,
-    pub buffer: gl::Buffer,
+    pub stream: Stream,
     pub viewport: gl::UniformLocation,
     pub matrix: gl::UniformLocation,
     pub effects: [Option<gl::UniformLocation>; 5],
@@ -41,8 +40,41 @@ impl Pipeline {
                 .get_uniform_location(program, "viewport")
                 .ok_or("viewport")?;
             let matrix = g.get_uniform_location(program, "matrix").ok_or("matrix")?;
+            let stream = Stream::new(g).inspect_err(|_| g.delete_program(program))?;
+            Ok(Self {
+                program,
+                stream,
+                viewport,
+                matrix,
+                effects: ["edges", "sides[0]", "shadow", "original", "radii"]
+                    .map(|s| g.get_uniform_location(program, s)),
+            })
+        }
+    }
+
+    pub fn delete(&self, g: &gl::Context) {
+        // SAFETY: all handles are owned by this renderer.
+        unsafe {
+            self.stream.delete(g);
+            g.delete_program(self.program);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Stream {
+    vao: gl::VertexArray,
+    buffer: gl::Buffer,
+}
+
+impl Stream {
+    pub fn new(g: &gl::Context) -> Result<Self, String> {
+        // SAFETY: the VAO and instance buffer share this context and layout.
+        unsafe {
             let vao = g.create_vertex_array()?;
-            let buffer = g.create_buffer()?;
+            let buffer = g
+                .create_buffer()
+                .inspect_err(|_| g.delete_vertex_array(vao))?;
             g.bind_vertex_array(Some(vao));
             g.bind_buffer(gl::ARRAY_BUFFER, Some(buffer));
             for (i, n, ty, off) in [
@@ -55,24 +87,23 @@ impl Pipeline {
                 g.vertex_attrib_divisor(i, 1);
                 g.vertex_attrib_pointer_f32(i, n, ty, i == 3, size_of::<Instance>() as i32, off);
             }
-            Ok(Self {
-                program,
-                vao,
-                buffer,
-                viewport,
-                matrix,
-                effects: ["edges", "sides[0]", "shadow", "original", "radii"]
-                    .map(|s| g.get_uniform_location(program, s)),
-            })
+            Ok(Self { vao, buffer })
         }
     }
 
-    pub fn delete(&self, g: &gl::Context) {
-        // SAFETY: all handles are owned by this renderer.
+    pub fn bind(self, g: &gl::Context) {
+        // SAFETY: both objects live until renderer teardown.
+        unsafe {
+            g.bind_vertex_array(Some(self.vao));
+            g.bind_buffer(gl::ARRAY_BUFFER, Some(self.buffer));
+        }
+    }
+
+    pub fn delete(self, g: &gl::Context) {
+        // SAFETY: the owning renderer releases each stream once.
         unsafe {
             g.delete_buffer(self.buffer);
             g.delete_vertex_array(self.vao);
-            g.delete_program(self.program);
         }
     }
 }
@@ -130,10 +161,24 @@ impl Target {
         h: i32,
         stencil: Option<gl::Renderbuffer>,
     ) -> Result<Self, String> {
-        let color = texture(g, w, h, gl::RGBA, None)?;
+        Self::with_format(g, w, h, stencil, gl::RGBA)
+    }
+    pub fn mask(g: &gl::Context, side: i32) -> Result<Self, String> {
+        Self::with_format(g, side, side, None, gl::RED)
+    }
+    fn with_format(
+        g: &gl::Context,
+        w: i32,
+        h: i32,
+        stencil: Option<gl::Renderbuffer>,
+        format: u32,
+    ) -> Result<Self, String> {
+        let color = texture(g, w, h, format, None)?;
         // SAFETY: matching sizes and one common stencil for nested groups.
         unsafe {
-            let fbo = g.create_framebuffer()?;
+            let fbo = g
+                .create_framebuffer()
+                .inspect_err(|_| g.delete_texture(color))?;
             g.bind_framebuffer(gl::FRAMEBUFFER, Some(fbo));
             g.framebuffer_texture_2d(
                 gl::FRAMEBUFFER,

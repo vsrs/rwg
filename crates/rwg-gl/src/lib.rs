@@ -94,6 +94,7 @@ impl Region {
 }
 
 pub struct Renderer {
+    lost: std::cell::Cell<bool>,
     gl: gl::Context,
     pipe: Pipeline,
     targets: Vec<Target>,
@@ -118,7 +119,7 @@ pub struct Renderer {
 impl Renderer {
     /// # Safety
     /// The caller must keep a dedicated, current GL 3.3+ context alive on this
-    /// thread through Drop. The loader must return valid GL procedure pointers.
+    /// thread through Drop or until calling `abandon`. The loader must return valid GL procedure pointers.
     pub unsafe fn new(load: impl FnMut(&str) -> *const std::ffi::c_void) -> Result<Self, String> {
         // SAFETY: context requirements are part of the constructor contract.
         let gl = unsafe { gl::Context::from_loader_function(load) };
@@ -128,6 +129,7 @@ impl Renderer {
         }
         let pipe = Pipeline::new(&gl)?;
         Ok(Self {
+            lost: Default::default(),
             gl,
             pipe,
             stencil: None,
@@ -148,6 +150,21 @@ impl Renderer {
             state: Default::default(),
             sample: None,
         })
+    }
+    /// True after GL reported a lost context. The host can recreate it and
+    /// replay the current display list without running a new document frame.
+    pub fn context_lost(&self) -> bool {
+        self.lost.get()
+    }
+    /// Release CPU allocations without issuing GL calls. The host must
+    /// destroy the old dedicated context to reclaim its GPU resources.
+    pub fn abandon(mut self) -> Option<Box<dyn Fonts>> {
+        self.lost.set(true);
+        self.fonts.take()
+    }
+    /// Physical target dimensions and logical scale for device recovery.
+    pub fn target_size(&self) -> (i32, i32, f32) {
+        (self.w, self.h, self.scale)
     }
     pub fn driver(&self) -> String {
         // SAFETY: current context.
@@ -210,6 +227,9 @@ impl Renderer {
         if err == gl::NO_ERROR {
             Ok(())
         } else {
+            if err == gl::CONTEXT_LOST {
+                self.lost.set(true);
+            }
             Err(format!("GL error {err:#x}"))
         }
     }
@@ -248,8 +268,7 @@ impl Renderer {
             g.viewport(0, 0, self.w, self.h);
             g.use_program(Some(self.pipe.program));
             g.uniform_2_f32(Some(&self.pipe.viewport), self.size().w, self.size().h);
-            g.bind_vertex_array(Some(self.pipe.vao));
-            g.bind_buffer(gl::ARRAY_BUFFER, Some(self.pipe.buffer));
+            self.pipe.stream.bind(g);
             g.enable(gl::BLEND);
             g.blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
             g.disable(gl::DITHER);
@@ -341,14 +360,27 @@ impl Renderer {
         if self.instances.is_empty() {
             return;
         }
-        let g = &self.gl;
-        let m = self.batch_transform;
         self.scissor(self.batch_clip);
+        let count = self.upload_instances();
+        self.draw_instances(self.batch_transform, count);
+    }
+    fn upload_instances(&mut self) -> usize {
+        let g = &self.gl;
         let count = self.instances.len();
         let bytes = count * size_of::<Instance>();
         // SAFETY: repr(C), no padding (size asserted above), all fields initialized.
         unsafe {
             let data = std::slice::from_raw_parts(self.instances.as_ptr().cast(), bytes);
+            g.buffer_data_u8_slice(gl::ARRAY_BUFFER, data, gl::STREAM_DRAW);
+        }
+        self.instances.clear();
+        self.stats.bytes += bytes;
+        count
+    }
+    fn draw_instances(&mut self, m: Affine, count: usize) {
+        let g = &self.gl;
+        // SAFETY: the active stream contains count uploaded instances.
+        unsafe {
             g.bind_texture(gl::TEXTURE_2D, self.sample.or(self.atlas.texture));
             g.uniform_matrix_3_f32_slice(
                 Some(&self.pipe.matrix),
@@ -356,12 +388,9 @@ impl Renderer {
                 // GL consumes columns. rwg's x equation uses a*x + b*y.
                 &[m.a, m.c, 0., m.b, m.d, 0., m.tx, m.ty, 1.],
             );
-            g.buffer_data_u8_slice(gl::ARRAY_BUFFER, data, gl::STREAM_DRAW);
             g.draw_arrays_instanced(gl::TRIANGLE_STRIP, 0, 4, count as i32);
         }
-        self.instances.clear();
         self.stats.draws += 1;
-        self.stats.bytes += bytes;
         self.stats.quads += count;
     }
     /// Blit the retained image to the default framebuffer before swapping.
@@ -421,6 +450,9 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
+        if self.lost.get() {
+            return;
+        }
         self.atlas.release(&self.gl);
         self.state.release(&self.gl);
         for t in self.targets.drain(..) {

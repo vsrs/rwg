@@ -18,6 +18,14 @@ float distanceToBox(vec2 point,vec2 size,vec4 k){
     vec2 q=abs(point)-size+r;
     return length(max(q,0))+min(max(q.x,q.y),0)-r;
 }
+// Approximate the normal CDF. A CSS blur radius spans two standard
+// deviations. Integrating both edges keeps narrow shadows translucent.
+vec2 normalCDF(vec2 z){
+    vec2 x=abs(z);
+    vec2 t=1.0/(1.0+x*(0.196854+x*(0.115194+x*(0.000344+x*0.019527))));
+    t*=t;
+    return 0.5+0.5*sign(z)*(1.0-t*t);
+}
 void main(){
     if(kind==7){outColor=vec4(color.rgb*color.a,color.a);return;}
     if(kind==5){outColor=texture(atlas,uv)*color.a;return;}
@@ -38,8 +46,18 @@ void main(){
     if(kind==8||kind==9){
         float shape=distanceToBox(local-original.xy,original.zw,radii);
         float sd=distanceToBox(local-shadow.xy,shadow.zw,corner);
-        float soft=max(aa*0.5,width);
-        float outside=smoothstep(-soft,soft,sd);
+        float outside;
+        if(width<=aa*0.5){
+            outside=clamp(0.5+sd/aa,0,1);
+        } else if(any(lessThanEqual(shadow.zw,vec2(0)))){
+            outside=1.0;
+        } else if(all(equal(corner,vec4(0)))){
+            vec2 p=local-shadow.xy;
+            vec2 mass=normalCDF((p+shadow.zw)*(3.0/width))-normalCDF((p-shadow.zw)*(3.0/width));
+            outside=1.0-mass.x*mass.y;
+        } else {
+            outside=normalCDF(vec2(sd*(3.0/width))).x;
+        }
         float inside=clamp(0.5-shape/aa,0,1);
         float coverage=kind==9?inside*outside:(1-inside)*(1-outside);
         float a=c.a*coverage;

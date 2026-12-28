@@ -88,9 +88,88 @@ mod linux {
             let first = r.pixels()?;
             r.paint(None, white, draw)?;
             assert!(first == r.pixels()?);
+            path_coverage(r)?;
+            shadow_profile(r)?;
             effects(r)?;
             opacity_layers(r)
         })
+    }
+
+    fn path_coverage(r: &mut rwg_gl::Renderer) -> Result<(), String> {
+        use rwg_gfx::*;
+        let white = Color::rgb(255, 255, 255);
+        r.resize(600, 180, 1.5)?;
+        let triangle = Path::polyline(&[
+            Point::new(0., 0.),
+            Point::new(400., 0.),
+            Point::new(0., 120.),
+        ]);
+        let draw = |g: &mut rwg_gl::Renderer, _| {
+            g.push_opacity(0.5);
+            g.push_clip_rect(Rect::new(1., 1., 398., 118.), Corners::uniform(10.));
+            g.fill_path(&triangle, FillRule::NonZero, Color::rgb(0, 0, 0));
+            g.pop_clip();
+            g.pop_opacity();
+        };
+        let stats = r.paint(None, white, draw)?;
+        // A single mesh upload shared by three tiles. Each tile also
+        // uploads one composite quad, plus two clip draws and one layer.
+        assert_eq!(stats.bytes, 7 * 44);
+        let first = r.pixels()?;
+        let pixel = |x: usize, y: usize| first[4 * (y * 600 + x)];
+        assert_eq!(pixel(2, 2), 255);
+        for x in [255, 256, 511, 512] {
+            assert_eq!(pixel(x, 12), 127);
+            // The oblique edge crosses y=180-0.3*x in device pixels.
+            // Count the four covered subpixels independently. Some columns
+            // have an edge exactly between the last and first sample rows.
+            for y in 12..175 {
+                let mut covered = 0;
+                for dx in [1, 3] {
+                    for dy in [1, 3] {
+                        covered += i32::from(3 * (4 * x + dx) + 10 * (4 * y + dy) < 4 * 1800);
+                    }
+                }
+                let expected = 255 - 32 * covered;
+                assert!(
+                    (i32::from(pixel(x, y)) - expected).abs() <= 1,
+                    "({x},{y}) got {} expected {expected}",
+                    pixel(x, y)
+                );
+            }
+        }
+        r.paint(Some(Rect::new(161., 3., 199., 78.)), white, draw)?;
+        assert!(first == r.pixels()?, "partial path coverage across tiles");
+        Ok(())
+    }
+
+    fn shadow_profile(r: &mut rwg_gl::Renderer) -> Result<(), String> {
+        use rwg_gfx::Canvas;
+        r.resize(96, 96, 1.)?;
+        r.paint(None, Color::rgb(255, 255, 255), |g, _| {
+            g.box_shadow(
+                Rect::new(12.5, 12.5, 40., 40.),
+                Corners::ZERO,
+                Color::rgb(0, 0, 0),
+                Point::new(10., 10.),
+                8.,
+                0.,
+                false,
+            );
+        })?;
+        let pixels = r.pixels()?;
+        let red = |x: usize, y: usize| pixels[4 * (96 * y + x)];
+        // Half the kernel is inside at the edge, a quarter at a corner,
+        // and about 16 percent one sigma beyond the edge.
+        assert!((125..=130).contains(&red(62, 42)));
+        assert!((189..=194).contains(&red(62, 62)));
+        assert!(
+            (212..=217).contains(&red(66, 42)),
+            "one sigma: {}",
+            red(66, 42)
+        );
+        assert_eq!(red(40, 40), 255);
+        Ok(())
     }
 
     fn opacity_layers(r: &mut rwg_gl::Renderer) -> Result<(), String> {
