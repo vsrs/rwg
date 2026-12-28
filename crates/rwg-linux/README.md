@@ -7,7 +7,7 @@ Ubuntu 22.04 development environment, install the following packages.
 ```sh
 sudo apt install build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
   libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
-  fonts-dejavu-core fonts-noto-color-emoji xkb-data
+  libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji xkb-data
 ```
 
 From the workspace root, run an example or the native smoke tests.
@@ -27,10 +27,10 @@ cargo run -p xtask -- gui-smoke
   includes XKB, XIM, text selections, window management, select lists
   and SplitButton popups. Scrollbar thumbs drag in both directions.
   Clicking the track moves by 90% of the local track length.
-  `RWG_SCALE` overrides Xft.dpi with a scale between 0.5 and 4.
   Use `rwg::linux::set_icon` on a live X11 window for a taskbar icon.
-- `linux-desktop` enables `linux`, reads GNOME preferences when creating
-  a window and exposes `rwg::linux::notify`. Call this synchronous
+- `linux-desktop` enables `linux`, follows GNOME color scheme, animation
+  and caret blink settings while windows are open and exposes
+  `rwg::linux::notify`. Call this synchronous
   notification API from a worker. Missing settings leave defaults intact.
 - `a11y` connects AccessKit to AT-SPI. The accessibility bus and an
   active client are required to inspect the tree and perform actions.
@@ -38,12 +38,41 @@ cargo run -p xtask -- gui-smoke
   xdg-desktop-portal and the backend for your desktop. Prefer async
   open, save and folder requests to keep the UI responsive. Results
   must have local paths. Both desktop services and dialogs use GIO.
-- `system-drag-drop` receives local files via XDND copy. A single
-  text/uri-list property can contain up to 4096 paths and 4 MiB.
+- `data-object` enumerates CLIPBOARD targets and reads representations
+  on demand. `clipboard-watch` reports changes through XFixes. Without
+  XFixes, checking ownership every 250 ms can miss copies by the same owner.
+- `system-drag-drop` sends and receives Copy drags via XDND versions 3
+  through 5, including proxy windows. Local application data stays in
+  process. Other applications can exchange named formats. The file
+  handler accepts local file URLs, up to 4096 paths and 4 MiB per list.
 - `wayland` also builds an experimental native EGL host. Install
   libwayland-dev, libegl-dev and libxkbcommon-dev. With this feature
   `RWG_BACKEND=auto` tries an advertised Wayland display first.
   Set `RWG_BACKEND=x11` to use the desktop services described above.
+
+## Display scale and animation on X11
+
+With RandR 1.5 the monitor covering the largest part of the window sets
+its scale. A primary monitor wins a tie. The host tracks changes to
+monitor geometry and X resources. The following settings take precedence
+in the order shown.
+
+1. `RWG_SCALE=1.5` fixes the application scale. Valid values are 0.5 to 4.
+2. An optional X resource such as `rwg.dpi.DP-1: 144` sets 150% for one
+   monitor. Find the monitor name with `xrandr --listmonitors`.
+3. `Xft.dpi` sets the desktop DPI. Accepted DPI values are 48 to 384.
+   The default is 96.
+
+Changing scale keeps the client size in pixels and updates the logical
+viewport. Auxiliary views of the same document share its scale. Without
+RandR 1.5, the host uses the default screen and desktop scale.
+
+`FramePacing::Vsync` uses X Present notifications when the server and
+libXpresent support them. A missing extension or a 150 ms notification
+timeout switches the window to 16 ms timer pacing. The host can rebuild
+a lost GLX context once during retained rendering and redraw the display
+list. It never retries application draw callbacks. Off-screen snapshots
+with `rwg::linux::snapshot` also need an X display with GLX.
 
 ## Hover tips on X11
 
@@ -94,6 +123,9 @@ start its X11 bridge and set `XMODIFIERS=@im=ibus`. On glibc with
 single-threaded startup, the host initializes LC_CTYPE from the environment
 if it is still C. Applications starting workers first should initialize
 LC_CTYPE before starting them. Other locale categories remain unchanged.
+Inline preedit uses the highlighted range supplied by XIM when available.
+Physical key codes assume the standard XKB evdev mapping. Text and key
+symbols follow the active layout.
 Without an XIM server the host tries local Compose. Password fields
 bypass IME composition and never export PRIMARY.
 
