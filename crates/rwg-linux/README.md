@@ -23,6 +23,45 @@ cargo run -p rwg-example-drag-drop
 cargo run -p xtask -- gui-smoke
 ```
 
+## Native library versions
+
+These are the Ubuntu amd64 package revisions used for verification on
+2026-12-29. They identify reproducible test inputs. Cargo does not pin
+system packages, and other revisions can work with the same APIs.
+
+| C headers | Ubuntu 22.04 | Ubuntu 26.04 |
+| --- | --- | --- |
+| GLib and GIO (`libglib2.0-dev`) | `2.72.4-0ubuntu2.11` | `2.88.0-1ubuntu0.1` |
+| Xlib (`libx11-dev`) | `2:1.7.5-1ubuntu0.4` | `2:1.8.13-1ubuntu0.1` |
+| Fontconfig (`libfontconfig-dev`) | `2.13.1-4.2ubuntu5` | `2.17.1-3ubuntu1` |
+| HarfBuzz (`libharfbuzz-dev`) | `2.7.4-1ubuntu3.2` | `12.3.2-2` |
+| FreeType (`libfreetype-dev`) | `2.11.1+dfsg-1ubuntu0.4` | `2.14.2+dfsg-1ubuntu0.2` |
+
+Ubuntu 26.04 supplies the GIO headers in `libgio-2.0-dev` at the same
+revision as GLib. With these headers `g_free` can be a function-like
+macro. The desktop bridge calls the dynamically loaded symbol directly.
+
+The X11 job compiles the desktop, portal, XIM and font bridges against
+both distributions and also compiles the desktop bridge without GIO.
+It prints the installed package revisions because Ubuntu updates them.
+Run `bash .github/actions/linux-setup/check-headers.sh` from the workspace
+root to repeat the compilation on an Ubuntu installation. Full Rust and
+live X11 tests run on the primary CI runner only.
+
+| Other native packages | Ubuntu 22.04 (local) | Ubuntu 26.04 (CI runner) |
+| --- | --- | --- |
+| OpenGL and EGL loaders (`libgl1`, `libegl1`) | `1.4.0-1` | `1.7.0-3` |
+| Mesa (`libgl1-mesa-dri`) | `23.2.1-1ubuntu3.1~22.04.4` | `26.2.4-1ubuntu1~26.04.1` |
+| `libxpresent1` | `1.0.0-2build1` | `1.0.1-1build1` |
+| `libxrandr2` | `2:1.5.2-1build1` | `2:1.5.4-1build1` |
+| `libxfixes3` | `1:6.0.0-1` | `1:6.0.0-2build2` |
+| `libxcursor1` | `1:1.2.0-2build4` | `1:1.2.3-1build1` |
+| `libxkbcommon-dev` | `1.4.0-1` | `1.13.1-1` |
+| `libwayland-egl1` | `1.20.0-1ubuntu0.1` | `1.24.0-2` |
+
+The local Weston tests used `libwayland-client0` and `libwayland-cursor0`
+at `1.20.0-1ubuntu0.1`. The X11 job does not run a Wayland compositor.
+
 ## Choosing a backend
 
 The `rwg` features `x11` and `wayland` are independent. With
