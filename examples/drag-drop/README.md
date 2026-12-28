@@ -8,7 +8,7 @@ forwards its own default `system-drag-drop` feature to the dependency.
 page with receiving disabled; native offers are rejected. The flag does
 not require `script` for Rust handlers; this sample uses JS for presentation.
 
-On Windows and macOS, drag the blue note into the box. Its `dragrequest` handler
+On Windows, macOS and X11, drag the blue note into the box. Its `dragrequest` handler
 calls `window.performDrag` with local metadata, a private payload and the
 note as the native drag image. Press Esc to cancel. The Promise reports
 `copy` or `none`. The note stays in place after a successful copy.
@@ -30,7 +30,7 @@ not the browser's full DataTransfer API.
 
 For other formats use `WindowBuilder::drop_handler` and implement
 `DropHandler` with your own associated `Payload`. Its native `DataObject`
-wrapper is in `rwg-clipboard`; both hosts expose `formats()` and `native()`.
+wrapper is in `rwg-clipboard`; the hosts expose `formats()` and `native()`.
 Prepare metadata once, materialize data in `read`, and release session
 resources in `finish`. See ADR-0301.
 
@@ -42,10 +42,17 @@ in a text editor to receive its public text or HTML. Pass absolute file
 paths after `--` to include files and folders in the native offer.
 
 The [Rust source](examples/native-drag.rs) uses the same
-`Drag::local` and `Drag::data_object_factory` calls on both systems.
+`Drag::local` and `Drag::data_object_factory` calls on all three systems.
 You can also build a `DataObject` ahead of time and pass it to
 `Drag::data_object`. For custom bytes use a clipboard format ID on
-Windows or a pasteboard type such as `"org.example.note"` on macOS.
+Windows, a pasteboard type such as `"org.example.note"` on macOS or a
+target name such as `"application/x-example-note"` on X11.
+
+On X11 the host uses XDND v5 Copy. Only the application can read a
+local payload. To test external transfers, drag the card from native-drag
+to an editor or, with paths supplied, to the file drop example. Read
+external formats with `DataObject::read` during drop. Use
+`DataObject::snapshot` before returning if deferred access is required.
 
 ## Live checks
 

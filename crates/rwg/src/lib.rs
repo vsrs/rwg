@@ -81,7 +81,10 @@ pub use rwg_engine::drag_drop::{
     DataObject, DragData, DropError, DropHandler, DropOutcome, DroppedFile, DroppedFileKind,
     FileDropHandler,
 };
-#[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+#[cfg(all(
+    any(windows, target_os = "macos", target_os = "linux"),
+    feature = "system-drag-drop"
+))]
 pub use rwg_engine::drag_drop::{Drag, DragResult};
 /// Optional native open/save file selection, available without scripting.
 #[cfg(feature = "system-dialogs")]
@@ -247,9 +250,16 @@ macro_rules! include_js {
 /// installs [`clipboard::system`]'s, and an app may install its own
 /// ([`set_clipboard`], ADR-0081): one for every document of the UI thread.
 pub mod clipboard {
+    #[cfg(target_os = "linux")]
+    pub use rwg_clipboard::ClipboardVersion;
     pub use rwg_clipboard::{Clipboard, ClipboardError, MemoryClipboard, system};
     #[cfg(any(windows, target_os = "macos"))]
     pub use rwg_clipboard::{ClipboardVersion, SystemClipboard};
+    #[cfg(all(
+        feature = "data-object",
+        any(windows, target_os = "linux", target_os = "macos")
+    ))]
+    pub use rwg_clipboard::{DataFormat, DataObject};
 }
 
 /// The Windows host (Win32 window, Direct2D / DirectWrite rendering,

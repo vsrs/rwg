@@ -46,13 +46,15 @@ vsync = ["rwg-engine/vsync", "rwg-win?/vsync", "rwg-mac?/vsync"]
 native-modules = ["script", "rwg-engine/native-modules", "dep:rwg-script-macros"]
 js-macros = ["script", "dep:rwg-js-macros"]
 rust-embed = ["rwg-resources/rust-embed", "dep:rwg-embed-macros"]
+# Enumerate native clipboard formats independently of drag and drop.
+data-object = ["rwg-clipboard/data-object", "rwg-linux?/data-object"]
 # Native receiving and typed payload hooks, on by default (ADR-0302).
 # Independent of script; forwards only to hosts already enabled.
-system-drag-drop = ["rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop", "rwg-linux?/system-drag-drop"]
+system-drag-drop = ["data-object", "rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop", "rwg-linux?/system-drag-drop"]
 system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs", "rwg-mac?/system-dialogs", "rwg-linux?/system-dialogs"]
 default = ["linux-desktop", "a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
 # Notify every open window of system clipboard changes. No data is read.
-clipboard-watch = ["rwg-engine/clipboard-watch", "rwg-win?/clipboard-watch", "rwg-mac?/clipboard-watch"]
+clipboard-watch = ["rwg-engine/clipboard-watch", "rwg-win?/clipboard-watch", "rwg-mac?/clipboard-watch", "rwg-linux?/clipboard-watch"]
 # Accessibility (ADR-0201): the document's accessibility tree, and with
 # `win` UI Automation, so screen readers read and drive the window. On by
 # default; off, nothing of it is built in.

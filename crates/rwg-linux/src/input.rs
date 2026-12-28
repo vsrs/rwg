@@ -147,6 +147,8 @@ pub fn keyboard(
 /// chain shares one grab, so remember which panel owns the scrollbar.
 #[derive(Default)]
 pub(crate) struct Pointer {
+    #[cfg(feature = "system-drag-drop")]
+    pub request: Option<rwg_engine::drag_drop::source::Request>,
     pub tips: crate::tooltip::Tips,
     pressed: Option<(ScrollbarPart, f32)>,
     pub scroll_view: Option<rwg_dom::NodeId>,
@@ -227,7 +229,13 @@ impl Pointer {
         }
     }
 
-    pub fn motion(&mut self, doc: &mut Document, e: x::XMotionEvent, scale: f32) {
+    pub fn motion(
+        &mut self,
+        doc: &mut Document,
+        e: x::XMotionEvent,
+        scale: f32,
+        _win: Option<rwg_engine::Window>,
+    ) {
         let held = u8::from(e.state & x::Button1Mask != 0)
             | (u8::from(e.state & x::Button3Mask != 0) * 2)
             | (u8::from(e.state & x::Button2Mask != 0) * 4);
@@ -236,6 +244,17 @@ impl Pointer {
             self.finish_scroll(doc, Some(p));
         } else {
             self.drag(doc, p);
+        }
+        #[cfg(feature = "system-drag-drop")]
+        if let Some(win) = _win
+            && held & 1 != 0
+            && !self.scrolling()
+        {
+            self.request = doc
+                .drag_pointer_moved(win, p, modifiers(e.state), held, Point::new(4., 4.))
+                .1;
+            self.tips.dismiss(doc);
+            return;
         }
         doc.pointer_moved(p, modifiers(e.state), held);
         if held == 0 && doc.pointer_capture_element().is_none() {

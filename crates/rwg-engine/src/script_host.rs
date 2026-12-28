@@ -86,7 +86,10 @@ impl EngineHost {
 }
 
 impl BindingHost for EngineHost {
-    #[cfg(all(any(windows, target_os = "macos"), feature = "system-drag-drop"))]
+    #[cfg(all(
+        any(windows, target_os = "macos", target_os = "linux"),
+        feature = "system-drag-drop"
+    ))]
     fn perform_drag(&mut self, options: Value, token: u64) -> Result<(), String> {
         use crate::drag_drop::{Drag, DragResult};
         let (id, generation) = {

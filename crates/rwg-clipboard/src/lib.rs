@@ -7,7 +7,7 @@
 //! `SystemClipboard` on Windows and macOS, via [`system`].
 //!
 //! The `Clipboard` trait covers text editing. With the `data-object` feature
-//! on Windows and macOS, `DataObject::from_clipboard()` gives applications
+//! on Windows, macOS and the running X11 host, `DataObject::from_clipboard()` gives applications
 //! the system offer with its native formats. Drop handlers receive their own
 //! independent `DataObject` from the drag source (ADR-0301).
 
@@ -17,10 +17,15 @@
 
 #[cfg(feature = "data-object")]
 mod data_object;
-#[cfg(all(any(windows, target_os = "macos"), feature = "data-object"))]
+#[cfg(all(
+    any(windows, target_os = "macos", target_os = "linux"),
+    feature = "data-object"
+))]
 pub use data_object::DataFormat;
 #[cfg(feature = "data-object")]
 pub use data_object::{DataObject, DroppedFile, DroppedFileKind};
+#[cfg(all(target_os = "linux", feature = "data-object"))]
+pub use data_object::{SelectionData, install_selection};
 
 #[cfg(windows)]
 mod windows;
@@ -140,5 +145,36 @@ mod tests {
         assert_eq!(c.text(), Ok(Some("héllo\nwörld".into())));
         c.set_text("").unwrap();
         assert_eq!(c.text(), Ok(Some(String::new())));
+    }
+}
+
+/// X11 owner and selection generation on the current UI thread.
+/// Enable clipboard-watch to detect repeated copies from the same owner
+/// on displays with XFixes.
+#[cfg(target_os = "linux")]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct ClipboardVersion(u64, std::os::raw::c_ulong);
+
+#[cfg(target_os = "linux")]
+thread_local! {
+    static OWNER: std::cell::RefCell<Option<Box<dyn Fn() -> std::os::raw::c_ulong>>> = const { std::cell::RefCell::new(None) };
+    static VERSION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+#[cfg(target_os = "linux")]
+impl ClipboardVersion {
+    pub fn current() -> Self {
+        Self(
+            VERSION.get(),
+            OWNER.with_borrow(|query| query.as_ref().map_or(0, |f| f())),
+        )
+    }
+    #[doc(hidden)]
+    pub fn install_owner(query: impl Fn() -> std::os::raw::c_ulong + 'static) {
+        OWNER.replace(Some(Box::new(query)));
+        Self::changed();
+    }
+    #[doc(hidden)]
+    pub fn changed() {
+        VERSION.set(VERSION.get().wrapping_add(1));
     }
 }

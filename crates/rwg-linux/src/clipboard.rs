@@ -24,7 +24,11 @@ struct Transfer {
     expires: Instant,
     mask: libc::c_long,
 }
+#[cfg(feature = "system-drag-drop")]
+type DragOffer = (Window, Vec<(Atom, Rc<[u8]>)>);
 struct Owner {
+    #[cfg(feature = "system-drag-drop")]
+    drag: RefCell<Option<DragOffer>>,
     conn: Rc<Connection>,
     window: Window,
     clipboard: Atom,
@@ -59,6 +63,8 @@ impl Selection {
             )
         };
         Self(Rc::new(Owner {
+            #[cfg(feature = "system-drag-drop")]
+            drag: Default::default(),
             window,
             chunk,
             clipboard: c.atom(c"CLIPBOARD"),
@@ -106,7 +112,9 @@ impl Selection {
     pub fn clear(&self, which: Atom) {
         let s = &self.0;
         // SAFETY: a late SelectionClear must not erase newly acquired text.
-        if unsafe { (s.conn.x.XGetSelectionOwner)(s.conn.d, which) } != s.window {
+        if (which == s.clipboard || which == XA_PRIMARY)
+            && unsafe { (s.conn.x.XGetSelectionOwner)(s.conn.d, which) } != s.window
+        {
             *self.data(which).borrow_mut() = Default::default();
         }
     }
@@ -119,24 +127,44 @@ impl Selection {
     }
     pub fn respond(&self, r: XSelectionRequestEvent) {
         let s = &self.0;
+        #[cfg(feature = "system-drag-drop")]
         let c = &s.conn;
-        if r.owner != s.window || (r.selection != s.clipboard && r.selection != XA_PRIMARY) {
-            return;
+        if r.owner == s.window && (r.selection == s.clipboard || r.selection == XA_PRIMARY) {
+            let targets = [s.utf8, s.mime, s.plain];
+            self.reply(
+                r,
+                &targets,
+                targets
+                    .contains(&r.target)
+                    .then(|| self.data(r.selection).borrow().clone()),
+            );
         }
+        #[cfg(feature = "system-drag-drop")]
+        if r.selection == c.atom(c"XdndSelection")
+            && let Some((id, items)) = &*s.drag.borrow()
+            && r.owner == *id
+        {
+            let targets = items.iter().map(|i| i.0).collect::<Vec<_>>();
+            self.reply(
+                r,
+                &targets,
+                items.iter().find(|i| i.0 == r.target).map(|i| i.1.clone()),
+            );
+        }
+    }
+    fn reply(&self, r: XSelectionRequestEvent, targets: &[Atom], text: Option<Rc<[u8]>>) {
+        let s = &self.0;
+        let c = &s.conn;
         let mut prop = if r.property == 0 {
             r.target
         } else {
             r.property
         };
-        let text = self.data(r.selection).borrow().clone();
         if r.target == s.targets {
-            c.property32(
-                r.requestor,
-                prop,
-                XA_ATOM,
-                &[s.targets, s.utf8, s.mime, s.plain],
-            );
-        } else if [s.utf8, s.mime, s.plain].contains(&r.target) {
+            let mut list = vec![s.targets];
+            list.extend_from_slice(targets);
+            c.property32(r.requestor, prop, XA_ATOM, &list);
+        } else if let Some(text) = text {
             if text.len() <= s.chunk {
                 self.put(r.requestor, prop, r.target, &text);
             } else {
@@ -309,56 +337,74 @@ impl Selection {
             }
             let deadline = Instant::now() + WAIT;
             for target in [s.utf8, s.mime, s.plain, XA_STRING] {
-                let mut stale = std::mem::zeroed();
-                while (c.x.XCheckTypedWindowEvent)(c.d, s.window, SelectionNotify, &mut stale) != 0
+                if let Some((ty, 8, bytes)) = self.convert(which, target, deadline, LIMIT)?
+                    && [s.utf8, s.mime, s.plain, XA_STRING].contains(&ty)
                 {
-                }
-                (c.x.XConvertSelection)(c.d, which, target, s.property, s.window, CurrentTime);
-                let e = self.wait(SelectionNotify, deadline)?.selection;
-                if e.selection != which || e.target != target || e.property != s.property {
-                    continue;
-                }
-                while (c.x.XCheckTypedWindowEvent)(c.d, s.window, PropertyNotify, &mut stale) != 0 {
-                }
-                let mut bytes = Vec::new();
-                let limit = Instant::now() + Duration::from_secs(5);
-                let mut incr = false;
-                loop {
-                    let (ty, chunk) = property(c, s.window, s.property, LIMIT - bytes.len())?;
-                    if !incr && ty == s.incr {
-                        incr = true;
+                    return Ok(Some(if ty == XA_STRING {
+                        bytes.into_iter().map(char::from).collect()
                     } else {
-                        if ![s.utf8, s.mime, s.plain, XA_STRING].contains(&ty) {
-                            return Ok(None);
-                        }
-                        bytes.extend_from_slice(&chunk);
-                        if !incr || chunk.is_empty() {
-                            return Ok(Some(if ty == XA_STRING {
-                                bytes.into_iter().map(char::from).collect()
-                            } else {
-                                String::from_utf8_lossy(&bytes).into_owned()
-                            }));
-                        }
-                    }
-                    let end = limit.min(Instant::now() + WAIT);
-                    loop {
-                        let property = self.wait(PropertyNotify, end)?.property;
-                        if property.atom == s.property && property.state == PropertyNewValue {
-                            break;
-                        }
-                    }
+                        String::from_utf8_lossy(&bytes).into_owned()
+                    }));
                 }
             }
         }
         Ok(None)
     }
+    fn convert(
+        &self,
+        which: Atom,
+        target: Atom,
+        deadline: Instant,
+        max: usize,
+    ) -> Result<Option<Property>, ClipboardError> {
+        let s = &self.0;
+        let c = &s.conn;
+        // SAFETY: conversions are serialized on this hidden UI-thread window.
+        // wait checks both XID and event tag before a union field is read.
+        unsafe {
+            let mut stale = std::mem::zeroed();
+            while (c.x.XCheckTypedWindowEvent)(c.d, s.window, SelectionNotify, &mut stale) != 0 {}
+            (c.x.XDeleteProperty)(c.d, s.window, s.property);
+            (c.x.XConvertSelection)(c.d, which, target, s.property, s.window, CurrentTime);
+            let e = self.wait(SelectionNotify, deadline)?.selection;
+            if e.selection != which || e.target != target || e.property != s.property {
+                return Ok(None);
+            }
+            while (c.x.XCheckTypedWindowEvent)(c.d, s.window, PropertyNotify, &mut stale) != 0 {}
+            let first = property(c, s.window, s.property, max)?;
+            if first.0 != s.incr {
+                return Ok(Some(first));
+            }
+            let mut bytes = Vec::new();
+            let limit = Instant::now() + Duration::from_secs(5);
+            let mut kind = None;
+            loop {
+                let end = limit.min(Instant::now() + WAIT);
+                loop {
+                    let p = self.wait(PropertyNotify, end)?.property;
+                    if p.atom == s.property && p.state == PropertyNewValue {
+                        break;
+                    }
+                }
+                let (ty, bits, chunk) = property(c, s.window, s.property, max - bytes.len())?;
+                if kind.replace((ty, bits)).is_some_and(|k| k != (ty, bits)) {
+                    return Err(ClipboardError("inconsistent INCR property".into()));
+                }
+                if chunk.is_empty() {
+                    return Ok(Some((ty, bits, bytes)));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+        }
+    }
 }
+type Property = (Atom, u8, Vec<u8>);
 pub fn property(
     c: &Connection,
     w: Window,
     p: Atom,
     max: usize,
-) -> Result<(Atom, Vec<u8>), ClipboardError> {
+) -> Result<Property, ClipboardError> {
     let (mut ty, mut format, mut count, mut left, mut data) = (0, 0, 0, 0, ptr::null_mut());
     // SAFETY: validate count, format and pointer before reading. Format 32
     // INCR is only a marker. Its untrusted advertised size is never allocated.
@@ -368,7 +414,7 @@ pub fn property(
             w,
             p,
             0,
-            max.div_ceil(4) as _,
+            max.div_ceil(4).max(1) as _,
             1,
             AnyPropertyType as _,
             &mut ty,
@@ -377,17 +423,24 @@ pub fn property(
             &mut left,
             &mut data,
         );
-        let result = if status != 0 || left != 0 || data.is_null() || count as usize > max {
+        let n = count as usize;
+        let result = if status != 0 || left != 0 || data.is_null() {
             Err(ClipboardError("invalid or oversized property".into()))
-        } else if format == 8 {
-            Ok((
-                ty,
-                std::slice::from_raw_parts(data, count as usize).to_vec(),
-            ))
         } else if format == 32 && ty == c.atom(c"INCR") {
-            Ok((ty, vec![]))
+            Ok((ty, 32, vec![]))
+        } else if !matches!(format, 8 | 16 | 32) || n > max / (format as usize / 8) {
+            Err(ClipboardError("unexpected property format or size".into()))
         } else {
-            Err(ClipboardError("unexpected property format".into()))
+            // Xlib expands format 32 to native longs even on LP64.
+            let bytes = if format == 32 {
+                std::slice::from_raw_parts(data.cast::<libc::c_ulong>(), n)
+                    .iter()
+                    .flat_map(|v| (*v as u32).to_ne_bytes())
+                    .collect()
+            } else {
+                std::slice::from_raw_parts(data, n * (format as usize / 8)).to_vec()
+            };
+            Ok((ty, format as u8, bytes))
         };
         if !data.is_null() {
             (c.x.XFree)(data.cast());
@@ -395,6 +448,12 @@ pub fn property(
         result
     }
 }
+#[cfg(feature = "data-object")]
+mod offers;
+#[cfg(feature = "clipboard-watch")]
+mod watch;
+#[cfg(feature = "clipboard-watch")]
+pub use watch::Watch;
 impl Clipboard for Selection {
     fn set_text(&mut self, text: &str) -> Result<(), ClipboardError> {
         self.own(self.0.clipboard, text)
@@ -419,6 +478,16 @@ mod tests {
         a.set_text(&text).unwrap();
         let reader = std::thread::spawn(move || {
             let b = Selection::new(Connection::open().unwrap());
+            #[cfg(feature = "system-drag-drop")]
+            {
+                let object = b.offer(atom, None)?;
+                let formats = object.formats()?;
+                assert_eq!(formats.len(), 3);
+                let data = object.read(&formats[0])?;
+                assert_eq!((data.ty.as_str(), data.bits), ("UTF8_STRING", 8));
+                Ok::<_, ClipboardError>(Some(String::from_utf8(data.bytes.to_vec()).unwrap()))
+            }
+            #[cfg(not(feature = "system-drag-drop"))]
             b.read(atom)
         });
         let until = Instant::now() + Duration::from_secs(8);

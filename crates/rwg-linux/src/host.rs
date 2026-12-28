@@ -436,7 +436,7 @@ impl View {
                             self.maximized,
                         )
                     {
-                        self.pointer.motion(doc, e.motion, self.scale)
+                        self.pointer.motion(doc, e.motion, self.scale, Some(win))
                     } else {
                         self.pointer.tips.leave(doc);
                     }
@@ -617,6 +617,10 @@ impl View {
 }
 
 struct Host {
+    #[cfg(feature = "clipboard-watch")]
+    watch: crate::clipboard::Watch,
+    #[cfg(feature = "system-drag-drop")]
+    source: RefCell<crate::xdnd::Source>,
     #[cfg(feature = "system-drag-drop")]
     drop_target: RefCell<crate::xdnd::Receiver>,
     #[cfg(feature = "system-dialogs")]
@@ -641,6 +645,8 @@ impl Host {
         }
         let selection = Selection::new(conn.clone());
         host::set_clipboard(selection.clone());
+        #[cfg(feature = "data-object")]
+        selection.install();
         let (wake, tx) = UnixDatagram::pair().map_err(|e| e.to_string())?;
         for s in [&wake, &tx] {
             s.set_nonblocking(true).map_err(|e| e.to_string())?
@@ -652,8 +658,12 @@ impl Host {
             #[cfg(feature = "system-dialogs")]
             dialogs: Default::default(),
             #[cfg(feature = "system-drag-drop")]
+            source: Default::default(),
+            #[cfg(feature = "system-drag-drop")]
             drop_target: Default::default(),
             ids: Default::default(),
+            #[cfg(feature = "clipboard-watch")]
+            watch: crate::clipboard::Watch::new(&selection),
             selection,
             protocols: conn.atom(c"WM_PROTOCOLS"),
             delete: conn.atom(c"WM_DELETE_WINDOW"),
@@ -685,6 +695,10 @@ impl Host {
                 }
                 let mut e: x::XEvent = std::mem::zeroed();
                 (x.XNextEvent)(d, &mut e);
+                #[cfg(feature = "clipboard-watch")]
+                if self.watch.event(e.get_type()) {
+                    continue;
+                }
                 if e.get_type() == x::MappingNotify {
                     (x.XRefreshKeyboardMapping)(&mut e.mapping);
                     continue;
@@ -701,6 +715,17 @@ impl Host {
                         }
                     }
                     continue;
+                }
+                #[cfg(feature = "system-drag-drop")]
+                if self.source.borrow().is_active() {
+                    let _guard = window::platform_enter();
+                    if self
+                        .source
+                        .borrow_mut()
+                        .event(&self.conn, &self.selection, &e)
+                    {
+                        continue;
+                    }
                 }
                 match e.get_type() {
                     x::SelectionClear => {
@@ -779,14 +804,37 @@ impl Host {
                         break;
                     }
                     #[cfg(feature = "system-drag-drop")]
-                    if matches!(event.get_type(), x::ClientMessage | x::SelectionNotify) {
+                    if event.get_type() == x::ClientMessage {
                         let scale = v.borrow().scale;
-                        self.drop_target
-                            .borrow_mut()
-                            .event(&self.conn, win, id, scale, &event);
+                        self.drop_target.borrow_mut().event(
+                            &self.conn,
+                            win,
+                            scale,
+                            &event,
+                            &self.selection,
+                            &self.source.borrow(),
+                        );
                     }
                     let mut view = v.borrow_mut();
                     view.event(win, event, self.protocols, self.delete, &self.selection)?;
+                    #[cfg(feature = "system-drag-drop")]
+                    if event.get_type() == x::MotionNotify
+                        && let Some(request) = view.pointer.request.take()
+                    {
+                        let scale = view.scale;
+                        drop(view);
+                        // SAFETY: the event was checked above.
+                        let motion = unsafe { event.motion };
+                        self.source.borrow_mut().start(
+                            &self.conn,
+                            &self.selection,
+                            win,
+                            motion,
+                            scale,
+                            request,
+                        );
+                        break;
+                    }
                     // SAFETY: union fields are read only under their corresponding tags.
                     unsafe {
                         if (event.get_type() == x::ButtonRelease && event.button.button == 1
@@ -826,9 +874,18 @@ impl Host {
             }
             self.events()?;
             let mut timeout = self.selection.timeout();
+            #[cfg(feature = "clipboard-watch")]
+            {
+                timeout = timeout.min(self.watch.timeout(&self.selection));
+            }
             #[cfg(feature = "system-drag-drop")]
             {
-                timeout = timeout.min(self.drop_target.borrow_mut().timeout(&self.conn));
+                let _guard = window::platform_enter();
+                timeout = timeout.min(
+                    self.source
+                        .borrow_mut()
+                        .timeout(&self.conn, &self.selection),
+                );
             }
             {
                 let _guard = window::platform_enter();
@@ -908,6 +965,9 @@ impl Platform for Host {
         let removed = self.views.borrow_mut().remove(&w);
         #[cfg(feature = "system-drag-drop")]
         if let Some(v) = &removed {
+            self.source
+                .borrow_mut()
+                .close(&self.conn, &self.selection, v.borrow().surface.window);
             self.drop_target
                 .borrow_mut()
                 .close(v.borrow().surface.window);
@@ -1291,7 +1351,7 @@ mod tests {
         let check_theme = |expected: &[u8]| {
             for id in [outer, inner] {
                 // This helper consumes the property. A scheme change must set it again.
-                let (ty, value) =
+                let (ty, _, value) =
                     crate::clipboard::property(&c, id, c.atom(c"_GTK_THEME_VARIANT"), 16).unwrap();
                 assert_eq!(ty, c.atom(c"UTF8_STRING"));
                 assert_eq!(value, expected);
@@ -1364,3 +1424,6 @@ mod tests {
         assert!(view.menus.parent(&view.surface, Some(outer)).is_none());
     }
 }
+
+#[cfg(all(test, feature = "system-drag-drop"))]
+mod drag_tests;

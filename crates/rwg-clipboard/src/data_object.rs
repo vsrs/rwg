@@ -81,25 +81,7 @@ impl DataObject {
     }
 }
 
-/// Local paths offered by a Linux drag source. Independent of CLIPBOARD.
 #[cfg(target_os = "linux")]
-#[derive(Clone)]
-pub struct DataObject(std::sync::Arc<[PathBuf]>);
+mod linux;
 #[cfg(target_os = "linux")]
-impl DataObject {
-    pub fn from_local_paths(paths: Vec<PathBuf>) -> Result<Self, ClipboardError> {
-        if paths
-            .iter()
-            .any(|p| !p.is_absolute() || p.as_os_str().as_encoded_bytes().contains(&0))
-        {
-            return Err(ClipboardError("expected absolute local paths".into()));
-        }
-        Ok(Self(paths.into()))
-    }
-    pub fn has_files(&self) -> bool {
-        !self.0.is_empty()
-    }
-    pub fn files(&self) -> Result<Vec<DroppedFile>, ClipboardError> {
-        Ok(self.0.iter().cloned().map(DroppedFile::from_path).collect())
-    }
-}
+pub use linux::*;

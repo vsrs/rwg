@@ -272,7 +272,7 @@ impl Menus {
                 let mut m = event.motion;
                 m.x = x - p.area.x as i32;
                 m.y = y - p.area.y as i32;
-                pointer.motion(doc, m, scale);
+                pointer.motion(doc, m, scale, None);
             } else {
                 let mut b = event.button;
                 b.x = x - p.area.x as i32;

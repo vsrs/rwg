@@ -11,7 +11,9 @@ description = "Linux desktop host for rwg"
 desktop = []
 a11y = ["rwg-engine/a11y", "dep:accesskit_unix"]
 system-dialogs = ["rwg-engine/system-dialogs"]
-system-drag-drop = ["rwg-engine/system-drag-drop"]
+data-object = ["rwg-clipboard/data-object"]
+system-drag-drop = ["data-object", "rwg-engine/system-drag-drop"]
+clipboard-watch = ["rwg-engine/clipboard-watch"]
 
 wayland = ["dep:wayland-client", "dep:wayland-egl", "dep:khronos-egl", "dep:smithay-client-toolkit", "dep:smithay-clipboard"]
 
