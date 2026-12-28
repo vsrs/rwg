@@ -16,7 +16,7 @@ The same HTML, CSS and application logic can run in a [Document](/concepts/docum
 | [Keyboard and IME](/concepts/keyboard-and-ime/) | System input method | System input method | XKB and XIM | Feed keys, committed text and composition separately. |
 | [Clipboard notifications](/script/events/#clipboard) with `clipboard-watch` | <code>WM_CLIPBOARD<wbr>UPDATE</code> | One app timer checks the pasteboard version every 500 ms. | XFixes or owner polling every 250 ms | Dispatch a synthetic event. |
 | [Accessibility](/guides/accessibility/) with `a11y` | UI Automation | VoiceOver | AT-SPI | Inspect the tree. Spoken output requires the screen reader. |
-| [File and folder pickers](/html/dialogs/#system-file-and-folder-dialogs) with `system-dialogs` | Native picker | Returns `Unsupported` | FileChooser portal for local paths | Supply test values from the host. |
+| [File and folder pickers](/html/dialogs/#system-file-and-folder-dialogs) with `system-dialogs` | Native picker | Native picker | FileChooser portal for local paths | Supply test values from the host. |
 | [Receive drops](/native/drag-and-drop/#the-drop-pipeline) with `system-drag-drop` | Files, folders and custom offers | Files, folders and custom offers | XDND Copy, local files and named formats | A synthetic drop event has no native data. |
 | [Start a drag](/native/drag-and-drop/#starting-a-drag) with `system-drag-drop` | Copy local data or offer system formats through `IDataObject` | Copy local data or offer system formats through `NSPasteboard` | XDND Copy with local data or public formats | The system drag loop requires a native window. |
 | [Images](/guides/images/) | WIC by default | ImageIO by default | Rust `image` crate | Decoding depends on the target and enabled codecs. |
