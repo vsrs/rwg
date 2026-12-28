@@ -90,8 +90,9 @@ fn main() {
                     "--locked",
                     "-p",
                     "rwg-linux",
+                    "--no-default-features",
                     "--features",
-                    "desktop,a11y,system-dialogs,system-drag-drop,clipboard-watch",
+                    "x11,a11y,system-dialogs,system-drag-drop,clipboard-watch",
                     "--",
                     "--include-ignored",
                     "--nocapture",
@@ -183,8 +184,12 @@ const ENGINE_FEATURE_SETS: &[&str] = &[
 
 /// `rwg` builds an app may pick (`--no-default-features --features ...`):
 /// with this host's platform feature (`host`: `win` on Windows, `mac` on
-/// macOS, `linux` on Linux), and without it (a crate that opens no window).
+/// macOS, `x11` on Linux), and without it (a crate that opens no window).
 const APP_FEATURE_SETS: &[&str] = &[
+    #[cfg(target_os = "linux")]
+    "wayland",
+    #[cfg(target_os = "linux")]
+    "x11,wayland",
     "script-js-debug-none",
     "host,script,script-js-debug-none",
     "clipboard-watch",
@@ -238,7 +243,7 @@ const APP_FEATURE_SETS: &[&str] = &[
 const HOST_FEATURE: &str = if cfg!(target_os = "macos") {
     "mac"
 } else if cfg!(target_os = "linux") {
-    "linux"
+    "x11"
 } else {
     "win"
 };
@@ -262,6 +267,22 @@ fn check_features() -> i32 {
             failed += 1;
         }
     };
+    #[cfg(target_os = "linux")]
+    for backend in ["x11", "wayland"] {
+        run(
+            &format!("rwg-linux tests [{backend}]"),
+            &[
+                "test",
+                "-q",
+                "-p",
+                "rwg-linux",
+                "--lib",
+                "--no-default-features",
+                "--features",
+                backend,
+            ],
+        );
+    }
     for f in ENGINE_FEATURE_SETS {
         run(
             &format!("rwg-engine tests [{f}]"),

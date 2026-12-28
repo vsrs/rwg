@@ -139,7 +139,8 @@ impl View {
         mut doc: Document,
         spec: &WindowSpec,
         owner: Option<x::Window>,
-        #[cfg(feature = "desktop")] prefs: crate::desktop::Preferences,
+        initial: Option<Surface>,
+        prefs: crate::desktop::Preferences,
     ) -> Result<Self, String> {
         doc.set_host_text_input(true);
         doc.set_split_popup_views(true);
@@ -151,13 +152,10 @@ impl View {
             .map(|(x, y)| Rect::new(x as _, y as _, spec.size.w, spec.size.h));
         let monitor = conn.output(anchor);
         let scale = monitor.scale;
-        #[cfg(feature = "desktop")]
         let desktop_dark = {
             prefs.apply(Default::default(), &mut doc, None);
             prefs.dark()
         };
-        #[cfg(not(feature = "desktop"))]
-        let desktop_dark = false;
         let chrome = crate::chrome::Chrome::new(&mut doc, desktop_dark);
         let d = conn.d;
         let work = crate::menus::work_area(&conn, monitor.bounds);
@@ -178,7 +176,16 @@ impl View {
             .position
             .unwrap_or((sx + (sw - w) / 2, sy + (sh - h) / 2));
         let title = doc.title().unwrap_or_else(|| "rwg".into());
-        let mut surface = Surface::create(conn.clone(), &title, w, h, scale)?;
+        let mut surface = if let Some(mut surface) = initial {
+            // SAFETY: this connection owns the unmapped window.
+            unsafe {
+                (conn.x.XResizeWindow)(conn.d, surface.window, w as _, h as _);
+            }
+            surface.draw(|r| r.resize(w, h, scale))?;
+            surface
+        } else {
+            Surface::create(conn.clone(), &title, w, h, scale)?
+        };
         surface.draw(|r| {
             r.set_fonts(Box::<Text>::default());
             doc.set_viewport(r.size());
@@ -686,9 +693,8 @@ impl View {
 }
 
 struct Host {
-    #[cfg(feature = "desktop")]
+    initial: RefCell<Option<Surface>>,
     settings: crate::desktop::Settings,
-    #[cfg(feature = "desktop")]
     prefs: Cell<crate::desktop::Preferences>,
     #[cfg(feature = "clipboard-watch")]
     watch: crate::clipboard::Watch,
@@ -718,23 +724,24 @@ impl Host {
             (conn.x.XkbSetDetectableAutoRepeat)(conn.d, 1, &mut supported);
         }
         conn.refresh_monitors();
-        let selection = Selection::new(conn.clone());
-        host::set_clipboard(selection.clone());
-        #[cfg(feature = "data-object")]
-        selection.install();
+        // Validate GLX before consuming a document. Reuse this unmapped
+        // drawable for the first window instead of creating a probe context.
+        let initial = Surface::create(conn.clone(), "rwg", 1, 1, 1.)?;
         let (wake, tx) = UnixDatagram::pair().map_err(|e| e.to_string())?;
         for s in [&wake, &tx] {
             s.set_nonblocking(true).map_err(|e| e.to_string())?
         }
+        let selection = Selection::new(conn.clone());
+        host::set_clipboard(selection.clone());
+        #[cfg(feature = "data-object")]
+        selection.install();
         host::set_waker(move || {
             let _ = tx.send(&[1]);
         });
-        #[cfg(feature = "desktop")]
         let settings = crate::desktop::Settings::new();
         Ok(Self {
-            #[cfg(feature = "desktop")]
+            initial: RefCell::new(Some(initial)),
             prefs: Cell::new(settings.read()),
-            #[cfg(feature = "desktop")]
             settings,
             #[cfg(feature = "system-dialogs")]
             dialogs: Default::default(),
@@ -1025,17 +1032,13 @@ impl Host {
                 if (self.conn.x.XPending)(self.conn.d) > 0 {
                     continue;
                 }
-                #[cfg(feature = "desktop")]
                 let status = self.settings.poll(&mut fds, timeout);
-                #[cfg(not(feature = "desktop"))]
-                let status = libc::poll(fds.as_mut_ptr(), 2, timeout);
                 if status < 0 {
                     let err = std::io::Error::last_os_error();
                     if err.kind() != std::io::ErrorKind::Interrupted {
                         return Err(err.to_string());
                     }
                 }
-                #[cfg(feature = "desktop")]
                 if status > 0 {
                     let prefs = self.settings.read();
                     let old = self.prefs.replace(prefs);
@@ -1096,7 +1099,7 @@ impl Platform for Host {
             doc,
             spec,
             owner,
-            #[cfg(feature = "desktop")]
+            self.initial.take(),
             self.prefs.get(),
         )
         .inspect_err(|e| *self.failure.borrow_mut() = Some(e.clone()))?;
@@ -1177,26 +1180,29 @@ impl Platform for Host {
     }
 }
 
-pub fn run() -> Result<(), String> {
-    if !window::start_loop() {
-        return Ok(());
+pub(crate) struct Session(Rc<Host>);
+impl Session {
+    pub fn connect() -> Result<Self, String> {
+        crate::ime::init_locale();
+        let host = if let Some(h) = ACTIVE.with_borrow(Weak::upgrade) {
+            h
+        } else {
+            let h = Rc::new(Host::new()?);
+            ACTIVE.set(Rc::downgrade(&h));
+            h
+        };
+        Ok(Self(host))
     }
-
-    crate::ime::init_locale();
-    let host = if let Some(h) = ACTIVE.with_borrow(Weak::upgrade) {
-        h
-    } else {
-        let h = Rc::new(Host::new()?);
-        ACTIVE.set(Rc::downgrade(&h));
-        h
-    };
-    host.done.set(false);
-    window::set_platform(host.clone());
-    let result = host.pump();
-    if host.views.borrow().is_empty() {
-        host.selection.persist();
+    pub fn run(self) -> Result<(), String> {
+        let host = self.0;
+        host.done.set(false);
+        window::set_platform(host.clone());
+        let result = host.pump();
+        if host.views.borrow().is_empty() {
+            host.selection.persist();
+        }
+        result
     }
-    result
 }
 
 thread_local! {static ACTIVE:RefCell<Weak<Host>>=const{RefCell::new(Weak::new())};}

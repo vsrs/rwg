@@ -10,7 +10,9 @@ mod linux {
     use rwg_engine::{FramePacing, Window};
     use std::{cell::Cell, rc::Rc, time::Duration};
     pub fn run() -> Result<(), String> {
-        if std::env::var("RWG_BACKEND").as_deref() != Ok("wayland") {
+        if std::env::var_os("RWG_LIVE_WAYLAND").is_none()
+            && std::env::var("RWG_BACKEND").as_deref() != Ok("wayland")
+        {
             eprintln!("Run with RWG_BACKEND=wayland to test native EGL");
             return Ok(());
         }

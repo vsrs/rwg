@@ -1,49 +1,40 @@
-#![cfg(target_os = "linux")]
-//! Linux desktop host. X11 is always available, Wayland is optional.
-#[cfg(feature = "a11y")]
+#![cfg(all(target_os = "linux", any(feature = "x11", feature = "wayland")))]
+//! Linux desktop host with independently selectable X11 and Wayland backends.
+mod backend;
+mod desktop;
+mod keyboard;
+pub use backend::{BackendPreference, run, set_backend_preference};
+pub use desktop::notify;
+#[cfg(all(feature = "x11", feature = "a11y"))]
 mod a11y;
+#[cfg(feature = "x11")]
 mod chrome;
+#[cfg(feature = "x11")]
 mod clipboard;
+#[cfg(feature = "x11")]
 mod dialog_view;
+#[cfg(feature = "x11")]
 mod host;
+#[cfg(feature = "x11")]
 mod input;
 mod keyboard_gen;
+#[cfg(feature = "x11")]
 mod menus;
+#[cfg(feature = "x11")]
 mod monitors;
+#[cfg(feature = "x11")]
 mod present;
+#[cfg(feature = "x11")]
 mod surface;
+#[cfg(feature = "x11")]
 mod tooltip;
 #[cfg(feature = "wayland")]
 mod wayland;
+#[cfg(feature = "x11")]
 mod wm;
 pub use rwg_linux_text::Text;
+#[cfg(feature = "x11")]
 pub use surface::Surface;
-
-pub fn run() -> Result<(), String> {
-    let backend = std::env::var("RWG_BACKEND").unwrap_or_else(|_| "auto".into());
-    match backend.as_str() {
-        "auto" | "x11" | "wayland" => {}
-        _ => return Err(format!("unknown RWG_BACKEND {backend}")),
-    }
-    #[cfg(feature = "wayland")]
-    if backend == "wayland"
-        || backend == "auto"
-            && (std::env::var_os("WAYLAND_DISPLAY").is_some()
-                || std::env::var_os("WAYLAND_SOCKET").is_some())
-    {
-        // Fallback is safe only before handing any documents to the platform.
-        match wayland::Session::connect() {
-            Ok(session) => return session.run(),
-            Err(e) if backend == "wayland" => return Err(e),
-            Err(e) => eprintln!("Wayland unavailable ({e}), trying X11"),
-        }
-    }
-    #[cfg(not(feature = "wayland"))]
-    if backend == "wayland" {
-        return Err("enable the wayland feature".into());
-    }
-    host::run()
-}
 
 pub fn run_window(title: &str, html: &str) -> Result<(), String> {
     rwg_engine::Window::builder().title(title).html(html).open();
@@ -57,17 +48,20 @@ fn scale_override() -> Option<f32> {
         .filter(|s| (0.5..=4.).contains(s))
 }
 
-#[cfg(feature = "system-dialogs")]
+#[cfg(all(feature = "x11", feature = "system-dialogs"))]
 mod dialogs;
 
+#[cfg(feature = "x11")]
 mod ime;
 
+#[cfg(feature = "x11")]
 /// Top-down RGBA pixels read from a retained GLX surface.
 pub struct Snapshot {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
 }
+#[cfg(feature = "x11")]
 /// Render a pumped document on an unmapped drawable. Requires DISPLAY.
 pub fn snapshot(
     doc: &rwg_engine::Document,
@@ -91,13 +85,11 @@ pub fn snapshot(
     })
 }
 
-#[cfg(feature = "system-drag-drop")]
+#[cfg(all(feature = "x11", feature = "system-drag-drop"))]
 mod xdnd;
 
+#[cfg(feature = "x11")]
 mod popup;
 
-#[cfg(feature = "desktop")]
-mod desktop;
-#[cfg(feature = "desktop")]
-pub use desktop::notify;
+#[cfg(feature = "x11")]
 pub use host::set_icon;

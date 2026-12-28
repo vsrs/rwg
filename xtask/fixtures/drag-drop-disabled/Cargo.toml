@@ -12,5 +12,5 @@ path = "main.rs"
 # Build this package alone so workspace feature unification cannot enable drops.
 [dependencies]
 rwg = { path = "../../../crates/rwg", default-features = false, features = [
-    "linux", "mac", "script", "win",
+    "x11", "wayland", "mac", "script", "win",
 ] }

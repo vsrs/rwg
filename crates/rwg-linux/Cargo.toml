@@ -8,7 +8,8 @@ repository.workspace = true
 description = "Linux desktop host for rwg"
 
 [features]
-desktop = []
+default = ["x11", "wayland"]
+x11 = ["dep:x11-dl"]
 a11y = ["rwg-engine/a11y", "dep:accesskit_unix"]
 system-dialogs = ["rwg-engine/system-dialogs"]
 data-object = ["rwg-clipboard/data-object"]
@@ -23,7 +24,7 @@ rwg-gfx.workspace = true
 rwg-dom.workspace = true
 rwg-geom.workspace = true
 rwg-value.workspace = true
-x11-dl = "2.21"
+x11-dl = { version = "2.21", optional = true }
 rwg-linux-text.workspace = true
 rwg-layout.workspace = true
 rwg-css.workspace = true
@@ -32,18 +33,20 @@ rwg-clipboard.workspace = true
 libc = "0.2"
 accesskit_unix = { version = "0.24.2", optional = true }
 xkeysym = "0.2"
-wayland-client = { version = "0.31", optional = true }
+wayland-client = { features = ["dlopen"], version = "0.31", optional = true }
 wayland-egl = { version = "0.32", optional = true }
-khronos-egl = { version = "6", features = ["static"], optional = true }
+khronos-egl = { version = "6", features = ["dynamic"], optional = true }
 smithay-client-toolkit = { version = "0.20", features = ["calloop", "xkbcommon"], optional = true }
 smithay-clipboard = { version = "0.7", optional = true }
 
 [[test]]
 name = "gpu"
+required-features = ["x11"]
 harness = false
 
 [[test]]
 name = "live"
+required-features = ["x11"]
 harness = false
 
 [[test]]

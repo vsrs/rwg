@@ -38,9 +38,8 @@ rwg-mac = { workspace = true, optional = true }
 rwg-linux = { workspace = true, optional = true }
 
 [features]
-linux = ["dep:rwg-linux"]
-linux-desktop = ["linux","rwg-linux?/desktop"]
-wayland = ["linux", "rwg-linux?/wayland"]
+x11 = ["dep:rwg-linux", "rwg-linux?/x11"]
+wayland = ["dep:rwg-linux", "rwg-linux?/wayland"]
 vsync = ["rwg-engine/vsync", "rwg-win?/vsync", "rwg-mac?/vsync"]
 # Rust-backed ES modules registered by #[rwg::es_module] (ADR-0322).
 native-modules = ["script", "rwg-engine/native-modules", "dep:rwg-script-macros"]
@@ -52,7 +51,7 @@ data-object = ["rwg-clipboard/data-object", "rwg-linux?/data-object"]
 # Independent of script; forwards only to hosts already enabled.
 system-drag-drop = ["data-object", "rwg-engine/system-drag-drop", "rwg-win?/system-drag-drop", "rwg-mac?/system-drag-drop", "rwg-linux?/system-drag-drop"]
 system-dialogs = ["rwg-engine/system-dialogs", "rwg-win?/system-dialogs", "rwg-mac?/system-dialogs", "rwg-linux?/system-dialogs"]
-default = ["linux-desktop", "a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
+default = ["x11", "wayland", "a11y", "animated-gif", "bidi", "grid", "mac", "rtl", "script", "system-dialogs", "system-drag-drop", "textarea", "win"]
 # Notify every open window of system clipboard changes. No data is read.
 clipboard-watch = ["rwg-engine/clipboard-watch", "rwg-win?/clipboard-watch", "rwg-mac?/clipboard-watch", "rwg-linux?/clipboard-watch"]
 # Accessibility (ADR-0201): the document's accessibility tree, and with

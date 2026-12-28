@@ -18,9 +18,11 @@ The same HTML, CSS and application logic can run in a [Document](/concepts/docum
 | [Images](/guides/images/) | WIC by default | ImageIO by default | Rust `image` crate | Decoding depends on the target and enabled codecs. |
 | [Window chrome](/html/window-chrome/) | Native caption and Windows materials | AppKit title bar and materials | Window manager decorations or a client title bar | Test document state separately from native hit testing. |
 
-The default Cargo features include all three platform selections. Cargo builds the host for the current target. In a [minimal build](/getting-started/installation/#choosing-features) select `win` on Windows, `mac` on macOS or `linux` on Linux. A feature can expose a shared API even when the host returns an unsupported-operation error. For example, an application can offer a recent-document list when the system picker is unavailable.
+The default Cargo features include all three platform selections. Cargo builds the host for the current target. In a [minimal build](/getting-started/installation/#choosing-features) select `win` on Windows, `mac` on macOS or `x11` and/or `wayland` on Linux. A feature can expose a shared API even when the host returns an unsupported-operation error. For example, an application can offer a recent-document list when the system picker is unavailable.
 
-On Linux, use an X11 or XWayland display with desktop OpenGL 3.3. Building the default host requires pkg-config and development files for X11, Fontconfig, FreeType, HarfBuzz and GLib. The default `linux-desktop` feature follows GNOME preferences when available. `clipboard-watch` is opt-in. The experimental native Wayland backend has a separate feature and does not provide all the services in the X11 column.
+On Linux the default build tries X11 (including XWayland) first, then native Wayland. Set `RWG_BACKEND=wayland,x11` to reverse the order or use a single name to require that backend. A minimal build with both features disabled supports headless documents. Native Wayland is experimental and lacks some of the X11 services in the table.
+
+Both hosts need desktop OpenGL 3.3. Building the default host requires pkg-config and development files for X11, libxkbcommon, Fontconfig, FreeType, HarfBuzz and GLib. X11 follows GNOME preferences when available. `clipboard-watch` is opt-in.
 
 ## Check one interaction on each host
 

@@ -135,9 +135,8 @@ impl State {
     }
 }
 fn send_key(doc: &mut Document, e: KeyEvent, m: Modifiers, down: bool, repeat: bool) {
-    let key = crate::input::key(e.keysym.raw());
-    // Wayland delivers evdev scan codes. The shared mapping uses XKB positions.
-    let code = crate::input::code(e.raw_code + 8, &key);
+    let key = crate::keyboard::key(e.keysym.raw());
+    let code = crate::keyboard::code(e.raw_code, &key);
     if down {
         doc.key_down(key, code, m, repeat);
         if let Some(t) = e

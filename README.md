@@ -28,7 +28,7 @@ cargo run -p rwg-example-hello
 The desktop hosts use Direct2D and DirectWrite on Windows, CoreGraphics and
 CoreText on macOS, and GLX, HarfBuzz and FreeType on Linux. See the
 [Linux setup instructions](crates/rwg-linux/README.md) for Ubuntu packages,
-optional Wayland support and X11 desktop integration.
+experimental Wayland support and X11 desktop integration.
 
 | Try | Cargo package |
 | --- | --- |

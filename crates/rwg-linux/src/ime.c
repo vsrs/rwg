@@ -66,25 +66,46 @@ static void caret(XIC ic, Input *in, XIMPreeditCaretCallbackStruct *c) {
     if (c && c->direction == XIMAbsolutePosition)
         in->edit(in->state, 3, 0, 0, c->position, NULL, 0, NULL, 0);
 }
+#define RWG_LIBRARY "libX11.so.6"
+#define RWG_SYMBOLS(F) F(XCloseIM) \
+    F(XCreateIC) \
+    F(XDestroyIC) \
+    F(XFree) \
+    F(XGetICValues) \
+    F(XGetIMValues) \
+    F(XGetWindowAttributes) \
+    F(XOpenIM) \
+    F(XSelectInput) \
+    F(XSetICFocus) \
+    F(XSetICValues) \
+    F(XSetLocaleModifiers) \
+    F(XUnsetICFocus) \
+    F(XVaCreateNestedList) \
+    F(Xutf8LookupString) \
+    F(Xutf8ResetIC)
+#include "optional.h"
+
 Input *rwg_im_new(Display *d, Window w, Edit edit, void *state) {
+    if (!available())
+        return NULL;
     Input *in = calloc(1, sizeof(Input));
     if (!in)
         return NULL;
     in->edit = edit;
     in->state = state;
-    XSetLocaleModifiers("");
-    in->im = XOpenIM(d, NULL, NULL, NULL);
+    api.XSetLocaleModifiers("");
+    in->im = api.XOpenIM(d, NULL, NULL, NULL);
     if (!in->im) {
-        XSetLocaleModifiers("@im=none");
-        in->im = XOpenIM(d, NULL, NULL, NULL);
-        XSetLocaleModifiers("");
+        api.XSetLocaleModifiers("@im=none");
+        in->im = api.XOpenIM(d, NULL, NULL, NULL);
+        api.XSetLocaleModifiers("");
     }
     if (!in->im) {
         free(in);
         return NULL;
     }
     XIMStyles *styles = NULL;
-    XGetIMValues(in->im, XNQueryInputStyle, &styles, NULL);
+    api.XGetIMValues(in->im, XNQueryInputStyle, &styles, NULL);
     XIMStyle pref[] = {XIMPreeditCallbacks | XIMStatusNothing, XIMPreeditCallbacks | XIMStatusNone,
                        XIMPreeditPosition | XIMStatusNothing, XIMPreeditNothing | XIMStatusNothing,
                        XIMPreeditNone | XIMStatusNone};
@@ -102,61 +123,61 @@ Input *rwg_im_new(Display *d, Window w, Edit edit, void *state) {
                                (XIMProc)caret};
             for (int j = 0; j < 4; ++j)
                 in->callbacks[j] = (XIMCallback){(XPointer)in, procs[j]};
-            attrs = XVaCreateNestedList(0, XNPreeditStartCallback, &in->callbacks[0],
+            attrs = api.XVaCreateNestedList(0, XNPreeditStartCallback, &in->callbacks[0],
                                         XNPreeditDrawCallback, &in->callbacks[1],
                                         XNPreeditDoneCallback, &in->callbacks[2],
                                         XNPreeditCaretCallback, &in->callbacks[3], NULL);
         } else if (in->style & XIMPreeditPosition) {
-            attrs = XVaCreateNestedList(0, XNSpotLocation, &spot, NULL);
+            attrs = api.XVaCreateNestedList(0, XNSpotLocation, &spot, NULL);
         }
-        in->ic = XCreateIC(in->im, XNInputStyle, in->style, XNClientWindow, w, XNFocusWindow, w,
+        in->ic = api.XCreateIC(in->im, XNInputStyle, in->style, XNClientWindow, w, XNFocusWindow, w,
                            attrs ? XNPreeditAttributes : NULL, attrs, NULL);
         if (attrs)
-            XFree(attrs);
+            api.XFree(attrs);
     }
     if (styles)
-        XFree(styles);
+        api.XFree(styles);
     if (!in->ic) {
-        XCloseIM(in->im);
+        api.XCloseIM(in->im);
         free(in);
         return NULL;
     }
     long mask = 0;
     XWindowAttributes attr;
-    if (!XGetICValues(in->ic, XNFilterEvents, &mask, NULL) && XGetWindowAttributes(d, w, &attr))
-        XSelectInput(d, w, attr.your_event_mask | mask);
-    XUnsetICFocus(in->ic);
+    if (!api.XGetICValues(in->ic, XNFilterEvents, &mask, NULL) && api.XGetWindowAttributes(d, w, &attr))
+        api.XSelectInput(d, w, attr.your_event_mask | mask);
+    api.XUnsetICFocus(in->ic);
     return in;
 }
 void rwg_im_drop(Input *in) {
-    XDestroyIC(in->ic);
-    XCloseIM(in->im);
+    api.XDestroyIC(in->ic);
+    api.XCloseIM(in->im);
     free(in);
 }
 void rwg_im_focus(Input *in, int on) {
     if (on)
-        XSetICFocus(in->ic);
+        api.XSetICFocus(in->ic);
     else {
-        XUnsetICFocus(in->ic);
-        char *discard = Xutf8ResetIC(in->ic);
+        api.XUnsetICFocus(in->ic);
+        char *discard = api.Xutf8ResetIC(in->ic);
         if (discard)
-            XFree(discard);
+            api.XFree(discard);
     }
 }
 void rwg_im_position(Input *in, short x, short y) {
     if (!(in->style & (XIMPreeditPosition | XIMPreeditCallbacks)))
         return;
     XPoint spot = {x, y};
-    XVaNestedList attrs = XVaCreateNestedList(0, XNSpotLocation, &spot, NULL);
+    XVaNestedList attrs = api.XVaCreateNestedList(0, XNSpotLocation, &spot, NULL);
     if (attrs) {
-        XSetICValues(in->ic, XNPreeditAttributes, attrs, NULL);
-        XFree(attrs);
+        api.XSetICValues(in->ic, XNPreeditAttributes, attrs, NULL);
+        api.XFree(attrs);
     }
 }
 int rwg_im_lookup(Input *in, XKeyPressedEvent *event, char *text, int capacity) {
     Status status;
     KeySym sym;
-    int n = Xutf8LookupString(in->ic, event, text, capacity, &sym, &status);
+    int n = api.Xutf8LookupString(in->ic, event, text, capacity, &sym, &status);
     if (status == XBufferOverflow)
         return -n;
     return (status == XLookupChars || status == XLookupBoth) ? n : 0;

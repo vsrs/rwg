@@ -1,13 +1,15 @@
 # Linux desktop host
 
-The default rwg build on Linux uses X11, desktop OpenGL 3.3, Fontconfig,
-HarfBuzz and FreeType. XWayland also provides an X11 display. For an
-Ubuntu 22.04 development environment, install the following packages.
+Linux builds include X11/GLX and experimental native Wayland/EGL by
+default. Both use desktop OpenGL 3.3, Fontconfig, HarfBuzz and FreeType.
+XWayland provides an X11 display. For Ubuntu 22.04 development, install
+the following packages.
 
 ```sh
 sudo apt install build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
   libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
-  libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji xkb-data
+  libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji xkb-data \
+  libxkbcommon-dev libwayland-egl1 libegl1
 ```
 
 From the workspace root, run an example or the native smoke tests.
@@ -21,23 +23,57 @@ cargo run -p rwg-example-drag-drop
 cargo run -p xtask -- gui-smoke
 ```
 
-## Choosing features on the rwg crate
+## Choosing a backend
 
-- With default features disabled, enable `linux` for the base host. It
-  includes XKB, XIM, text selections, window management, select lists
-  and SplitButton popups. Scrollbar thumbs drag in both directions.
+The `rwg` features `x11` and `wayland` are independent. With
+`default-features = false`, enable either or both to open windows.
+Leave both off to work with a headless `Document`. That build omits the
+Linux host and its native dependencies. A desktop build reports a startup
+error if no selected backend works.
+
+| RWG_BACKEND | Connection order |
+| --- | --- |
+| `auto` or `x11,wayland` | X11, then Wayland |
+| `wayland,x11` | Wayland, then X11 |
+| `x11` | X11 only |
+| `wayland` | Wayland only |
+
+Without an environment override, the default is X11 first. To change it
+on the UI thread, call this before `rwg::run` or `rwg::run_window`.
+
+```rust
+use rwg::linux::{BackendPreference, set_backend_preference};
+
+set_backend_preference(BackendPreference::WaylandFirst);
+```
+
+Ordered preferences skip disabled backends. Strict requests for a disabled
+backend return an error. Fallback covers connecting to the display and
+creating the first rendering context. Once a platform owns documents,
+an error ends that loop. A failed startup reports each attempted backend.
+
+The Wayland build needs libxkbcommon. It loads the Wayland client,
+Wayland EGL and EGL 1.5 libraries at runtime. Wayland supports windows,
+input, text clipboard and compositor frame callbacks. The services below
+describe the X11 host. Use `RWG_BACKEND=x11` to require it.
+
+## X11 features
+
+- The `x11` feature includes XKB, XIM, text selections, window management,
+  select lists and SplitButton popups. Scrollbar thumbs drag in both directions.
   Clicking the track moves by 90% of the local track length.
   Use `rwg::linux::set_icon` on a live X11 window for a taskbar icon.
-- `linux-desktop` enables `linux`, follows GNOME color scheme, animation
-  and caret blink settings while windows are open and exposes
-  `rwg::linux::notify`. Call this synchronous
-  notification API from a worker. Missing settings leave defaults intact.
+- When GIO development files are present at build time, the host
+  follows GNOME color scheme, animation and caret blink settings.
+  Missing services leave defaults intact. Both hosts expose
+  `rwg::linux::notify`. Call this synchronous API from a worker.
+  It returns an error when notifications are unavailable.
 - `a11y` connects AccessKit to AT-SPI. The accessibility bus and an
   active client are required to inspect the tree and perform actions.
 - `system-dialogs` uses the session D-Bus FileChooser portal. Install
   xdg-desktop-portal and the backend for your desktop. Prefer async
   open, save and folder requests to keep the UI responsive. Results
-  must have local paths. Both desktop services and dialogs use GIO.
+  must have local paths. This feature requires GIO at build time and runtime.
 - `data-object` enumerates CLIPBOARD targets and reads representations
   on demand. `clipboard-watch` reports changes through XFixes. Without
   XFixes, checking ownership every 250 ms can miss copies by the same owner.
@@ -45,10 +81,6 @@ cargo run -p xtask -- gui-smoke
   through 5, including proxy windows. Local application data stays in
   process. Other applications can exchange named formats. The file
   handler accepts local file URLs, up to 4096 paths and 4 MiB per list.
-- `wayland` also builds an experimental native EGL host. Install
-  libwayland-dev, libegl-dev and libxkbcommon-dev. With this feature
-  `RWG_BACKEND=auto` tries an advertised Wayland display first.
-  Set `RWG_BACKEND=x11` to use the desktop services described above.
 
 ## Display scale and animation on X11
 

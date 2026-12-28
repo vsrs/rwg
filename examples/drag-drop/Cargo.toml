@@ -10,7 +10,7 @@ name = "drag-drop"
 path = "src/main.rs"
 
 [dependencies]
-rwg = { path = "../../crates/rwg", default-features = false, features = ["win","mac","linux","script"] }
+rwg = { path = "../../crates/rwg", default-features = false, features = ["win", "mac", "x11", "wayland", "script"] }
 
 [features]
 default = ["system-drag-drop"]

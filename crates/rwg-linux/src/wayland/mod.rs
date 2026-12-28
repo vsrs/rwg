@@ -160,6 +160,7 @@ impl View {
     }
 }
 struct Host {
+    initial: RefCell<Option<(egl::Target, WlSurface)>>,
     views: RefCell<HashMap<Window, RefCell<View>>>,
     compositor: CompositorState,
     shell: XdgShell,
@@ -205,7 +206,10 @@ impl Platform for Host {
                 size.h = h * scale
             }
         }
-        let wl = self.compositor.create_surface(&self.qh);
+        let (target, wl) = match self.initial.take() {
+            Some((target, wl)) => (Some(target), wl),
+            None => (None, self.compositor.create_surface(&self.qh)),
+        };
         let window = self
             .shell
             .create_window(wl, WindowDecorations::RequestServer, &self.qh);
@@ -224,7 +228,7 @@ impl Platform for Host {
         window.set_app_id("rs.rwg.dev");
         window.commit();
         let view = View {
-            target: None,
+            target,
             window,
             doc,
             text,
@@ -309,6 +313,7 @@ struct State {
     handle: LoopHandle<'static, Self>,
 }
 pub(super) struct Session {
+    ping: sctk::reexports::calloop::ping::Ping,
     events: EventLoop<'static, State>,
     state: State,
     conn: Connection,
@@ -323,12 +328,23 @@ impl Session {
         WaylandSource::new(conn.clone(), queue)
             .insert(handle.clone())
             .map_err(err)?;
+        if !wayland_egl::is_available() {
+            return Err("libwayland-egl unavailable".into());
+        }
+        let compositor = CompositorState::bind(&globals, &qh).map_err(err)?;
+        let display = egl::Display::new(&conn)?;
+        // Validate EGL before handing any documents to the platform.
+        let wl = compositor.create_surface(&qh);
+        let target = egl::Target::new(display.clone(), &wl, 1, 1)?;
+        let (ping, source) = make_ping().map_err(err)?;
+        handle.insert_source(source, |_, _, _| {}).map_err(err)?;
         let host = Rc::new(Host {
+            initial: RefCell::new(Some((target, wl))),
             views: Default::default(),
             done: Cell::new(false),
-            compositor: CompositorState::bind(&globals, &qh).map_err(err)?,
+            compositor,
             shell: XdgShell::bind(&globals, &qh).map_err(err)?,
-            display: egl::Display::new(&conn)?,
+            display,
             qh: qh.clone(),
         });
         let state = State {
@@ -345,20 +361,14 @@ impl Session {
             handle,
         };
         Ok(Self {
+            ping,
             events,
             state,
             conn,
         })
     }
     pub fn run(mut self) -> Result<(), String> {
-        if !window::start_loop() {
-            return Ok(());
-        }
-        let (ping, source) = make_ping().map_err(err)?;
-        self.state
-            .handle
-            .insert_source(source, |_, _, _| {})
-            .map_err(err)?;
+        let ping = self.ping;
         host::set_waker(move || ping.ping());
         // SAFETY: the Selection owns another strong reference to this connection.
         let worker =
