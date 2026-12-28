@@ -54,7 +54,7 @@ impl Watch {
             if self.last.replace(owner) != owner {
                 Self::changed()
             }
-            self.next.set(now + Duration::from_millis(250));
+            self.next.set(now + Duration::from_millis(500));
         }
         self.next.get().saturating_duration_since(now).as_millis() as i32
     }

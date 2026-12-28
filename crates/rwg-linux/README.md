@@ -118,7 +118,8 @@ describe the X11 host. Use `RWG_BACKEND=x11` to require it.
   must have local paths. This feature requires GIO at build time and runtime.
 - `data-object` enumerates CLIPBOARD targets and reads representations
   on demand. `clipboard-watch` reports changes through XFixes. Without
-  XFixes, checking ownership every 250 ms can miss copies by the same owner.
+  XFixes, the host checks ownership every 500 ms and can miss copies by
+  the same owner.
 - `system-drag-drop` sends and receives Copy drags via XDND versions 3
   through 5, including proxy windows. Local application data stays in
   process. Other applications can exchange named formats. The file
