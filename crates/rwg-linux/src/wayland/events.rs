@@ -1,138 +1,385 @@
 use super::*;
 use rwg_engine::MouseButton;
-use sctk::{
-    compositor::CompositorHandler,
-    output::OutputHandler,
-    registry::ProvidesRegistryState,
-    seat::{
-        Capability, SeatHandler,
-        keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers as Keys, RawModifiers},
-        pointer::{
-            AxisScroll, CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec,
-        },
-    },
-    shell::xdg::window::{WindowConfigure, WindowHandler},
-    shm::ShmHandler,
-};
-use wayland_client::protocol::{
-    wl_output::{Transform, WlOutput},
-    wl_pointer::WlPointer,
-    wl_seat::WlSeat,
-};
+use wayland_client::{WEnum::Value, delegate_noop};
 type Q = QueueHandle<State>;
+delegate_noop!(State:ignore wl_compositor::WlCompositor);
+delegate_noop!(State:ignore wl_shm::WlShm);
+delegate_noop!(State:ignore decorations::ZxdgDecorationManagerV1);
+delegate_noop!(State:ignore decoration::ZxdgToplevelDecorationV1);
 
-impl CompositorHandler for State {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &Q, s: &WlSurface, factor: i32) {
-        self.host.with_surface(s, false, |_, v| {
-            v.factor = factor.max(1);
-            v.resize = true
-        })
+impl State {
+    pub(super) fn global(
+        &mut self,
+        registry: &wl_registry::WlRegistry,
+        name: u32,
+        interface: &str,
+        version: u32,
+    ) {
+        let q = &self.host.qh;
+        match interface {
+            "wl_output" => {
+                self.outputs
+                    .insert(name, (registry.bind(name, version.min(3), q, ()), 1));
+            }
+            "wl_seat" if self.seat.is_none() => {
+                let seat = registry.bind(name, version.min(8), q, ());
+                self.clipboard.seat(&seat);
+                self.seat = Some((name, seat));
+            }
+            _ => {}
+        }
     }
-    fn transform_changed(&mut self, _: &Connection, _: &Q, _: &WlSurface, _: Transform) {}
-    fn frame(&mut self, _: &Connection, _: &Q, s: &WlSurface, _: u32) {
-        self.host.with_surface(s, false, |_, v| v.waiting = false)
+    fn scales(&self) {
+        for view in self.host.views.borrow().values() {
+            let mut view = view.borrow_mut();
+            view.outputs
+                .retain(|o| self.outputs.values().any(|(output, _)| output == o));
+            let factor = self
+                .outputs
+                .values()
+                .filter(|(o, _)| view.outputs.contains(o))
+                .map(|(_, f)| *f)
+                .max()
+                .unwrap_or(1);
+            if factor != view.factor {
+                view.factor = factor;
+                view.resize = true
+            }
+        }
     }
-    fn surface_enter(&mut self, _: &Connection, _: &Q, _: &WlSurface, _: &WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &Q, _: &WlSurface, _: &WlOutput) {}
 }
-impl WindowHandler for State {
-    fn request_close(&mut self, _: &Connection, _: &Q, w: &XdgWindow) {
-        self.host.with_surface(w.wl_surface(), true, |id, v| {
-            if window::close_requested(id, &mut v.doc) {
-                id.close()
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
+    fn event(
+        s: &mut Self,
+        r: &wl_registry::WlRegistry,
+        e: wl_registry::Event,
+        globals: &GlobalListContents,
+        _: &Connection,
+        _: &Q,
+    ) {
+        match e {
+            wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } => s.global(r, name, &interface, version),
+            wl_registry::Event::GlobalRemove { name } => {
+                if let Some((o, _)) = s.outputs.remove(&name) {
+                    if o.version() >= 3 {
+                        o.release()
+                    }
+                    s.scales()
+                }
+                if s.seat.as_ref().is_some_and(|(id, _)| *id == name) {
+                    s.capabilities(wl_seat::Capability::empty());
+                    s.clipboard.disconnect();
+                    let (_, seat) = s.seat.take().unwrap();
+                    if seat.version() >= 5 {
+                        seat.release()
+                    }
+                    for g in globals.clone_list() {
+                        if g.interface == "wl_seat" {
+                            s.global(r, g.name, &g.interface, g.version)
+                        }
+                    }
+                }
             }
-        })
+            _ => {}
+        }
     }
-    fn configure(&mut self, _: &Connection, _: &Q, w: &XdgWindow, c: WindowConfigure, _: u32) {
-        self.host.with_surface(w.wl_surface(), false, |_, v| {
-            let mut size = v.logical;
-            if let Some(width) = c.new_size.0 {
-                size.0 = width.get() as i32
+}
+impl Dispatch<wl_output::WlOutput, ()> for State {
+    fn event(
+        s: &mut Self,
+        o: &wl_output::WlOutput,
+        e: wl_output::Event,
+        _: &(),
+        _: &Connection,
+        _: &Q,
+    ) {
+        if let wl_output::Event::Scale { factor } = e
+            && let Some((_, f)) = s.outputs.values_mut().find(|(output, _)| output == o)
+        {
+            *f = factor.max(1);
+            s.scales()
+        }
+    }
+}
+impl Dispatch<wl_surface::WlSurface, ()> for State {
+    fn event(s: &mut Self, wl: &WlSurface, e: wl_surface::Event, _: &(), _: &Connection, _: &Q) {
+        s.host.with_surface(wl, false, |_, v| match e {
+            wl_surface::Event::Enter { output } => {
+                if !v.outputs.contains(&output) {
+                    v.outputs.push(output)
+                }
             }
-            if let Some(height) = c.new_size.1 {
-                size.1 = height.get() as i32
-            }
-            v.resize |= !v.configured || size != v.logical;
-            v.configured = true;
-            v.logical = size;
-            v.maximized = c.is_maximized();
+            wl_surface::Event::Leave { output } => v.outputs.retain(|o| o != &output),
+            _ => {}
         });
+        s.scales()
     }
 }
-impl OutputHandler for State {
-    fn output_state(&mut self) -> &mut OutputState {
-        &mut self.output
+impl Dispatch<wl_callback::WlCallback, WlSurface> for State {
+    fn event(
+        s: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        wl: &WlSurface,
+        _: &Connection,
+        _: &Q,
+    ) {
+        s.host.with_surface(wl, false, |_, v| v.waiting = false)
     }
-    fn new_output(&mut self, _: &Connection, _: &Q, _: WlOutput) {}
-    fn update_output(&mut self, _: &Connection, _: &Q, _: WlOutput) {}
-    fn output_destroyed(&mut self, _: &Connection, _: &Q, _: WlOutput) {}
 }
-impl ShmHandler for State {
-    fn shm_state(&mut self) -> &mut Shm {
-        &mut self.shm
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for State {
+    fn event(
+        _: &mut Self,
+        b: &xdg_wm_base::XdgWmBase,
+        e: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &Q,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = e {
+            b.pong(serial)
+        }
     }
 }
-impl SeatHandler for State {
-    fn seat_state(&mut self) -> &mut SeatState {
-        &mut self.seat
-    }
-    fn new_seat(&mut self, _: &Connection, _: &Q, _: WlSeat) {}
-    fn remove_seat(&mut self, _: &Connection, _: &Q, _: WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, q: &Q, seat: WlSeat, c: Capability) {
-        match c {
-            Capability::Keyboard if self.keyboard.is_none() => {
-                match self.seat.get_keyboard_with_repeat(
-                    q,
-                    &seat,
-                    None,
-                    self.handle.clone(),
-                    Box::new(|state, _, key| state.key(key, true, true)),
-                ) {
-                    Ok(k) => self.keyboard = Some(k),
-                    Err(e) => eprintln!("Wayland keyboard: {e}"),
+impl Dispatch<xdg_surface::XdgSurface, WlSurface> for State {
+    fn event(
+        s: &mut Self,
+        x: &xdg_surface::XdgSurface,
+        e: xdg_surface::Event,
+        wl: &WlSurface,
+        _: &Connection,
+        _: &Q,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = e {
+            s.host.with_surface(wl, false, |_, v| {
+                x.ack_configure(serial);
+                if !v.visible {
+                    return;
                 }
-            }
-            Capability::Pointer if self.pointer.is_none() => {
-                let cursor = self.host.compositor.create_surface(q);
-                match self.seat.get_pointer_with_theme(
-                    q,
-                    &seat,
-                    self.shm.wl_shm(),
-                    cursor,
-                    ThemeSpec::default(),
-                ) {
-                    Ok(p) => self.pointer = Some(p),
-                    Err(e) => eprintln!("Wayland pointer: {e}"),
+                v.resize |= !v.configured;
+                v.configured = true;
+                if let Some((w, h, max)) = v.pending.take() {
+                    let size = (
+                        if w > 0 { w } else { v.logical.0 },
+                        if h > 0 { h } else { v.logical.1 },
+                    );
+                    v.resize |= size != v.logical;
+                    v.logical = size;
+                    v.maximized = max
                 }
-            }
+            })
+        }
+    }
+}
+impl Dispatch<xdg_toplevel::XdgToplevel, WlSurface> for State {
+    fn event(
+        s: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        e: xdg_toplevel::Event,
+        wl: &WlSurface,
+        _: &Connection,
+        _: &Q,
+    ) {
+        match e {
+            xdg_toplevel::Event::Close => s.host.with_surface(wl, true, |id, v| {
+                if window::close_requested(id, &mut v.doc) {
+                    id.close()
+                }
+            }),
+            xdg_toplevel::Event::Configure {
+                width,
+                height,
+                states,
+            } => s.host.with_surface(wl, false, |_, v| {
+                let max = states
+                    .as_chunks::<4>()
+                    .0
+                    .contains(&(xdg_toplevel::State::Maximized as u32).to_ne_bytes());
+                v.pending = Some((width, height, max))
+            }),
             _ => {}
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &Q, _: WlSeat, c: Capability) {
-        match c {
-            Capability::Keyboard => {
-                if let Some(k) = self.keyboard.take() {
-                    k.release()
-                }
-                self.focused = None;
-                self.mods = Default::default();
-            }
-            Capability::Pointer => {
-                self.pointer = None;
-                self.buttons = 0;
-            }
-            _ => {}
-        }
-    }
+}
+#[derive(Default)]
+pub(super) struct Input {
+    focus: Option<WlSurface>,
+    hover: Option<WlSurface>,
+    pos: (f64, f64),
+    buttons: u8,
+    mods: Modifiers,
+    rate: i32,
+    delay: i32,
+    repeat: Option<(u32, Instant)>,
+    axes: [Axis; 2],
 }
 impl State {
-    fn key(&self, e: KeyEvent, down: bool, repeat: bool) {
-        if let Some(s) = &self.focused {
-            self.host.with_surface(s, true, |_, v| {
-                send_key(&mut v.doc, e, self.mods, down, repeat);
-            });
+    fn blur(&mut self) {
+        self.input.mods = Default::default();
+        self.input.repeat = None;
+        self.xkb.reset();
+        if let Some(wl) = self.input.focus.take() {
+            self.host.with_surface(&wl, false, |_, v| {
+                v.doc.set_window_active(false);
+            })
         }
     }
+    fn leave(&mut self) {
+        self.input.buttons = 0;
+        if let Some(wl) = self.input.hover.take() {
+            self.host.with_surface(&wl, false, |_, v| {
+                v.doc.pointer_left();
+            })
+        }
+    }
+    fn capabilities(&mut self, c: wl_seat::Capability) {
+        let Some((_, seat)) = &self.seat else { return };
+        let seat = seat.clone();
+        if c.contains(wl_seat::Capability::Keyboard) {
+            if self.keyboard.is_none() {
+                self.keyboard = Some(seat.get_keyboard(&self.host.qh, ()));
+                self.input.rate = 25;
+                self.input.delay = 600;
+            }
+        } else if let Some(k) = self.keyboard.take() {
+            self.blur();
+            self.xkb.clear();
+            if k.version() >= 3 {
+                k.release()
+            }
+        }
+        if c.contains(wl_seat::Capability::Pointer) {
+            if self.pointer.is_none() {
+                self.pointer = Some(seat.get_pointer(&self.host.qh, ()))
+            }
+        } else if let Some(p) = self.pointer.take() {
+            self.leave();
+            if p.version() >= 3 {
+                p.release()
+            }
+        }
+    }
+    fn key(&mut self, raw: u32, down: bool, repeat: bool) {
+        let Some(wl) = &self.input.focus else { return };
+        if !down && self.input.repeat.is_some_and(|(key, _)| key == raw) {
+            self.input.repeat = None
+        }
+        let Some((sym, text, repeats)) = self.xkb.key(raw, down, repeat) else {
+            return;
+        };
+        if down && repeats && self.input.rate > 0 && !repeat {
+            self.input.repeat = Some((
+                raw,
+                Instant::now() + Duration::from_millis(self.input.delay.max(0) as u64),
+            ));
+        }
+        self.host.with_surface(wl, true, |_, v| {
+            send_key(
+                &mut v.doc,
+                KeyEvent {
+                    raw_code: raw,
+                    keysym: xkeysym::Keysym::new(sym),
+                    utf8: Some(text),
+                },
+                self.input.mods,
+                down,
+                repeat,
+            )
+        })
+    }
+    pub(super) fn repeat(&mut self) -> Option<Duration> {
+        let (raw, mut when) = self.input.repeat?;
+        let now = Instant::now();
+        if now >= when {
+            when = now + Duration::from_secs_f64(1. / self.input.rate.clamp(1, 1000) as f64);
+            self.input.repeat = Some((raw, when));
+            self.key(raw, true, true);
+        }
+        Some(when.saturating_duration_since(now))
+    }
+}
+impl Dispatch<wl_seat::WlSeat, ()> for State {
+    fn event(
+        s: &mut Self,
+        seat: &wl_seat::WlSeat,
+        e: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        _: &Q,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: Value(c),
+        } = e
+            && s.seat.as_ref().is_some_and(|(_, a)| a == seat)
+        {
+            s.capabilities(c)
+        }
+    }
+}
+impl Dispatch<WlKeyboard, ()> for State {
+    fn event(s: &mut Self, k: &WlKeyboard, e: wl_keyboard::Event, _: &(), _: &Connection, _: &Q) {
+        use wl_keyboard::Event::*;
+        if s.keyboard.as_ref() != Some(k) {
+            return;
+        }
+        match e {
+            Keymap { format, fd, size } => {
+                s.input.repeat = None;
+                if format == Value(wl_keyboard::KeymapFormat::XkbV1) {
+                    if let Err(e) = s.xkb.keymap(fd, size) {
+                        eprintln!("Wayland keymap: {e}")
+                    }
+                } else {
+                    s.xkb.clear()
+                }
+            }
+            Enter {
+                surface, serial, ..
+            } => {
+                s.clipboard.serial(serial);
+                s.input.focus = Some(surface.clone());
+                s.host.with_surface(&surface, true, |_, v| {
+                    v.doc.set_window_active(true);
+                })
+            }
+            Leave { .. } => s.blur(),
+            Key {
+                key,
+                state: Value(state),
+                serial,
+                ..
+            } => {
+                s.clipboard.serial(serial);
+                s.key(key, state == wl_keyboard::KeyState::Pressed, false)
+            }
+            Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
+                s.input.mods = s
+                    .xkb
+                    .modifiers(mods_depressed, mods_latched, mods_locked, group)
+            }
+            RepeatInfo { rate, delay } => {
+                s.input.repeat = None;
+                s.input.rate = rate;
+                s.input.delay = delay
+            }
+            _ => {}
+        }
+    }
+}
+struct KeyEvent {
+    raw_code: u32,
+    keysym: xkeysym::Keysym,
+    utf8: Option<String>,
 }
 fn send_key(doc: &mut Document, e: KeyEvent, m: Modifiers, down: bool, repeat: bool) {
     let key = crate::keyboard::key(e.keysym.raw());
@@ -153,137 +400,145 @@ fn send_key(doc: &mut Document, e: KeyEvent, m: Modifiers, down: bool, repeat: b
         doc.key_up(key, code, m);
     }
 }
-impl KeyboardHandler for State {
-    fn enter(
-        &mut self,
-        _: &Connection,
-        _: &Q,
-        _: &WlKeyboard,
-        s: &WlSurface,
-        _: u32,
-        _: &[u32],
-        _: &[Keysym],
-    ) {
-        self.focused = Some(s.clone());
-        self.host.with_surface(s, true, |_, v| {
-            v.doc.set_window_active(true);
-        });
-    }
-    fn leave(&mut self, _: &Connection, _: &Q, _: &WlKeyboard, s: &WlSurface, _: u32) {
-        self.focused = None;
-        self.mods = Default::default();
-        self.host.with_surface(s, false, |_, v| {
-            v.doc.set_window_active(false);
-        });
-    }
-    fn press_key(&mut self, _: &Connection, _: &Q, _: &WlKeyboard, _: u32, e: KeyEvent) {
-        self.key(e, true, false)
-    }
-    fn repeat_key(&mut self, _: &Connection, _: &Q, _: &WlKeyboard, _: u32, e: KeyEvent) {
-        self.key(e, true, true)
-    }
-    fn release_key(&mut self, _: &Connection, _: &Q, _: &WlKeyboard, _: u32, e: KeyEvent) {
-        self.key(e, false, false)
-    }
-    fn update_modifiers(
-        &mut self,
-        _: &Connection,
-        _: &Q,
-        _: &WlKeyboard,
-        _: u32,
-        m: Keys,
-        _: RawModifiers,
-        _: u32,
-    ) {
-        self.mods = Modifiers {
-            ctrl: m.ctrl,
-            shift: m.shift,
-            alt: m.alt,
-            meta: m.logo,
-            alt_graph: false,
-        };
-    }
+#[derive(Default, Copy, Clone)]
+struct Axis {
+    absolute: f64,
+    discrete: i32,
+    value120: i32,
 }
-fn axis(a: AxisScroll, scale: f32) -> f32 {
-    if a.value120 != 0 {
-        a.value120 as f32 * 0.4
-    } else if a.discrete != 0 {
-        a.discrete as f32 * 48.
-    } else {
-        a.absolute as f32 * scale
-    }
-}
-impl PointerHandler for State {
-    fn pointer_frame(&mut self, c: &Connection, _: &Q, _: &WlPointer, events: &[PointerEvent]) {
-        use PointerEventKind::*;
-        for e in events {
-            self.host.with_surface(&e.surface, true, |_, v| {
-                let scale = v.factor as f32 / v.scale;
-                let p =
-                    rwg_geom::Point::new(e.position.0 as f32 * scale, e.position.1 as f32 * scale);
-                let m = self.mods;
-                match e.kind {
-                    Enter { .. } | Motion { .. } => {
-                        if matches!(e.kind, Enter { .. })
-                            && let Some(ptr) = &self.pointer
-                        {
-                            let _ = ptr.set_cursor(c, CursorIcon::Default);
-                        }
-                        v.doc.pointer_moved(p, m, self.buttons);
-                    }
-                    Leave { .. } => {
-                        v.doc.pointer_left();
-                        self.buttons = 0;
-                    }
-                    Press { button, .. } | Release { button, .. } => {
-                        let (b, bit) = match button {
-                            0x110 => (MouseButton::Left, 1),
-                            0x111 => (MouseButton::Right, 2),
-                            0x112 => (MouseButton::Middle, 4),
-                            0x113 => (MouseButton::Back, 8),
-                            0x114 => (MouseButton::Forward, 16),
-                            _ => return,
-                        };
-                        if matches!(e.kind, Press { .. }) {
-                            self.buttons |= bit;
-                            v.doc.pointer_down(p, b, m);
-                        } else {
-                            self.buttons &= !bit;
-                            v.doc.pointer_up(p, b, m);
-                        }
-                    }
-                    Axis {
-                        horizontal,
-                        vertical,
-                        ..
-                    } => {
-                        let (mut dx, mut dy) = (axis(horizontal, scale), axis(vertical, scale));
-                        if m.shift && dx == 0. {
-                            std::mem::swap(&mut dx, &mut dy)
-                        }
-                        v.doc.wheel_notched(p, dx, dy, m);
-                    }
-                }
-            });
+impl Axis {
+    fn value(self, scale: f32) -> f32 {
+        if self.value120 != 0 {
+            self.value120 as f32 * 0.4
+        } else if self.discrete != 0 {
+            self.discrete as f32 * 48.
+        } else {
+            self.absolute as f32 * scale
         }
     }
 }
-impl ProvidesRegistryState for State {
-    fn registry(&mut self) -> &mut RegistryState {
-        &mut self.registry
+impl Input {
+    fn axis(&mut self, axis: wl_pointer::Axis) -> &mut Axis {
+        &mut self.axes[usize::from(axis == wl_pointer::Axis::VerticalScroll)]
     }
-    sctk::registry_handlers![OutputState, SeatState,];
+    fn deliver(&mut self, host: &Host, button: Option<(u32, bool)>, scroll: bool) {
+        let axes = if scroll {
+            std::mem::take(&mut self.axes)
+        } else {
+            Default::default()
+        };
+        let Some(wl) = &self.hover else { return };
+        host.with_surface(wl, true, |_, v| {
+            let scale = v.factor as f32 / v.scale;
+            let p = rwg_geom::Point::new(self.pos.0 as f32 * scale, self.pos.1 as f32 * scale);
+            let m = self.mods;
+            if scroll {
+                let (mut dx, mut dy) = (axes[0].value(scale), axes[1].value(scale));
+                if m.shift && dx == 0. {
+                    std::mem::swap(&mut dx, &mut dy)
+                }
+                if dx != 0. || dy != 0. {
+                    v.doc.wheel_notched(p, dx, dy, m);
+                }
+            } else if let Some((button, down)) = button {
+                let (b, bit) = match button {
+                    0x110 => (MouseButton::Left, 1),
+                    0x111 => (MouseButton::Right, 2),
+                    0x112 => (MouseButton::Middle, 4),
+                    0x113 => (MouseButton::Back, 8),
+                    0x114 => (MouseButton::Forward, 16),
+                    _ => return,
+                };
+                if down {
+                    self.buttons |= bit;
+                    v.doc.pointer_down(p, b, m);
+                } else {
+                    self.buttons &= !bit;
+                    v.doc.pointer_up(p, b, m);
+                }
+            } else {
+                v.doc.pointer_moved(p, m, self.buttons);
+            }
+        })
+    }
 }
-sctk::delegate_compositor!(State);
-sctk::delegate_output!(State);
-sctk::delegate_shm!(State);
-sctk::delegate_seat!(State);
-sctk::delegate_keyboard!(State);
-sctk::delegate_pointer!(State);
-sctk::delegate_xdg_shell!(State);
-sctk::delegate_xdg_window!(State);
-sctk::delegate_registry!(State);
-
+impl Dispatch<wl_pointer::WlPointer, ()> for State {
+    fn event(
+        s: &mut Self,
+        p: &wl_pointer::WlPointer,
+        e: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &Q,
+    ) {
+        use wl_pointer::Event::*;
+        if s.pointer.as_ref() != Some(p) {
+            return;
+        }
+        match e {
+            Enter {
+                surface,
+                surface_x,
+                surface_y,
+                serial,
+            } => {
+                s.input.hover = Some(surface);
+                s.input.pos = (surface_x, surface_y);
+                if let Some(cursor) = s.theme.get_cursor("left_ptr") {
+                    let image = &cursor[0];
+                    let (x, y) = image.hotspot();
+                    p.set_cursor(serial, Some(&s.cursor), x as i32, y as i32);
+                    s.cursor.attach(Some(image), 0, 0);
+                    s.cursor.damage(0, 0, i32::MAX, i32::MAX);
+                    s.cursor.commit();
+                }
+                s.input.deliver(&s.host, None, false)
+            }
+            Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => {
+                s.input.pos = (surface_x, surface_y);
+                s.input.deliver(&s.host, None, false)
+            }
+            Button {
+                button,
+                state: Value(state),
+                serial,
+                ..
+            } => {
+                s.clipboard.serial(serial);
+                s.input.deliver(
+                    &s.host,
+                    Some((button, state == wl_pointer::ButtonState::Pressed)),
+                    false,
+                )
+            }
+            Leave { .. } => s.leave(),
+            Axis {
+                axis: Value(a),
+                value,
+                ..
+            } => {
+                s.input.axis(a).absolute += value;
+                if p.version() < 5 {
+                    s.input.deliver(&s.host, None, true)
+                }
+            }
+            AxisDiscrete {
+                axis: Value(a),
+                discrete,
+            } => s.input.axis(a).discrete += discrete,
+            AxisValue120 {
+                axis: Value(a),
+                value120,
+            } => s.input.axis(a).value120 += value120,
+            Frame => s.input.deliver(&s.host, None, true),
+            _ => {}
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,10 +552,10 @@ mod tests {
         let id = d.query("input").unwrap();
         d.set_focus(Some(id), true);
         for (raw_code, keysym, text) in [
-            (30, Keysym::a, Some("a")),
-            (48, Keysym::b, Some("b")),
-            (105, Keysym::Left, None),
-            (18, Keysym::eacute, Some("\u{e9}")),
+            (30, xkeysym::Keysym::a, Some("a")),
+            (48, xkeysym::Keysym::b, Some("b")),
+            (105, xkeysym::Keysym::Left, None),
+            (18, xkeysym::Keysym::eacute, Some("\u{e9}")),
         ] {
             for down in [true, false] {
                 send_key(
@@ -308,7 +563,6 @@ mod tests {
                     KeyEvent {
                         raw_code,
                         keysym,
-                        time: 0,
                         utf8: text.map(str::to_owned),
                     },
                     Modifiers::default(),

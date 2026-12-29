@@ -35,8 +35,10 @@ You need Rust and a C compiler. The scripting runtime (QuickJS) is C code compil
   sudo apt install git build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
     libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
     libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji \
-    xkb-data libxkbcommon-dev libwayland-egl1 libegl1
+    xkb-data libxkbcommon0 libwayland-egl1 libegl1
   ```
+
+  The Wayland backend loads `libxkbcommon.so.0` at runtime. The Ubuntu package `libxkbcommon0` supplies it. Building rwg requires no XKB development headers, and the X11 backend can start without this library.
 
   See the [tested library versions](https://github.com/vsrs/rwg/blob/main/crates/rwg-linux/README.md#native-library-versions) for Ubuntu 22.04 and 26.04.
 

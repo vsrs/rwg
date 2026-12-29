@@ -9,7 +9,7 @@ the following packages.
 sudo apt install build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
   libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
   libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji xkb-data \
-  libxkbcommon-dev libwayland-egl1 libegl1
+  libxkbcommon0 libwayland-egl1 libegl1
 ```
 
 From the workspace root, run an example or the native smoke tests.
@@ -94,9 +94,14 @@ backend return an error. Fallback covers connecting to the display and
 creating the first rendering context. Once a platform owns documents,
 an error ends that loop. A failed startup reports each attempted backend.
 
-The Wayland build needs libxkbcommon. It loads the Wayland client,
-Wayland EGL and EGL 1.5 libraries at runtime. Wayland supports windows,
-input, text clipboard and compositor frame callbacks. The services below
+The Wayland host loads libxkbcommon.so.0, the Wayland client, Wayland
+EGL and EGL 1.5 at runtime. Building it requires no XKB headers. A
+dual-backend binary can start on X11 without libxkbcommon. Both hosts
+share a poll loop and an eventfd for remote wakes. Wayland supports
+windows, keyboard input including Compose and repeat, pointer input,
+text clipboard and compositor frame callbacks. Copy needs an input
+serial from the active seat. External paste waits up to two seconds
+and accepts up to 64 MiB of UTF-8 text. The services below
 describe the X11 host. Use `RWG_BACKEND=x11` to require it.
 
 ## X11 features

@@ -16,7 +16,7 @@ data-object = ["rwg-clipboard/data-object"]
 system-drag-drop = ["data-object", "rwg-engine/system-drag-drop"]
 clipboard-watch = ["rwg-engine/clipboard-watch"]
 
-wayland = ["dep:wayland-client", "dep:wayland-egl", "dep:khronos-egl", "dep:smithay-client-toolkit", "dep:smithay-clipboard"]
+wayland = ["dep:wayland-client", "dep:wayland-egl", "dep:khronos-egl", "dep:wayland-protocols", "dep:wayland-cursor", "dep:libloading"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rwg-gl.workspace = true
@@ -36,8 +36,9 @@ xkeysym = "0.2"
 wayland-client = { features = ["dlopen"], version = "0.31", optional = true }
 wayland-egl = { version = "0.32", optional = true }
 khronos-egl = { version = "6", features = ["dynamic"], optional = true }
-smithay-client-toolkit = { version = "0.20", features = ["calloop", "xkbcommon"], optional = true }
-smithay-clipboard = { version = "0.7", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"], optional = true }
+wayland-cursor = { version = "0.31", optional = true }
+libloading = { version = "0.8", optional = true }
 
 [[test]]
 name = "gpu"
