@@ -123,8 +123,6 @@ jobs:
 
   linux-wayland:
     name: linux (Wayland)
-    # Enable when the native Wayland host is ready.
-    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
