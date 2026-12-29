@@ -7,13 +7,10 @@ license-file.workspace = true
 repository.workspace = true
 description = "macOS host for the rwg engine: an AppKit window that renders a Document with CoreGraphics and CoreText (ADR-0238)."
 
-# Rustdoc resolves the crate-level links to both crates on every host.
-[dependencies]
-rwg-engine = { workspace = true }
-rwg-gfx = { workspace = true }
-
 # macOS-only: off macOS the crate is empty (ADR-0237)
 [target.'cfg(target_os = "macos")'.dependencies]
+rwg-engine = { workspace = true }
+rwg-gfx = { workspace = true }
 rwg-geom = { workspace = true }
 rwg-value = { workspace = true }
 rwg-dom = { workspace = true }

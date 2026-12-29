@@ -1,3 +1,6 @@
+// Gate the crate before its docs reference macOS-only dependencies.
+#![cfg(target_os = "macos")]
+
 //! `rwg-mac` - the macOS host: an AppKit window that renders a
 //! [`rwg_engine::Document`] with CoreGraphics and feeds it input, the
 //! counterpart of `rwg-win` (`../../docs/macos.md`, ADR-0238, ADR-0241).
@@ -30,9 +33,6 @@
 
 // the API docs on the site leave the sources out: they are in the repository
 #![doc(html_no_source)]
-// macOS-only: empty on other hosts, so the workspace builds there
-// (ADR-0237)
-#![cfg(target_os = "macos")]
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 use std::fmt;
