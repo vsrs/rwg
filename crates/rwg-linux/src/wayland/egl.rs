@@ -68,7 +68,7 @@ impl Drop for Display {
 
 pub(super) struct Target {
     renderer: Option<Renderer>,
-    surface: egl::Surface,
+    surface: Option<egl::Surface>,
     context: egl::Context,
     window: WlEglSurface,
     display: Rc<Display>,
@@ -92,24 +92,16 @@ impl Target {
                 ],
             )
             .map_err(err)?;
-        // SAFETY: the wl_egl_window and its wl_surface outlive the EGL surface.
-        let surface =
-            unsafe { api.create_window_surface(d, display.config, window.ptr().cast_mut(), None) }
-                .inspect_err(|_| {
-                    let _ = api.destroy_context(d, context);
-                })
-                .map_err(err)?;
         let mut target = Self {
             renderer: None,
-            surface,
+            surface: None,
             context,
             window,
             display,
         };
-        target.current()?;
+        target.bind()?;
         let api = &target.display.api;
-        // Frame callbacks pace the loop without blocking unrelated windows.
-        api.swap_interval(d, 0).map_err(err)?;
+
         // SAFETY: the dedicated context is current until another window draws.
         // Drop makes this context current again before releasing GL resources.
         let mut renderer = unsafe {
@@ -125,41 +117,80 @@ impl Target {
         target.renderer = Some(renderer);
         Ok(target)
     }
+    pub fn probe(display: Rc<Display>, wl: &WlSurface) -> Result<Self, String> {
+        let mut target = Self::new(display, wl, 1, 1)?;
+        // Mesa swrast can keep the first back buffer until the first swap.
+        // Keep the validated context and renderer, but never attach a 1x1
+        // buffer to a window. Bind the real drawable at first configure.
+        let d = &target.display;
+        d.api.make_current(d.d, None, None, None).map_err(err)?;
+        d.api
+            .destroy_surface(d.d, target.surface.take().unwrap())
+            .map_err(err)?;
+        Ok(target)
+    }
+    fn bind(&mut self) -> Result<(), String> {
+        let d = &self.display;
+        // SAFETY: the native window and its wl_surface outlive this drawable.
+        self.surface = Some(
+            unsafe {
+                d.api
+                    .create_window_surface(d.d, d.config, self.window.ptr().cast_mut(), None)
+            }
+            .map_err(err)?,
+        );
+        self.current()?;
+        // Frame callbacks pace the loop without blocking unrelated windows.
+        d.api.swap_interval(d.d, 0).map_err(err)
+    }
     fn current(&self) -> Result<(), String> {
         self.display
             .api
             .make_current(
                 self.display.d,
-                Some(self.surface),
-                Some(self.surface),
+                self.surface,
+                self.surface,
                 Some(self.context),
             )
             .map_err(err)
     }
     pub fn resize(&mut self, w: i32, h: i32, scale: f32) -> Result<(), String> {
-        self.current()?;
         self.window.resize(w, h, 0, 0);
+        if self.surface.is_none() {
+            self.bind()?
+        } else {
+            self.current()?
+        }
         self.renderer.as_mut().unwrap().resize(w, h, scale)
+    }
+    #[cfg(feature = "system-drag-drop")]
+    pub fn drag_pixels(&mut self, list: &rwg_gfx::DisplayList) -> Result<Vec<u8>, String> {
+        let r = self.renderer.as_mut().unwrap();
+        r.replay(list, None, rwg_value::Color::TRANSPARENT)?;
+        r.pixels()
     }
     pub fn render(
         &mut self,
         doc: &rwg_engine::Document,
         damage: Option<rwg_geom::Rect>,
+        chrome: &super::Chrome,
+        active: bool,
+        maximized: bool,
     ) -> Result<(), String> {
         self.current()?;
         let r = self.renderer.as_mut().unwrap();
-        r.replay(doc.display_list(), damage, doc.background())?;
+        chrome.paint(r, doc, damage, active, maximized)?;
         r.present()?;
         self.display
             .api
-            .swap_buffers(self.display.d, self.surface)
+            .swap_buffers(self.display.d, self.surface.expect("configured drawable"))
             .map_err(err)
     }
 }
 impl Drop for Target {
     fn drop(&mut self) {
         if let Some(r) = self.renderer.take() {
-            if self.current().is_ok() {
+            if self.surface.is_some() && self.current().is_ok() {
                 drop(r)
             } else {
                 r.abandon();
@@ -167,7 +198,60 @@ impl Drop for Target {
         }
         let d = self.display.d;
         let _ = self.display.api.make_current(d, None, None, None);
-        let _ = self.display.api.destroy_surface(d, self.surface);
+        if let Some(surface) = self.surface.take() {
+            let _ = self.display.api.destroy_surface(d, surface);
+        }
         let _ = self.display.api.destroy_context(d, self.context);
     }
+}
+
+#[test]
+#[ignore = "requires a Wayland compositor and EGL"]
+fn first_swap_attaches_the_configured_buffer() {
+    use rwg_engine::{Window, window};
+
+    let mut session = super::Session::connect().unwrap();
+    let host = session.state.host.clone();
+    let id = Window::builder()
+        .size(360., 240.)
+        .html("<div>Static</div>")
+        .open();
+    assert!(window::start_loop());
+    window::set_platform(host.clone());
+    for _ in 0..8 {
+        session.events.roundtrip(&mut session.state).unwrap();
+        if host.views.borrow()[&id].borrow().configured {
+            break;
+        }
+    }
+    {
+        let _guard = window::platform_enter();
+        let views = host.views.borrow();
+        let mut view = views[&id].borrow_mut();
+        assert!(view.configured);
+        view.tick(&host, id).unwrap();
+        let size = view.target.as_ref().unwrap().window.get_size();
+        assert_eq!(
+            size,
+            (view.logical.0 * view.factor, view.logical.1 * view.factor)
+        );
+        assert_ne!(size, (1, 1));
+        assert_eq!(
+            view.doc.viewport().h + view.chrome.inset(),
+            size.1 as f32 / view.scale
+        );
+        if host.decorations.is_none() {
+            assert!(view.chrome.inset() > 0.);
+        }
+        view.doc.set_title("Updated");
+        view.tick(&host, id).unwrap();
+        assert_eq!(view.doc.take_title_change(), None);
+        view.doc
+            .load_html("<title type=system><div role=label>HTML</div></title><div>Body</div>");
+        view.tick(&host, id).unwrap();
+        assert!(view.chrome.html());
+        assert!(view.window.decoration.is_none());
+        assert_eq!(view.doc.viewport().h, size.1 as f32 / view.scale);
+    }
+    id.close();
 }

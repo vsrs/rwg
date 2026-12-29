@@ -5,10 +5,9 @@ use rwg_engine::{
     Window,
     drag_drop::{
         DataObject, Drag, DragResult, DropError,
-        source::{DragImage, LocalOffer, Request},
+        source::{LocalOffer, Request},
     },
 };
-use rwg_geom::Point;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use x11_dl::{xcursor, xlib as x};
@@ -357,66 +356,22 @@ fn find_target(c: &Connection, px: i32, py: i32) -> Target {
 }
 
 fn cursor(c: &Rc<Connection>, w: Window, scale: f32, request: &mut Request) -> x::Cursor {
-    let (width, height, rgba, hot) = match request.drag.take_image(request.target) {
-        DragImage::Bitmap(img, hot) => (img.width, img.height, img.rgba, hot),
-        DragImage::Element(node) => {
-            let Ok(Some(image)) = w.with_document(|doc| {
-                // Replay only this element's span. Neighbouring content must
-                // never become part of a public drag image.
-                use rwg_gfx::{Canvas, RecordingCanvas};
-                let rect = doc.box_of(node)?;
-                let origin = doc.viewport_rect_of(node)?;
-                let scale = scale.min(512.0 / rect.w.max(rect.h));
-                if !(rect.w > 0. && rect.h > 0. && scale >= 0.01) {
-                    return None;
-                }
-                let list = doc
-                    .pointer_view()
-                    .and_then(|v| doc.view_display_list(v))
-                    .unwrap_or_else(|| doc.display_list());
-                let span = list
-                    .spans()
-                    .iter()
-                    .find(|s| s.owner == rwg_dom::node_key(node) && s.start != s.end)?;
-                let mut canvas = RecordingCanvas::new(rwg_geom::Size::new(rect.w, rect.h));
-                canvas.push_transform(rwg_geom::Affine::translate(-rect.x, -rect.y));
-                list.replay_span(&mut canvas, *span);
-                canvas.pop_transform();
-                let (width, height) = (
-                    (rect.w * scale).ceil() as u32,
-                    (rect.h * scale).ceil() as u32,
-                );
-                let mut surface =
-                    crate::Surface::create(c.clone(), "rwg drag", width as _, height as _, scale)
-                        .ok()?;
-                let rgba = surface
-                    .draw(|r| {
-                        r.set_fonts(Box::<crate::Text>::default());
-                        r.replay(&canvas.finish(), None, rwg_value::Color::TRANSPARENT)?;
-                        r.pixels()
-                    })
+    let Some((width, height, rgba, hot)) =
+        crate::drag_image::pixels(w, scale, request, |width, height, scale, list| {
+            let mut surface =
+                crate::Surface::create(c.clone(), "rwg drag", width as _, height as _, scale)
                     .ok()?;
-                Some((
-                    width,
-                    height,
-                    rgba,
-                    Point::new(
-                        (request.start.x - origin.x) * scale,
-                        (request.start.y - origin.y) * scale,
-                    ),
-                ))
-            }) else {
-                return 0;
-            };
-            image
-        }
-    };
-    if !(1..=4096).contains(&width)
-        || !(1..=4096).contains(&height)
-        || rgba.len() != (width * height * 4) as usize
-    {
+            surface
+                .draw(|r| {
+                    r.set_fonts(Box::<crate::Text>::default());
+                    r.replay(list, None, rwg_value::Color::TRANSPARENT)?;
+                    r.pixels()
+                })
+                .ok()
+        })
+    else {
         return 0;
-    }
+    };
     let Ok(api) = xcursor::Xcursor::open() else {
         return 0;
     };

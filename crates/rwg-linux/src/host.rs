@@ -11,7 +11,6 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     ffi::CString,
-    os::{fd::AsRawFd, unix::net::UnixDatagram},
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
@@ -573,7 +572,8 @@ impl View {
             Default::default()
         };
         let sync = self.sync_views()?;
-        if (pump || sync) && self.chrome.sync(&mut self.doc, &self.surface) {
+        if (pump || sync) && self.chrome.sync(&mut self.doc) {
+            self.chrome.decorations(&self.surface);
             self.doc.pump(&mut self.text);
             self.dirty = true;
         }
@@ -694,6 +694,7 @@ impl View {
 
 struct Host {
     initial: RefCell<Option<Surface>>,
+    events: crate::event_loop::EventLoop,
     settings: crate::desktop::Settings,
     prefs: Cell<crate::desktop::Preferences>,
     #[cfg(feature = "clipboard-watch")]
@@ -713,7 +714,6 @@ struct Host {
     views: RefCell<HashMap<Window, Rc<RefCell<View>>>>,
     done: Cell<bool>,
     failure: RefCell<Option<String>>,
-    wake: UnixDatagram,
 }
 impl Host {
     fn new() -> Result<Self, String> {
@@ -727,20 +727,16 @@ impl Host {
         // Validate GLX before consuming a document. Reuse this unmapped
         // drawable for the first window instead of creating a probe context.
         let initial = Surface::create(conn.clone(), "rwg", 1, 1, 1.)?;
-        let (wake, tx) = UnixDatagram::pair().map_err(|e| e.to_string())?;
-        for s in [&wake, &tx] {
-            s.set_nonblocking(true).map_err(|e| e.to_string())?
-        }
+        let events = crate::event_loop::EventLoop::new()?;
         let selection = Selection::new(conn.clone());
         host::set_clipboard(selection.clone());
         #[cfg(feature = "data-object")]
         selection.install();
-        host::set_waker(move || {
-            let _ = tx.send(&[1]);
-        });
+        events.install();
         let settings = crate::desktop::Settings::new();
         Ok(Self {
             initial: RefCell::new(Some(initial)),
+            events,
             prefs: Cell::new(settings.read()),
             settings,
             #[cfg(feature = "system-dialogs")]
@@ -760,7 +756,6 @@ impl Host {
             views: Default::default(),
             done: Cell::new(false),
             failure: Default::default(),
-            wake,
         })
     }
     fn view(&self, w: Window) -> Option<Rc<RefCell<View>>> {
@@ -982,64 +977,61 @@ impl Host {
         Ok(())
     }
     fn pump(&self) -> Result<(), String> {
-        let mut fds = [self.conn.fd(), self.wake.as_raw_fd()].map(|fd| libc::pollfd {
-            fd,
-            events: libc::POLLIN,
-            revents: 0,
-        });
-        loop {
-            if let Some(err) = self.failure.borrow_mut().take() {
-                return Err(err);
-            }
-            if self.done.get() {
-                return Ok(());
-            }
-            #[cfg(feature = "system-dialogs")]
-            {
-                self.dialogs.drain();
-                window::run_pending();
+        use crate::event_loop::Step;
+        self.events.run(
+            self.conn.fd(),
+            |fds, timeout| {
+                self.settings
+                    .poll(fds.try_into().expect("X11 display and waker"), timeout)
+            },
+            |wait| {
+                if let Some(err) = self.failure.borrow_mut().take() {
+                    return Err(err);
+                }
                 if self.done.get() {
-                    continue;
+                    return Ok(Step::Exit);
                 }
-            }
-            self.events()?;
-            let mut timeout = self.selection.timeout();
-            #[cfg(feature = "clipboard-watch")]
-            {
-                timeout = timeout.min(self.watch.timeout(&self.selection));
-            }
-            #[cfg(feature = "system-drag-drop")]
-            {
-                let _guard = window::platform_enter();
-                timeout = timeout.min(
-                    self.source
-                        .borrow_mut()
-                        .timeout(&self.conn, &self.selection),
-                );
-            }
-            {
-                let _guard = window::platform_enter();
-                for (&win, v) in self.views.borrow().iter() {
-                    timeout = timeout.min(v.borrow_mut().frame(win)?);
-                }
-            }
-            if self.done.get() || self.failure.borrow().is_some() {
-                continue;
-            }
-            // SAFETY: both fds remain open throughout this poll. Check Xlib's
-            // own queue after GL calls before waiting for socket activity.
-            unsafe {
-                if (self.conn.x.XPending)(self.conn.d) > 0 {
-                    continue;
-                }
-                let status = self.settings.poll(&mut fds, timeout);
-                if status < 0 {
-                    let err = std::io::Error::last_os_error();
-                    if err.kind() != std::io::ErrorKind::Interrupted {
-                        return Err(err.to_string());
+                #[cfg(feature = "system-dialogs")]
+                {
+                    self.dialogs.drain();
+                    window::run_pending();
+                    if self.done.get() {
+                        return Ok(Step::Retry);
                     }
                 }
-                if status > 0 {
+                self.events()?;
+                let mut timeout = self.selection.timeout();
+                #[cfg(feature = "clipboard-watch")]
+                {
+                    timeout = timeout.min(self.watch.timeout(&self.selection));
+                }
+                #[cfg(feature = "system-drag-drop")]
+                {
+                    let _guard = window::platform_enter();
+                    timeout = timeout.min(
+                        self.source
+                            .borrow_mut()
+                            .timeout(&self.conn, &self.selection),
+                    );
+                }
+                {
+                    let _guard = window::platform_enter();
+                    for (&win, v) in self.views.borrow().iter() {
+                        timeout = timeout.min(v.borrow_mut().frame(win)?);
+                    }
+                }
+                if self.done.get() || self.failure.borrow().is_some() {
+                    return Ok(Step::Retry);
+                }
+                // SAFETY: GL calls may have moved X events off the socket.
+                if unsafe { (self.conn.x.XPending)(self.conn.d) } > 0 {
+                    return Ok(Step::Retry);
+                }
+                wait.deadline(timeout);
+                Ok(Step::Wait(()))
+            },
+            |(), ready| {
+                if ready.changed {
                     let prefs = self.settings.read();
                     let old = self.prefs.replace(prefs);
                     let _guard = window::platform_enter();
@@ -1048,11 +1040,9 @@ impl Host {
                         prefs.apply(old, doc, Some(chrome));
                     }
                 }
-            }
-            if fds[1].revents != 0 {
-                while self.wake.recv(&mut [0u8; 16]).is_ok() {}
-            }
-        }
+                Ok(())
+            },
+        )
     }
 }
 

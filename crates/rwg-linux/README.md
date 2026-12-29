@@ -9,7 +9,7 @@ the following packages.
 sudo apt install build-essential pkg-config libx11-dev libgl1 libgl1-mesa-dri \
   libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev libxfixes3 \
   libxpresent1 libxrandr2 libxcursor1 fonts-dejavu-core fonts-noto-color-emoji xkb-data \
-  libxkbcommon-dev libwayland-egl1 libegl1
+  libxkbcommon0 libwayland-egl1 libegl1
 ```
 
 From the workspace root, run an example or the native smoke tests.
@@ -94,10 +94,59 @@ backend return an error. Fallback covers connecting to the display and
 creating the first rendering context. Once a platform owns documents,
 an error ends that loop. A failed startup reports each attempted backend.
 
-The Wayland build needs libxkbcommon. It loads the Wayland client,
-Wayland EGL and EGL 1.5 libraries at runtime. Wayland supports windows,
-input, text clipboard and compositor frame callbacks. The services below
-describe the X11 host. Use `RWG_BACKEND=x11` to require it.
+The Wayland host loads libxkbcommon.so.0, the Wayland client, Wayland
+EGL and EGL 1.5 at runtime. Building it requires no XKB headers. A
+dual-backend binary can start on X11 without libxkbcommon. Both hosts
+share a poll loop and an eventfd for remote wakes. Wayland supports
+windows, keyboard input including Compose and repeat, pointer input,
+text clipboard and compositor frame callbacks. Copy needs an input
+serial from the active seat. External paste waits up to two seconds
+and accepts up to 64 MiB of UTF-8 text.
+
+## Wayland clipboard and drag and drop
+
+The text clipboard works without extra features. For richer transfers,
+enable the same Cargo features as on X11. These use the existing Wayland
+connection and add no runtime libraries.
+
+- `data-object` lets `DataObject::from_clipboard()` list MIME types and
+  read a selected payload as bytes. On Wayland, `DataFormat.target` is
+  the MIME name and `atom` is zero. External reads have a two-second
+  timeout and a 64 MiB limit per format. Read while the offer is current.
+  Clipboard writes still use the text API.
+- `clipboard-watch` reports selection offers while the application has
+  keyboard focus. Returning to the window can report the same content
+  again. Reacquire the object after a change. Watching fetches no bytes.
+- `system-drag-drop` enables `data-object` and Copy in both directions.
+  Starting a drag needs a left-button press and a version 3 data device.
+  rwg snapshots up to 64 MiB across outgoing representations. Local
+  values stay in the application. Read external data during the drop
+  callback, before the offer expires.
+
+Run `RWG_BACKEND=wayland cargo run -p rwg-example-drag-drop` from the
+workspace to try a local drag or drop a file from a file manager.
+
+## Window titles
+
+A missing or text-only `<title>` uses the window manager frame on X11.
+Wayland requests a server frame through xdg-decoration. If unavailable
+or declined, rwg draws a 36 DIP title bar above the document. The
+window name follows the document title, including an HTML
+`role="label"` and later changes.
+
+Both hosts draw HTML titles in the window's existing GL surface.
+Custom titles use the page's CSS and `app-region` controls. With
+`type="system"`, `system-light` or `system-dark`, rwg draws the three
+Linux buttons and reserves 114 DIP on the right and at least 36 DIP
+of height. Mark draggable areas with `app-region: drag`. Double-click
+one to toggle maximization. On Wayland, a right click there requests
+the compositor's window menu. After switching a live Wayland window
+to HTML chrome, a later plain title uses the client frame until the
+window closes.
+
+Run the [titlebar examples](../../examples/titlebar) with
+`RWG_BACKEND=wayland cargo run -p rwg-example-titlebar --bin titlebar-system`.
+Use `titlebar` for custom controls and `titlebar-plain` for plain text.
 
 ## X11 features
 

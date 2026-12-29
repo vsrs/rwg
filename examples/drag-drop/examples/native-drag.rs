@@ -66,5 +66,5 @@ fn main() {
     any(windows, target_os = "macos", target_os = "linux")
 )))]
 fn main() {
-    eprintln!("This example requires system-drag-drop on Windows, macOS or X11.");
+    eprintln!("This example requires system-drag-drop on Windows, macOS, X11 or Wayland.");
 }

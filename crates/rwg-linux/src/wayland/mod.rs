@@ -1,7 +1,11 @@
 //! Native Wayland. The compositor owns placement and drives animation ticks.
 //! Engine operations are drained after the last borrowed view is released.
+mod clipboard;
 mod egl;
 mod events;
+mod xkb;
+use crate::chrome::Chrome;
+use crate::event_loop::{EventLoop, Step};
 use rwg_clipboard::{Clipboard, ClipboardError};
 use rwg_engine::{
     Document, FramePacing, Modifiers, Window, WindowError, WindowPlacement, WindowSpec, host,
@@ -9,28 +13,7 @@ use rwg_engine::{
 };
 use rwg_geom::Size;
 use rwg_linux_text::Text;
-use sctk::{
-    compositor::CompositorState,
-    output::OutputState,
-    reexports::{
-        calloop::{EventLoop, LoopHandle, ping::make_ping},
-        calloop_wayland_source::WaylandSource,
-    },
-    registry::RegistryState,
-    seat::{
-        SeatState,
-        pointer::{PointerData, ThemedPointer},
-    },
-    shell::{
-        WaylandSurface,
-        xdg::{
-            XdgShell,
-            window::{Window as XdgWindow, WindowDecorations},
-        },
-    },
-    shm::Shm,
-};
-use smithay_client_toolkit as sctk;
+use std::os::fd::{AsFd, AsRawFd};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -42,33 +25,52 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_keyboard::WlKeyboard, wl_surface::WlSurface},
 };
+use wayland_client::{
+    Dispatch, EventQueue, Proxy, backend::WaylandError, globals::GlobalListContents, protocol::*,
+};
+use wayland_protocols::xdg::{
+    decoration::zv1::client::{
+        zxdg_decoration_manager_v1 as decorations, zxdg_toplevel_decoration_v1 as decoration,
+    },
+    shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base},
+};
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-// The clipboard worker holds a borrowed display. Field drop order joins it first.
-struct Selection {
-    worker: smithay_clipboard::Clipboard,
-    _connection: Connection,
+struct ShellWindow {
+    surface: WlSurface,
+    role: xdg_surface::XdgSurface,
+    top: xdg_toplevel::XdgToplevel,
+    decoration: Option<decoration::ZxdgToplevelDecorationV1>,
 }
-impl Clipboard for Selection {
-    fn set_text(&mut self, text: &str) -> Result<(), ClipboardError> {
-        self.worker.store(text);
-        Ok(())
-    }
-    fn text(&mut self) -> Result<Option<String>, ClipboardError> {
-        self.worker
-            .load()
-            .map(Some)
-            .map_err(|e| ClipboardError(err(e)))
+impl Drop for ShellWindow {
+    fn drop(&mut self) {
+        if let Some(d) = &self.decoration {
+            d.destroy()
+        }
+        self.top.destroy();
+        self.role.destroy();
+        self.surface.destroy();
     }
 }
-
+struct Configure {
+    width: i32,
+    height: i32,
+    maximized: bool,
+    active: bool,
+}
 struct View {
     // Drop EGL before xdg_surface destroys the underlying wl_surface.
     target: Option<egl::Target>,
-    window: XdgWindow,
+    window: ShellWindow,
+    outputs: Vec<wl_output::WlOutput>,
+    pending: Option<Configure>,
+    pending_server: Option<bool>,
+    chrome: Chrome,
+    active: bool,
+    normal: (i32, i32),
     doc: Document,
     text: Text,
     logical: (i32, i32),
@@ -83,13 +85,28 @@ struct View {
     next: Instant,
     modal_parent: Option<Window>,
 }
+impl ShellWindow {
+    fn command(&self, id: Window, maximized: bool, cmd: rwg_engine::PendingChromeCommand) {
+        use rwg_engine::PendingChromeCommand::*;
+        match cmd {
+            Minimize => self.top.set_minimized(),
+            ToggleMaximize if maximized => self.top.unset_maximized(),
+            ToggleMaximize => self.top.set_maximized(),
+            Close => id.request_close(),
+        }
+    }
+}
+
 impl View {
-    fn tick(&mut self, host: &Host) -> Result<Option<Duration>, String> {
+    fn tick(&mut self, host: &Host, id: Window) -> Result<Option<Duration>, String> {
         if !self.configured || !self.visible {
             return Ok(None);
         }
-        let s = self.window.wl_surface();
-        let force = self.resize;
+        let s = &self.window.surface;
+        let mut force = self.resize;
+        if let Some(cmd) = self.doc.take_pending_chrome_command() {
+            self.window.command(id, self.maximized, cmd);
+        }
         if force {
             let w = self
                 .logical
@@ -107,8 +124,10 @@ impl View {
                 self.target = Some(egl::Target::new(host.display.clone(), s, w, h)?);
             }
             self.target.as_mut().unwrap().resize(w, h, self.scale)?;
-            self.doc
-                .set_viewport(Size::new(w as f32 / self.scale, h as f32 / self.scale));
+            self.doc.set_viewport(Size::new(
+                w as f32 / self.scale,
+                h as f32 / self.scale - self.chrome.inset(),
+            ));
             self.resize = false;
         }
         let doc = &mut self.doc;
@@ -118,25 +137,64 @@ impl View {
                 FramePacing::Uncapped => true,
                 FramePacing::Timer => Instant::now() >= self.next,
             };
-        if force || tick || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.) {
+        if self.chrome.dirty
+            || force
+            || tick
+            || doc.needs_pump()
+            || doc.next_timer_in().is_some_and(|t| t <= 0.)
+        {
             if tick || force {
                 doc.begin_animation_frame();
                 self.next = Instant::now() + Duration::from_millis(16);
             }
             let stats = doc.pump_timed(&mut self.text);
+            let old = self.chrome.inset();
+            if self.chrome.sync(doc) {
+                // A decoration object cannot be created after attaching a
+                // buffer. Keep using CSD once the page owns the title bar.
+                if let Some(d) = self.window.decoration.take() {
+                    d.destroy();
+                }
+                self.pending_server = None;
+                self.chrome.server_decorated(false, doc);
+                let mut size = doc.viewport();
+                size.h += old - self.chrome.inset();
+                doc.set_viewport(size);
+                doc.pump(&mut self.text);
+                force = true;
+            }
             if let Some(title) = doc.take_title_change() {
-                self.window.set_title(title)
+                self.chrome.title_changed(&title);
+                self.window.top.set_title(title)
             }
             let request = self.pacing == FramePacing::Vsync && doc.animating() && !self.waiting;
             if request {
                 s.frame(&host.qh, s.clone());
                 self.waiting = true;
             }
-            if force || stats.changed {
-                self.target
-                    .as_mut()
-                    .unwrap()
-                    .render(doc, if force { None } else { stats.damage })?;
+            let caption = std::mem::take(&mut self.chrome.dirty);
+            if force || stats.changed || caption {
+                let damage = if force {
+                    None
+                } else if caption && !stats.changed {
+                    Some(self.chrome.strip(doc))
+                } else {
+                    stats.damage.map(|mut rect| {
+                        rect.y += self.chrome.inset();
+                        if caption {
+                            rect.union(self.chrome.strip(doc))
+                        } else {
+                            rect
+                        }
+                    })
+                };
+                self.target.as_mut().unwrap().render(
+                    doc,
+                    damage,
+                    &self.chrome,
+                    self.active,
+                    self.maximized,
+                )?;
                 doc.frame_rendered(self.pacing);
             } else if request {
                 s.commit();
@@ -162,8 +220,10 @@ impl View {
 struct Host {
     initial: RefCell<Option<(egl::Target, WlSurface)>>,
     views: RefCell<HashMap<Window, RefCell<View>>>,
-    compositor: CompositorState,
-    shell: XdgShell,
+    events: EventLoop,
+    compositor: wl_compositor::WlCompositor,
+    decorations: Option<decorations::ZxdgDecorationManagerV1>,
+    shell: xdg_wm_base::XdgWmBase,
     qh: QueueHandle<State>,
     display: Rc<egl::Display>,
     done: Cell<bool>,
@@ -173,7 +233,7 @@ impl Host {
         let _guard = window::platform_enter();
         let views = self.views.borrow();
         for (&id, v) in views.iter() {
-            if v.borrow().window.wl_surface() == s {
+            if &v.borrow().window.surface == s {
                 if input
                     && views
                         .values()
@@ -189,12 +249,14 @@ impl Host {
 }
 impl Platform for Host {
     fn prepare(&self, doc: &mut Document) {
-        doc.set_host_text_input(true)
+        doc.set_host_text_input(true);
     }
     fn open(&self, id: Window, mut doc: Document, spec: &WindowSpec) -> Result<(), String> {
         self.prepare(&mut doc);
         doc.use_frame_clock();
         let mut text = Text::default();
+        let dark = doc.dark_scheme();
+        let chrome = Chrome::new(&mut doc, dark);
         let mut size = spec.size;
         let scale = crate::scale_override().unwrap_or(1.);
         if spec.size_to_content {
@@ -208,32 +270,57 @@ impl Platform for Host {
         }
         let (target, wl) = match self.initial.take() {
             Some((target, wl)) => (Some(target), wl),
-            None => (None, self.compositor.create_surface(&self.qh)),
+            None => (None, self.compositor.create_surface(&self.qh, ())),
         };
-        let window = self
-            .shell
-            .create_window(wl, WindowDecorations::RequestServer, &self.qh);
+        let role = self.shell.get_xdg_surface(&wl, &self.qh, wl.clone());
+        let top = role.get_toplevel(&self.qh, wl.clone());
+        let decoration = self
+            .decorations
+            .as_ref()
+            .filter(|_| !chrome.html())
+            .map(|manager| {
+                let d = manager.get_toplevel_decoration(&top, &self.qh, wl.clone());
+                d.set_mode(decoration::Mode::ServerSide);
+                d
+            });
         if let Some(owner) = spec.owner.and_then(|k| {
             self.views
                 .borrow()
                 .get(&k)
-                .map(|v| v.borrow().window.clone())
+                .map(|v| v.borrow().window.top.clone())
         }) {
-            window.set_parent(Some(&owner))
+            top.set_parent(Some(&owner))
         }
         if spec.maximized {
-            window.set_maximized()
+            top.set_maximized()
         }
-        window.set_title(doc.title().unwrap_or_else(|| "rwg".into()));
-        window.set_app_id("rs.rwg.dev");
-        window.commit();
+        top.set_title(
+            doc.take_title_change()
+                .or_else(|| doc.title())
+                .unwrap_or_else(|| "rwg".into()),
+        );
+        top.set_app_id("rs.rwg.dev".into());
+        wl.commit();
+        let window = ShellWindow {
+            surface: wl,
+            role,
+            top,
+            decoration,
+        };
+        let logical = (size.w.round().max(1.) as i32, size.h.round().max(1.) as i32);
         let view = View {
+            pending_server: Some(false),
+            chrome,
+            active: false,
+            normal: logical,
             target,
             window,
+            outputs: vec![],
+            pending: None,
             doc,
             text,
             scale,
-            logical: (size.w.round().max(1.) as i32, size.h.round().max(1.) as i32),
+            logical,
             factor: 1,
             maximized: false,
             visible: true,
@@ -262,9 +349,9 @@ impl Platform for Host {
             v.configured = false;
             v.waiting = false;
             if !show {
-                v.window.wl_surface().attach(None, 0, 0);
+                v.window.surface.attach(None, 0, 0);
             }
-            v.window.commit();
+            v.window.surface.commit();
         }
     }
     fn focus(&self, id: Window) {
@@ -301,99 +388,143 @@ impl Platform for Host {
 
 struct State {
     host: Rc<Host>,
-    registry: RegistryState,
-    output: OutputState,
-    seat: SeatState,
-    shm: Shm,
+    outputs: HashMap<u32, (wl_output::WlOutput, i32)>,
+    seat: Option<(u32, wl_seat::WlSeat)>,
     keyboard: Option<WlKeyboard>,
-    pointer: Option<ThemedPointer<PointerData>>,
-    focused: Option<WlSurface>,
-    mods: Modifiers,
-    buttons: u8,
-    handle: LoopHandle<'static, Self>,
+    pointer: Option<wl_pointer::WlPointer>,
+    cursor: WlSurface,
+    #[cfg(feature = "system-drag-drop")]
+    shm: wl_shm::WlShm,
+    theme: wayland_cursor::CursorTheme,
+    input: events::Input,
+    xkb: xkb::Keyboard,
+    clipboard: clipboard::Selection,
+    #[cfg(feature = "system-drag-drop")]
+    drags: clipboard::Drags,
 }
 pub(super) struct Session {
-    ping: sctk::reexports::calloop::ping::Ping,
-    events: EventLoop<'static, State>,
+    events: EventQueue<State>,
     state: State,
     conn: Connection,
 }
 impl Session {
     pub fn connect() -> Result<Self, String> {
         let conn = Connection::connect_to_env().map_err(err)?;
-        let (globals, queue) = registry_queue_init::<State>(&conn).map_err(err)?;
-        let qh = queue.handle();
-        let events = EventLoop::try_new().map_err(err)?;
-        let handle = events.handle();
-        WaylandSource::new(conn.clone(), queue)
-            .insert(handle.clone())
-            .map_err(err)?;
+        let (globals, events) = registry_queue_init::<State>(&conn).map_err(err)?;
+        let qh = events.handle();
+        let xkb = xkb::Keyboard::new()?;
         if !wayland_egl::is_available() {
             return Err("libwayland-egl unavailable".into());
         }
-        let compositor = CompositorState::bind(&globals, &qh).map_err(err)?;
+        let compositor: wl_compositor::WlCompositor = globals.bind(&qh, 3..=5, ()).map_err(err)?;
         let display = egl::Display::new(&conn)?;
-        // Validate EGL before handing any documents to the platform.
-        let wl = compositor.create_surface(&qh);
-        let target = egl::Target::new(display.clone(), &wl, 1, 1)?;
-        let (ping, source) = make_ping().map_err(err)?;
-        handle.insert_source(source, |_, _, _| {}).map_err(err)?;
+        let wl = compositor.create_surface(&qh, ());
+        let target = egl::Target::probe(display.clone(), &wl)?;
+        let cursor = compositor.create_surface(&qh, ());
+        let shm: wl_shm::WlShm = globals.bind(&qh, 1..=1, ()).map_err(err)?;
+        let theme = wayland_cursor::CursorTheme::load(&conn, shm.clone(), 24).map_err(err)?;
         let host = Rc::new(Host {
             initial: RefCell::new(Some((target, wl))),
             views: Default::default(),
-            done: Cell::new(false),
+            events: EventLoop::new()?,
             compositor,
-            shell: XdgShell::bind(&globals, &qh).map_err(err)?,
+            shell: globals.bind(&qh, 1..=5, ()).map_err(err)?,
+            decorations: globals.bind(&qh, 1..=1, ()).ok(),
             display,
             qh: qh.clone(),
+            done: Cell::new(false),
         });
-        let state = State {
+        let clipboard =
+            clipboard::Selection::new(conn.clone(), qh, globals.bind(&host.qh, 1..=3, ()).ok());
+        let mut state = State {
             host,
-            registry: RegistryState::new(&globals),
-            output: OutputState::new(&globals, &qh),
-            seat: SeatState::new(&globals, &qh),
-            shm: Shm::bind(&globals, &qh).map_err(err)?,
+            outputs: Default::default(),
+            seat: None,
             keyboard: None,
             pointer: None,
-            focused: None,
-            mods: Default::default(),
-            buttons: 0,
-            handle,
+            cursor,
+            #[cfg(feature = "system-drag-drop")]
+            shm,
+            theme,
+            input: Default::default(),
+            xkb,
+            clipboard,
+            #[cfg(feature = "system-drag-drop")]
+            drags: Default::default(),
         };
+        for g in globals.contents().clone_list() {
+            state.global(globals.registry(), g.name, &g.interface, g.version);
+        }
         Ok(Self {
-            ping,
             events,
             state,
             conn,
         })
     }
     pub fn run(mut self) -> Result<(), String> {
-        let ping = self.ping;
-        host::set_waker(move || ping.ping());
-        // SAFETY: the Selection owns another strong reference to this connection.
-        let worker =
-            unsafe { smithay_clipboard::Clipboard::new(self.conn.backend().display_ptr().cast()) };
-        host::set_clipboard(Selection {
-            worker,
-            _connection: self.conn.clone(),
-        });
         let host = self.state.host.clone();
+        host.events.install();
+        #[cfg(feature = "data-object")]
+        self.state.clipboard.install();
+        host::set_clipboard(self.state.clipboard.clone());
         window::set_platform(host.clone());
-        while !host.done.get() {
-            let mut wait = None;
-            {
-                let _guard = window::platform_enter();
-                for v in host.views.borrow().values() {
-                    if let Some(d) = v.borrow_mut().tick(&host)? {
-                        wait = Some(wait.unwrap_or(d).min(d))
+        host.events.run(
+            self.conn.as_fd().as_raw_fd(),
+            crate::event_loop::poll,
+            |poll| {
+                if host.done.get() {
+                    return Ok(Step::Exit);
+                }
+                self.events.dispatch_pending(&mut self.state).map_err(err)?;
+                // A leave followed by enter in the same dispatch can be
+                // a switch between our windows without a fresh selection.
+                if std::mem::take(&mut self.state.input.lost_focus) {
+                    self.state.clipboard.lost_focus();
+                }
+                let mut wait = self.state.repeat();
+                {
+                    let _guard = window::platform_enter();
+                    for (&id, v) in host.views.borrow().iter() {
+                        if let Some(d) = v.borrow_mut().tick(&host, id)? {
+                            wait = Some(wait.unwrap_or(d).min(d))
+                        }
                     }
                 }
-            }
-            if host.done.get() {
-                break;
-            }
-            self.events.dispatch(wait, &mut self.state).map_err(err)?;
-        }
-        Ok(())
+                if host.done.get() {
+                    return Ok(Step::Exit);
+                }
+                #[cfg(feature = "system-drag-drop")]
+                self.state.drags.prepare(poll);
+                self.state.clipboard.prepare(poll);
+                // Pair every prepare_read with a read or a dropped guard, even on a
+                // timer, a remote wake, or socket backpressure.
+                let Some(guard) = self.events.prepare_read() else {
+                    return Ok(Step::Retry);
+                };
+                match self.conn.flush() {
+                    Ok(()) => {}
+                    Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        poll.flags |= libc::POLLOUT
+                    }
+                    Err(e) => return Err(err(e)),
+                }
+                if let Some(d) = wait {
+                    poll.deadline((d.as_secs_f64() * 1000.).ceil() as i32)
+                }
+                Ok(Step::Wait(guard))
+            },
+            |guard, ready| {
+                if ready.display & libc::POLLIN != 0 {
+                    match guard.read() {
+                        Ok(_) => {}
+                        Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                        Err(e) => return Err(err(e)),
+                    }
+                } else {
+                    drop(guard)
+                }
+                Ok(())
+            },
+        )
     }
 }

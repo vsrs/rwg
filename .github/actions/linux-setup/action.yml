@@ -29,5 +29,5 @@ runs:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends build-essential pkg-config \
           libfontconfig-dev libharfbuzz-dev libfreetype-dev libglib2.0-dev \
-          libgl1 libgl1-mesa-dri libxkbcommon-dev libwayland-egl1 libegl1 \
+          libgl1 libgl1-mesa-dri libxkbcommon0 libwayland-egl1 libegl1 \
           fonts-dejavu-core fonts-noto-color-emoji xkb-data "${packages[@]}"

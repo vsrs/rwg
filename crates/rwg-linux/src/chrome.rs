@@ -1,26 +1,39 @@
-//! Client-side decorations for HTML title bars. Only the caption and edge
-//! hit tests live here. X11 still manages placement, stacking and resizing.
+//! Linux client-side decorations. The display server owns interactive grabs.
+#[cfg(feature = "x11")]
 use crate::Surface;
+#[cfg(feature = "x11")]
+use rwg_engine::Window;
 use rwg_engine::{
     CursorIcon, Document, PendingChromeCommand as Command, ThemePreference,
-    TitleChromeMode as Mode, Window, events::ChromeHit,
+    TitleChromeMode as Mode, events::ChromeHit,
 };
-use rwg_geom::{Point, Rect, Size};
-use rwg_gfx::{Canvas, Corners, PathBuilder, Stroke};
+use rwg_geom::{Affine, Point, Rect, Size};
+use rwg_gfx::{Canvas, Corners};
 use rwg_value::Color;
+#[cfg(feature = "x11")]
 use x11_dl::xlib as x;
 
 const STEP: f32 = 36.;
 const BUTTONS: [Command; 3] = [Command::Minimize, Command::ToggleMaximize, Command::Close];
 const RESERVED: f32 = STEP * BUTTONS.len() as f32 + 6.;
 
+pub(crate) enum Action {
+    Client,
+    Handled,
+    Command(Command),
+    Resize(libc::c_long),
+}
+
 #[derive(Default)]
 pub(crate) struct Chrome {
     mode: Option<Mode>,
+    #[cfg(feature = "wayland")]
+    label: Option<Box<rwg_gfx::TextRun>>,
     desktop_dark: bool,
     hover: Option<Command>,
     pressed: Option<Command>,
     pub cursor: Option<CursorIcon>,
+    over_frame: bool,
     click: Option<(u32, i32, i32)>,
     pending_move: Option<(i32, i32)>,
     pub dirty: bool,
@@ -56,6 +69,7 @@ impl Chrome {
         chrome
     }
 
+    #[cfg(feature = "x11")]
     pub fn desktop_theme(&mut self, doc: &mut Document, dark: bool) {
         self.desktop_dark = dark;
         doc.set_dark_mode(self.mode.map_or(dark, |m| m.frame_dark_scheme(dark)));
@@ -63,7 +77,7 @@ impl Chrome {
     }
 
     fn system(&self) -> bool {
-        matches!(self.mode, Some(Mode::System(_)))
+        self.label().is_some() || matches!(self.mode, Some(Mode::System(_)))
     }
 
     pub fn frame_dark(&self, doc: &Document) -> bool {
@@ -87,6 +101,10 @@ impl Chrome {
             }));
         }
         self.mode = mode;
+        #[cfg(feature = "wayland")]
+        {
+            self.label = None;
+        }
         self.cancel();
         doc.set_chrome_min_height(if self.system() { STEP } else { 0. });
         doc.set_chrome_reserved(0., if self.system() { RESERVED } else { 0. });
@@ -94,6 +112,7 @@ impl Chrome {
 
     // Window managers read Motif decorations before mapping. Leave plain
     // windows untouched, including when a page has a text-only title.
+    #[cfg(feature = "x11")]
     pub fn decorations(&self, surface: &Surface) {
         let c = &surface.conn;
         let atom = c.atom(c"_MOTIF_WM_HINTS");
@@ -107,7 +126,7 @@ impl Chrome {
         }
     }
 
-    pub fn sync(&mut self, doc: &mut Document, surface: &Surface) -> bool {
+    pub fn sync(&mut self, doc: &mut Document) -> bool {
         // Avoid walking documents with no title strip on every animation frame.
         if self.mode.is_none() && doc.title_chrome_content_height().is_none() {
             return false;
@@ -117,8 +136,63 @@ impl Chrome {
             return false;
         }
         self.configure(doc, mode);
-        self.decorations(surface);
         true
+    }
+
+    #[cfg(feature = "wayland")]
+    pub fn html(&self) -> bool {
+        self.mode.is_some()
+    }
+
+    fn label(&self) -> Option<&rwg_gfx::TextRun> {
+        #[cfg(feature = "wayland")]
+        {
+            self.label.as_deref()
+        }
+        #[cfg(not(feature = "wayland"))]
+        {
+            None
+        }
+    }
+
+    #[cfg(feature = "wayland")]
+    pub fn title_changed(&mut self, title: &str) {
+        if let Some(label) = &mut self.label {
+            label.text = title.into();
+            self.invalidate();
+        }
+    }
+
+    // Only a plain Wayland window without server decorations owns a
+    // separate label. Keep the shaped run key stable across hover redraws.
+    #[cfg(feature = "wayland")]
+    pub fn server_decorated(&mut self, server: bool, doc: &Document) -> bool {
+        let plain = !server && !self.html();
+        if self.label.is_some() == plain {
+            return false;
+        }
+        self.label = plain.then(|| {
+            Box::new(rwg_gfx::TextRun {
+                text: doc.title().unwrap_or_else(|| "rwg".into()).into(),
+                font_family: "sans-serif".into(),
+                font_size: 14.,
+                font_weight: 500,
+                italic: false,
+                color: Color::WHITE,
+                letter_spacing: 0.,
+                wrap_width: None,
+                align: 0,
+                line_height: 16.,
+                underline: false,
+                line_through: false,
+            })
+        });
+        self.cancel();
+        true
+    }
+
+    pub fn inset(&self) -> f32 {
+        if self.label().is_some() { STEP } else { 0. }
     }
 
     pub fn strip(&self, doc: &Document) -> Rect {
@@ -144,12 +218,15 @@ impl Chrome {
 
     pub fn leave(&mut self) {
         self.cursor = None;
+        self.over_frame = false;
         self.dirty |= self.hover.take().is_some();
     }
 
     fn hit(&mut self, doc: &Document, p: Point, maximized: bool) -> Option<libc::c_long> {
-        let resize = if self.mode.is_some() && !maximized {
-            edge(p, doc.viewport())
+        let resize = if (self.label().is_some() || self.mode.is_some()) && !maximized {
+            let mut size = doc.viewport();
+            size.h += self.inset();
+            edge(p, size)
         } else {
             None
         };
@@ -167,6 +244,7 @@ impl Chrome {
         resize.map(|(direction, _)| direction)
     }
 
+    #[cfg(feature = "x11")]
     pub fn motion(
         &mut self,
         doc: &mut Document,
@@ -175,33 +253,53 @@ impl Chrome {
         scale: f32,
         maximized: bool,
     ) -> bool {
-        if let Some((x, y)) = self.pending_move {
-            if event.state & x::Button1Mask == 0 {
-                self.pending_move = None;
-            } else {
-                if event.x_root.abs_diff(x).max(event.y_root.abs_diff(y))
-                    >= (3. * scale).ceil() as u32
-                {
-                    self.pending_move = None;
-                    self.click = None;
-                    Self::move_resize(surface, event.time, x, y, 8);
-                }
-                return true;
-            }
+        let p = Point::new(event.x as f32 / scale, event.y as f32 / scale);
+        if event.state & x::Button1Mask == 0 {
+            self.pending_move = None;
         }
-        if self.mode.is_none() || doc.pointer_capture_element().is_some() {
+        if let Some((x, y)) = self.drag(event.x_root, event.y_root, scale) {
+            Self::move_resize(surface, event.time, x, y, 8);
+            return true;
+        }
+        self.tracks_motion(doc, p, maximized)
+    }
+
+    pub fn drag(&mut self, x: i32, y: i32, scale: f32) -> Option<(i32, i32)> {
+        let (sx, sy) = self.pending_move?;
+        if sx.abs_diff(x).max(sy.abs_diff(y)) < (3. * scale).ceil() as u32 {
+            return None;
+        }
+        self.click = None;
+        self.pending_move.take()
+    }
+
+    pub fn tracks_motion(&mut self, doc: &mut Document, p: Point, maximized: bool) -> bool {
+        if self.pending_move.is_some() {
+            return true;
+        }
+        if (self.label().is_none() && self.mode.is_none())
+            || doc.pointer_capture_element().is_some()
+        {
             return false;
         }
-        let p = Point::new(event.x as f32 / scale, event.y as f32 / scale);
-        let prev = self.hover.is_some() || self.cursor.is_some();
         let resize = self.hit(doc, p, maximized);
-        let inside = resize.is_some() || self.hover.is_some();
-        if inside && !prev {
+        let inside = resize.is_some() || self.hover.is_some() || p.y < self.inset();
+        if inside && !self.over_frame {
             doc.pointer_left();
         }
+        self.over_frame = inside;
         inside || self.pressed.is_some()
     }
 
+    pub fn draggable(&self, doc: &Document, p: Point) -> bool {
+        if self.label().is_some() {
+            p.y < STEP && self.hover.is_none() && self.cursor.is_none()
+        } else {
+            doc.hit_test_chrome(p) == ChromeHit::Drag
+        }
+    }
+
+    #[cfg(feature = "x11")]
     pub fn button(
         &mut self,
         doc: &Document,
@@ -215,51 +313,70 @@ impl Chrome {
             return false;
         }
         let p = Point::new(b.x as f32 / scale, b.y as f32 / scale);
+        match self.left(
+            doc,
+            p,
+            maximized,
+            b.type_ == x::ButtonPress,
+            (b.time as u32, b.x_root, b.y_root),
+        ) {
+            Action::Client => return false,
+            Action::Handled => (),
+            Action::Command(cmd) => surface.conn.chrome(surface.window, win, cmd),
+            Action::Resize(dir) => Self::move_resize(surface, b.time, b.x_root, b.y_root, dir),
+        }
+        true
+    }
+
+    pub fn left(
+        &mut self,
+        doc: &Document,
+        p: Point,
+        maximized: bool,
+        down: bool,
+        click: (u32, i32, i32),
+    ) -> Action {
         let resize = self.hit(doc, p, maximized);
-        let c = &surface.conn;
-        if b.type_ == x::ButtonRelease {
+        if !down {
             if self.pending_move.take().is_some() {
-                return true;
+                return Action::Handled;
             }
             if let Some(cmd) = self.pressed.take() {
                 self.invalidate();
-                if self.hover == Some(cmd) {
-                    c.chrome(surface.window, win, cmd);
-                }
-                return true;
+                return if self.hover == Some(cmd) {
+                    Action::Command(cmd)
+                } else {
+                    Action::Handled
+                };
             }
-            return false;
+            return Action::Client;
         }
         let last = self.click.take();
         if self.hover.is_some() {
             self.pressed = self.hover;
             self.invalidate();
-            return true;
+            return Action::Handled;
         }
-        let direction = if let Some(edge) = resize {
-            edge
-        } else if doc.hit_test_chrome(p) == ChromeHit::Drag {
-            let click = (b.time as u32, b.x_root, b.y_root);
-            if let Some((time, x, y)) = last
-                && click.0.wrapping_sub(time) <= 400
-                && x.abs_diff(b.x_root) <= 5
-                && y.abs_diff(b.y_root) <= 5
-            {
-                c.chrome(surface.window, win, Command::ToggleMaximize);
-                return true;
-            }
-            // Starting a WM grab on the first press would also divert the
-            // second click. Wait until the pointer actually starts moving.
-            self.click = Some(click);
-            self.pending_move = Some((b.x_root, b.y_root));
-            return true;
-        } else {
-            return false;
-        };
-        Self::move_resize(surface, b.time, b.x_root, b.y_root, direction);
-        true
+        if let Some(edge) = resize {
+            return Action::Resize(edge);
+        }
+        if !self.draggable(doc, p) {
+            return Action::Client;
+        }
+        if let Some((time, x, y)) = last
+            && click.0.wrapping_sub(time) <= 400
+            && x.abs_diff(click.1) <= 5
+            && y.abs_diff(click.2) <= 5
+        {
+            return Action::Command(Command::ToggleMaximize);
+        }
+        // A grab on the first press would divert the second click.
+        self.click = Some(click);
+        self.pending_move = Some((click.1, click.2));
+        Action::Handled
     }
 
+    #[cfg(feature = "x11")]
     fn move_resize(surface: &Surface, time: x::Time, x: i32, y: i32, direction: libc::c_long) {
         let c = &surface.conn;
         // The WM needs the pointer for its interactive move/resize loop.
@@ -275,6 +392,7 @@ impl Chrome {
         );
     }
 
+    #[cfg(feature = "x11")]
     pub fn draw(
         &self,
         surface: &mut Surface,
@@ -283,109 +401,134 @@ impl Chrome {
         active: bool,
         maximized: bool,
     ) -> Result<(), String> {
+        surface.draw(|r| self.paint(r, doc, damage, active, maximized))
+    }
+
+    pub fn paint(
+        &self,
+        r: &mut rwg_gl::Renderer,
+        doc: &Document,
+        damage: Option<Rect>,
+        active: bool,
+        maximized: bool,
+    ) -> Result<(), String> {
         let list = doc.display_list();
-        surface.draw(|r| {
-            if !self.system() {
-                return r.replay(list, damage, doc.background()).map(|_| ());
-            }
-            let strip = self.strip(doc);
-            let dark = self.frame_dark(doc);
-            r.paint(damage, doc.background(), |r, clip| {
-                list.replay_clipped(r, clip);
-                if clip.intersection(strip).is_none() {
-                    return;
-                }
-                // The system strip owns its background. Replay just its
-                // foreground, including any interactive controls (ADR-0294).
-                r.fill_rect(
-                    strip,
-                    if dark {
-                        Color::rgb(47, 48, 51)
-                    } else {
-                        Color::rgb(235, 236, 239)
-                    },
-                );
-                if let Some(title) = rwg_dom::html::title_of(&doc.dom(), doc.document())
-                    && let Some(span) = list.span_for_owner(rwg_dom::node_key(title))
-                {
-                    r.push_clip_rect(
-                        Rect::new(0., 0., (strip.w - RESERVED).max(0.), strip.h),
-                        Corners::ZERO,
-                    );
-                    list.replay_range_foreground(r, span.start as usize..span.end as usize);
+        if !self.system() {
+            return r.replay(list, damage, doc.background()).map(|_| ());
+        }
+        let strip = self.strip(doc);
+        let dark = self.frame_dark(doc);
+        r.paint(damage, doc.background(), |r, clip| {
+            if self.label().is_some() {
+                let body = Rect::new(0., STEP, strip.w, doc.viewport().h);
+                if let Some(mut region) = clip.intersection(body) {
+                    region.y -= STEP;
+                    r.push_clip_rect(body, Corners::ZERO);
+                    r.push_transform(Affine::translate(0., STEP));
+                    list.replay_clipped(r, region);
+                    r.pop_transform();
                     r.pop_clip();
                 }
-                r.fill_rect(
-                    Rect::new(0., strip.h - 1., strip.w, 1.),
-                    Color::rgba(0, 0, 0, 35),
+            } else {
+                list.replay_clipped(r, clip);
+            }
+            if clip.intersection(strip).is_none() {
+                return;
+            }
+            // The system strip owns its background. Replay just its
+            // foreground, including any interactive controls (ADR-0294).
+            r.fill_rect(
+                strip,
+                if dark {
+                    Color::rgb(47, 48, 51)
+                } else {
+                    Color::rgb(235, 236, 239)
+                },
+            );
+            if let Some(label) = self.label() {
+                let ink = if dark { 255 } else { 24 };
+                r.push_clip_rect(
+                    Rect::new(0., 0., (strip.w - RESERVED).max(0.), STEP),
+                    Corners::ZERO,
                 );
-                for (i, cmd) in BUTTONS.into_iter().enumerate() {
-                    let center = button_rect(strip, i).center();
-                    let hot = self.hover == Some(cmd);
-                    let pressed = hot && self.pressed == Some(cmd);
-                    let ink = if dark { 255 } else { 24 };
-                    let mut fg = Color::rgba(ink, ink, ink, if active || hot { 235 } else { 124 });
-                    if hot || cmd == Command::Close {
-                        let bg = if hot && cmd == Command::Close {
-                            fg = Color::WHITE;
-                            if pressed {
-                                Color::rgb(171, 35, 38)
-                            } else {
-                                Color::rgb(210, 50, 53)
-                            }
+                let mut run = label.clone();
+                run.color = Color::rgba(ink, ink, ink, if active { 235 } else { 124 });
+                r.draw_text(Point::new(12., 10.), &run);
+                r.pop_clip();
+            } else if let Some(title) = rwg_dom::html::title_of(&doc.dom(), doc.document())
+                && let Some(span) = list.span_for_owner(rwg_dom::node_key(title))
+            {
+                r.push_clip_rect(
+                    Rect::new(0., 0., (strip.w - RESERVED).max(0.), strip.h),
+                    Corners::ZERO,
+                );
+                list.replay_range_foreground(r, span.start as usize..span.end as usize);
+                r.pop_clip();
+            }
+            r.fill_rect(
+                Rect::new(0., strip.h - 1., strip.w, 1.),
+                Color::rgba(0, 0, 0, 35),
+            );
+            for (i, cmd) in BUTTONS.into_iter().enumerate() {
+                let center = button_rect(strip, i).center();
+                let hot = self.hover == Some(cmd);
+                let pressed = hot && self.pressed == Some(cmd);
+                let ink = if dark { 255 } else { 24 };
+                let mut fg = Color::rgba(ink, ink, ink, if active || hot { 235 } else { 124 });
+                if hot || cmd == Command::Close {
+                    let bg = if hot && cmd == Command::Close {
+                        fg = Color::WHITE;
+                        if pressed {
+                            Color::rgb(171, 35, 38)
                         } else {
-                            Color::rgba(
-                                ink,
-                                ink,
-                                ink,
-                                if pressed {
-                                    64
-                                } else if hot {
-                                    39
-                                } else {
-                                    22
-                                },
-                            )
-                        };
-                        r.fill_round_rect(
-                            Rect::new(center.x - 12., center.y - 12., 24., 24.),
-                            Corners::uniform(12.),
-                            bg,
-                        );
-                    }
-                    let mut path = PathBuilder::new();
-                    let at = |x, y| Point::new(center.x + x, center.y + y);
-                    match cmd {
-                        Command::Minimize => {
-                            path.move_to(at(-5., 3.)).line_to(at(5., 3.));
+                            Color::rgb(210, 50, 53)
                         }
-                        Command::ToggleMaximize => {
-                            let (a, b) = if maximized { (-5., 2.) } else { (-4., 4.) };
-                            path.move_to(at(a, -b))
-                                .line_to(at(b, -b))
-                                .line_to(at(b, -a))
-                                .line_to(at(a, -a))
-                                .line_to(at(a, -b));
-                            if maximized {
-                                path.move_to(at(-2., -3.))
-                                    .line_to(at(-2., -5.))
-                                    .line_to(at(5., -5.))
-                                    .line_to(at(5., 2.))
-                                    .line_to(at(3., 2.));
-                            }
-                        }
-                        Command::Close => {
-                            path.move_to(at(-4., -4.))
-                                .line_to(at(4., 4.))
-                                .move_to(at(-4., 4.))
-                                .line_to(at(4., -4.));
-                        }
-                    }
-                    r.stroke_path(&path.build(), &Stroke::new(1.6), fg);
+                    } else {
+                        Color::rgba(
+                            ink,
+                            ink,
+                            ink,
+                            if pressed {
+                                64
+                            } else if hot {
+                                39
+                            } else {
+                                22
+                            },
+                        )
+                    };
+                    r.fill_round_rect(
+                        Rect::new(center.x - 12., center.y - 12., 24., 24.),
+                        Corners::uniform(12.),
+                        bg,
+                    );
                 }
-            })
-            .map(|_| ())
+                // Use the ordinary quad batch. Even a tiny stroke_path
+                // would allocate a 512x512 coverage mask on a text-only page.
+                let at = |x, y, w, h| Rect::new(center.x + x, center.y + y, w, h);
+                match cmd {
+                    Command::Minimize => r.fill_rect(at(-5., 2., 10., 2.), fg),
+                    Command::ToggleMaximize if maximized => {
+                        r.rect(at(-6., -3., 9., 9.), Corners::ZERO, fg, 1.6);
+                        r.fill_rect(at(-3., -6., 9., 1.6), fg);
+                        r.fill_rect(at(4.4, -4.4, 1.6, 7.4), fg);
+                    }
+                    Command::ToggleMaximize => {
+                        r.rect(at(-5., -5., 10., 10.), Corners::ZERO, fg, 1.6)
+                    }
+                    Command::Close => {
+                        r.push_transform(
+                            Affine::rotate(std::f32::consts::FRAC_PI_4)
+                                .then(Affine::translate(center.x, center.y)),
+                        );
+                        r.fill_rect(Rect::new(-6., -0.8, 12., 1.6), fg);
+                        r.fill_rect(Rect::new(-0.8, -6., 1.6, 12.), fg);
+                        r.pop_transform();
+                    }
+                }
+            }
         })
+        .map(|_| ())
     }
 }
 
@@ -411,6 +554,83 @@ mod tests {
             assert_eq!(edge(Point::new(x, y), size).unwrap().0, i as libc::c_long);
         }
         assert!(edge(Point::new(400., 300.), size).is_none());
+    }
+
+    #[test]
+    #[cfg(feature = "wayland")]
+    fn only_plain_client_decorations_add_a_separate_header() {
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(480., 240.));
+        doc.load_html("<title type=system-dark>Plain</title>");
+        let mut chrome = Chrome::new(&mut doc, false);
+        assert!(!chrome.html());
+        assert!(!chrome.server_decorated(true, &doc));
+        assert_eq!(chrome.inset(), 0.);
+        assert!(chrome.server_decorated(false, &doc));
+        assert_eq!(chrome.inset(), STEP);
+        assert_eq!(&*chrome.label().unwrap().text, "Plain");
+        chrome.dirty = false;
+        chrome.title_changed("Updated");
+        assert!(chrome.dirty);
+        assert_eq!(&*chrome.label().unwrap().text, "Updated");
+        assert_eq!(chrome.hit(&doc, Point::new(40., 239.), false), None);
+        assert_eq!(chrome.hit(&doc, Point::new(40., 275.), false), Some(5));
+        assert!(chrome.server_decorated(true, &doc));
+        assert_eq!(chrome.inset(), 0.);
+        assert_eq!(chrome.hit(&doc, Point::new(40., 239.), false), None);
+        chrome.server_decorated(false, &doc);
+        doc.load_html("<title><div role=label>Custom</div></title>");
+        doc.pump(&mut rwg_engine::CrudeText);
+        assert!(chrome.sync(&mut doc));
+        assert!(chrome.html());
+        assert!(!chrome.server_decorated(false, &doc));
+        assert_eq!(chrome.inset(), 0.);
+        assert!(!chrome.system());
+    }
+
+    #[test]
+    fn release_must_match_the_button_and_drag_cancels_double_click() {
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(480., 240.));
+        doc.load_html(
+            "<title type=system><div style='height:36px;app-region:drag'>Drag</div></title>",
+        );
+        let mut chrome = Chrome::new(&mut doc, false);
+        doc.pump(&mut rwg_engine::CrudeText);
+        let close = button_rect(chrome.strip(&doc), 2).center();
+        let p = Point::new(25., 15.);
+        assert!(matches!(
+            chrome.left(&doc, close, false, true, (1, 0, 0)),
+            Action::Handled
+        ));
+        assert!(matches!(
+            chrome.left(&doc, p, false, false, (2, 0, 0)),
+            Action::Handled
+        ));
+        assert!(matches!(
+            chrome.left(&doc, p, false, true, (5, 25, 15)),
+            Action::Handled
+        ));
+        assert!(chrome.drag(29, 15, 2.).is_none());
+        assert_eq!(chrome.drag(31, 15, 2.), Some((25, 15)));
+        assert!(matches!(
+            chrome.left(&doc, p, false, true, (10, 25, 15)),
+            Action::Handled
+        ));
+        assert!(matches!(
+            chrome.left(&doc, p, false, false, (20, 25, 15)),
+            Action::Handled
+        ));
+        assert!(matches!(
+            chrome.left(&doc, p, false, true, (30, 25, 15)),
+            Action::Command(Command::ToggleMaximize)
+        ));
+        assert!(matches!(
+            chrome.left(&doc, p, false, true, (31, 25, 15)),
+            Action::Handled
+        ));
+        chrome.cancel();
+        assert!(chrome.drag(100, 30, 1.).is_none());
     }
 
     #[test]
