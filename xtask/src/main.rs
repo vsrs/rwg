@@ -268,7 +268,13 @@ fn check_features() -> i32 {
         }
     };
     #[cfg(target_os = "linux")]
-    for backend in ["x11", "wayland"] {
+    for backend in [
+        "x11",
+        "wayland",
+        "wayland,data-object",
+        "wayland,clipboard-watch",
+        "wayland,system-drag-drop,clipboard-watch",
+    ] {
         run(
             &format!("rwg-linux tests [{backend}]"),
             &[

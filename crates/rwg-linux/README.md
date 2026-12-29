@@ -101,8 +101,30 @@ share a poll loop and an eventfd for remote wakes. Wayland supports
 windows, keyboard input including Compose and repeat, pointer input,
 text clipboard and compositor frame callbacks. Copy needs an input
 serial from the active seat. External paste waits up to two seconds
-and accepts up to 64 MiB of UTF-8 text. The services below
-describe the X11 host. Use `RWG_BACKEND=x11` to require it.
+and accepts up to 64 MiB of UTF-8 text.
+
+## Wayland clipboard and drag and drop
+
+The text clipboard works without extra features. For richer transfers,
+enable the same Cargo features as on X11. These use the existing Wayland
+connection and add no runtime libraries.
+
+- `data-object` lets `DataObject::from_clipboard()` list MIME types and
+  read a selected payload as bytes. On Wayland, `DataFormat.target` is
+  the MIME name and `atom` is zero. External reads have a two-second
+  timeout and a 64 MiB limit per format. Read while the offer is current.
+  Clipboard writes still use the text API.
+- `clipboard-watch` reports selection offers while the application has
+  keyboard focus. Returning to the window can report the same content
+  again. Reacquire the object after a change. Watching fetches no bytes.
+- `system-drag-drop` enables `data-object` and Copy in both directions.
+  Starting a drag needs a left-button press and a version 3 data device.
+  rwg snapshots up to 64 MiB across outgoing representations. Local
+  values stay in the application. Read external data during the drop
+  callback, before the offer expires.
+
+Run `RWG_BACKEND=wayland cargo run -p rwg-example-drag-drop` from the
+workspace to try a local drag or drop a file from a file manager.
 
 ## Window titles
 

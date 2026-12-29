@@ -393,10 +393,14 @@ struct State {
     keyboard: Option<WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
     cursor: WlSurface,
+    #[cfg(feature = "system-drag-drop")]
+    shm: wl_shm::WlShm,
     theme: wayland_cursor::CursorTheme,
     input: events::Input,
     xkb: xkb::Keyboard,
     clipboard: clipboard::Selection,
+    #[cfg(feature = "system-drag-drop")]
+    drags: clipboard::Drags,
 }
 pub(super) struct Session {
     events: EventQueue<State>,
@@ -417,8 +421,8 @@ impl Session {
         let wl = compositor.create_surface(&qh, ());
         let target = egl::Target::probe(display.clone(), &wl)?;
         let cursor = compositor.create_surface(&qh, ());
-        let shm = globals.bind(&qh, 1..=1, ()).map_err(err)?;
-        let theme = wayland_cursor::CursorTheme::load(&conn, shm, 24).map_err(err)?;
+        let shm: wl_shm::WlShm = globals.bind(&qh, 1..=1, ()).map_err(err)?;
+        let theme = wayland_cursor::CursorTheme::load(&conn, shm.clone(), 24).map_err(err)?;
         let host = Rc::new(Host {
             initial: RefCell::new(Some((target, wl))),
             views: Default::default(),
@@ -439,10 +443,14 @@ impl Session {
             keyboard: None,
             pointer: None,
             cursor,
+            #[cfg(feature = "system-drag-drop")]
+            shm,
             theme,
             input: Default::default(),
             xkb,
             clipboard,
+            #[cfg(feature = "system-drag-drop")]
+            drags: Default::default(),
         };
         for g in globals.contents().clone_list() {
             state.global(globals.registry(), g.name, &g.interface, g.version);
@@ -456,6 +464,8 @@ impl Session {
     pub fn run(mut self) -> Result<(), String> {
         let host = self.state.host.clone();
         host.events.install();
+        #[cfg(feature = "data-object")]
+        self.state.clipboard.install();
         host::set_clipboard(self.state.clipboard.clone());
         window::set_platform(host.clone());
         host.events.run(
@@ -466,6 +476,11 @@ impl Session {
                     return Ok(Step::Exit);
                 }
                 self.events.dispatch_pending(&mut self.state).map_err(err)?;
+                // A leave followed by enter in the same dispatch can be
+                // a switch between our windows without a fresh selection.
+                if std::mem::take(&mut self.state.input.lost_focus) {
+                    self.state.clipboard.lost_focus();
+                }
                 let mut wait = self.state.repeat();
                 {
                     let _guard = window::platform_enter();
@@ -478,6 +493,8 @@ impl Session {
                 if host.done.get() {
                     return Ok(Step::Exit);
                 }
+                #[cfg(feature = "system-drag-drop")]
+                self.state.drags.prepare(poll);
                 self.state.clipboard.prepare(poll);
                 // Pair every prepare_read with a read or a dropped guard, even on a
                 // timer, a remote wake, or socket backpressure.

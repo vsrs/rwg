@@ -89,6 +89,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
                 }
                 if s.seat.as_ref().is_some_and(|(id, _)| *id == name) {
                     s.capabilities(wl_seat::Capability::empty());
+                    #[cfg(feature = "system-drag-drop")]
+                    s.drags.cancel();
                     s.clipboard.disconnect();
                     let (_, seat) = s.seat.take().unwrap();
                     if seat.version() >= 5 {
@@ -263,13 +265,14 @@ impl Dispatch<xdg_toplevel::XdgToplevel, WlSurface> for State {
 #[derive(Default)]
 pub(super) struct Input {
     focus: Option<WlSurface>,
+    pub(super) lost_focus: bool,
     hover: Option<WlSurface>,
     pos: (f64, f64),
     buttons: u8,
     enter: u32,
     press: u32,
     cursor: Option<rwg_engine::CursorIcon>,
-    mods: Modifiers,
+    pub(super) mods: Modifiers,
     rate: i32,
     delay: i32,
     repeat: Option<(u32, Instant)>,
@@ -280,9 +283,11 @@ impl State {
         self.input.mods = Default::default();
         self.input.repeat = None;
         self.xkb.reset();
-        self.input.focus = None;
+        self.input.lost_focus |= self.input.focus.take().is_some();
     }
     fn leave(&mut self) {
+        #[cfg(feature = "system-drag-drop")]
+        self.drags.pointer_left();
         self.input.buttons = 0;
         self.input.axes = Default::default();
         if let Some(wl) = self.input.hover.take() {
@@ -397,6 +402,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 surface, serial, ..
             } => {
                 s.clipboard.serial(serial);
+                s.input.lost_focus = false;
                 s.input.focus = Some(surface);
             }
             Leave { .. } => s.blur(),
@@ -493,6 +499,8 @@ impl State {
 
         let Some(wl) = &input.hover else { return };
         let mut cursor = None;
+        #[cfg(feature = "system-drag-drop")]
+        let mut request = None;
         self.host.with_surface(wl, true, |id, v| {
             let scale = v.factor as f32 / v.scale;
             let p = rwg_geom::Point::new(input.pos.0 as f32 * scale, input.pos.1 as f32 * scale);
@@ -582,6 +590,18 @@ impl State {
                         return;
                     }
                     if !v.chrome.tracks_motion(&mut v.doc, p, v.maximized) {
+                        #[cfg(feature = "system-drag-drop")]
+                        if input.buttons & 1 != 0 {
+                            let (_, drag) = v.doc.drag_pointer_moved(
+                                id,
+                                body,
+                                m,
+                                input.buttons,
+                                rwg_geom::Point::new(4., 4.),
+                            );
+                            request = drag.map(|drag| (id, wl.clone(), input.press, drag));
+                            return;
+                        }
                         v.doc.pointer_moved(body, m, input.buttons);
                     }
                     cursor = Some(v.chrome.cursor.unwrap_or_else(|| {
@@ -594,6 +614,12 @@ impl State {
                 }
             }
         });
+        #[cfg(feature = "system-drag-drop")]
+        if let Some((id, origin, serial, request)) = request {
+            input.buttons &= !1;
+            self.start_drag(id, origin, serial, request);
+            return;
+        }
         if let Some(icon) = cursor
             && input.cursor != cursor
         {
@@ -682,6 +708,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 time,
             } => {
                 s.clipboard.serial(serial);
+                #[cfg(feature = "system-drag-drop")]
+                if button == 0x110 && state == wl_pointer::ButtonState::Released {
+                    s.drags.button_released();
+                }
                 s.deliver(PointerEvent::Button {
                     button,
                     down: state == wl_pointer::ButtonState::Pressed,

@@ -163,6 +163,12 @@ impl Target {
         }
         self.renderer.as_mut().unwrap().resize(w, h, scale)
     }
+    #[cfg(feature = "system-drag-drop")]
+    pub fn drag_pixels(&mut self, list: &rwg_gfx::DisplayList) -> Result<Vec<u8>, String> {
+        let r = self.renderer.as_mut().unwrap();
+        r.replay(list, None, rwg_value::Color::TRANSPARENT)?;
+        r.pixels()
+    }
     pub fn render(
         &mut self,
         doc: &rwg_engine::Document,

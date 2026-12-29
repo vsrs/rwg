@@ -2,6 +2,8 @@
 //! Linux desktop host with independently selectable X11 and Wayland backends.
 mod backend;
 mod desktop;
+#[cfg(feature = "system-drag-drop")]
+mod drag_image;
 mod event_loop;
 mod keyboard;
 pub use backend::{BackendPreference, run, set_backend_preference};

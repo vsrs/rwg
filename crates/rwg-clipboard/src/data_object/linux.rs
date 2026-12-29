@@ -1,4 +1,4 @@
-//! X11 offers stay on the UI thread. The host owns the X connection and
+//! Linux offers stay on the UI thread. The host owns the connection and
 //! supplies delayed conversions. Local offers need no display.
 use super::*;
 use std::{cell::RefCell, rc::Rc};
@@ -17,6 +17,7 @@ pub fn install_selection(provider: impl Fn() -> Result<DataObject> + 'static) {
 
 #[derive(Clone, Debug)]
 pub struct DataFormat {
+    /// X11 atom, or zero for Wayland MIME types and local objects.
     pub atom: u32,
     pub target: String,
 }
@@ -52,7 +53,7 @@ impl DataObject {
     pub fn from_clipboard() -> Result<Self> {
         CLIPBOARD.with_borrow(|p| {
             p.as_ref()
-                .ok_or_else(|| ClipboardError("no X11 host".into()))?()
+                .ok_or_else(|| ClipboardError("no Linux clipboard host".into()))?()
         })
     }
     pub fn empty() -> Result<Self> {
@@ -95,7 +96,7 @@ impl DataObject {
         }
         Ok(data)
     }
-    /// An XDND owner may stop serving immediately after Finished. Retain
+    /// A drag source may stop serving immediately after Finished. Retain
     /// individual failures alongside successes, with one shared byte budget.
     pub fn snapshot(&self) -> Self {
         let formats = self.0.formats.borrow().clone();

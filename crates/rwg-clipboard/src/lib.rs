@@ -7,8 +7,8 @@
 //! `SystemClipboard` on Windows and macOS, via [`system`].
 //!
 //! The `Clipboard` trait covers text editing. With the `data-object` feature
-//! on Windows, macOS and the running X11 host, `DataObject::from_clipboard()` gives applications
-//! the system offer with its native formats. Drop handlers receive their own
+//! on Windows, macOS, X11 and Wayland, `DataObject::from_clipboard()` gives
+//! applications the system offer with its native formats. Drop handlers receive their own
 //! independent `DataObject` from the drag source (ADR-0301).
 
 // the API docs on the site leave the sources out: they are in the repository
@@ -148,7 +148,8 @@ mod tests {
     }
 }
 
-/// X11 owner and selection generation on the current UI thread.
+/// Linux selection generation on the current UI thread. Wayland reports
+/// offers to the focused client. X11 also tracks the owner window.
 /// Enable clipboard-watch to detect repeated copies from the same owner
 /// on displays with XFixes.
 #[cfg(target_os = "linux")]
