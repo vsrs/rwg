@@ -5,7 +5,24 @@ type Q = QueueHandle<State>;
 delegate_noop!(State:ignore wl_compositor::WlCompositor);
 delegate_noop!(State:ignore wl_shm::WlShm);
 delegate_noop!(State:ignore decorations::ZxdgDecorationManagerV1);
-delegate_noop!(State:ignore decoration::ZxdgToplevelDecorationV1);
+impl Dispatch<decoration::ZxdgToplevelDecorationV1, WlSurface> for State {
+    fn event(
+        s: &mut Self,
+        d: &decoration::ZxdgToplevelDecorationV1,
+        e: decoration::Event,
+        wl: &WlSurface,
+        _: &Connection,
+        _: &Q,
+    ) {
+        if let decoration::Event::Configure { mode: Value(mode) } = e {
+            s.host.with_surface(wl, false, |_, v| {
+                if v.window.decoration.as_ref() == Some(d) {
+                    v.pending_server = Some(mode == decoration::Mode::ServerSide);
+                }
+            });
+        }
+    }
+}
 
 impl State {
     pub(super) fn global(
@@ -160,16 +177,45 @@ impl Dispatch<xdg_surface::XdgSurface, WlSurface> for State {
                 if !v.visible {
                     return;
                 }
+                // Decoration and toplevel events form one atomic configure.
                 v.resize |= !v.configured;
                 v.configured = true;
-                if let Some((w, h, max)) = v.pending.take() {
+                if let Some(server) = v.pending_server.take() {
+                    let old = v.chrome.inset();
+                    if v.chrome.server_decorated(server, &v.doc) {
+                        let scale =
+                            crate::scale_override().unwrap_or(v.factor as f32) / v.factor as f32;
+                        let delta = ((v.chrome.inset() - old) * scale).round() as i32;
+                        v.normal.1 = v.normal.1.saturating_add(delta).max(1);
+                        if !v.maximized {
+                            v.logical = v.normal;
+                        }
+                        v.resize = true;
+                    }
+                }
+                if let Some(Configure {
+                    width: w,
+                    height: h,
+                    maximized: max,
+                    active,
+                }) = v.pending.take()
+                {
+                    let fallback = if max { v.logical } else { v.normal };
                     let size = (
-                        if w > 0 { w } else { v.logical.0 },
-                        if h > 0 { h } else { v.logical.1 },
+                        if w > 0 { w } else { fallback.0 },
+                        if h > 0 { h } else { fallback.1 },
                     );
                     v.resize |= size != v.logical;
                     v.logical = size;
-                    v.maximized = max
+                    if !max {
+                        v.normal = size;
+                    }
+                    if max != v.maximized || active != v.active {
+                        v.chrome.invalidate();
+                    }
+                    v.maximized = max;
+                    v.active = active;
+                    v.doc.set_window_active(active);
                 }
             })
         }
@@ -199,7 +245,16 @@ impl Dispatch<xdg_toplevel::XdgToplevel, WlSurface> for State {
                     .as_chunks::<4>()
                     .0
                     .contains(&(xdg_toplevel::State::Maximized as u32).to_ne_bytes());
-                v.pending = Some((width, height, max))
+                let active = states
+                    .as_chunks::<4>()
+                    .0
+                    .contains(&(xdg_toplevel::State::Activated as u32).to_ne_bytes());
+                v.pending = Some(Configure {
+                    width,
+                    height,
+                    maximized: max,
+                    active,
+                })
             }),
             _ => {}
         }
@@ -211,6 +266,9 @@ pub(super) struct Input {
     hover: Option<WlSurface>,
     pos: (f64, f64),
     buttons: u8,
+    enter: u32,
+    press: u32,
+    cursor: Option<rwg_engine::CursorIcon>,
     mods: Modifiers,
     rate: i32,
     delay: i32,
@@ -222,16 +280,14 @@ impl State {
         self.input.mods = Default::default();
         self.input.repeat = None;
         self.xkb.reset();
-        if let Some(wl) = self.input.focus.take() {
-            self.host.with_surface(&wl, false, |_, v| {
-                v.doc.set_window_active(false);
-            })
-        }
+        self.input.focus = None;
     }
     fn leave(&mut self) {
         self.input.buttons = 0;
+        self.input.axes = Default::default();
         if let Some(wl) = self.input.hover.take() {
             self.host.with_surface(&wl, false, |_, v| {
+                v.chrome.cancel();
                 v.doc.pointer_left();
             })
         }
@@ -341,10 +397,7 @@ impl Dispatch<WlKeyboard, ()> for State {
                 surface, serial, ..
             } => {
                 s.clipboard.serial(serial);
-                s.input.focus = Some(surface.clone());
-                s.host.with_surface(&surface, true, |_, v| {
-                    v.doc.set_window_active(true);
-                })
+                s.input.focus = Some(surface);
             }
             Leave { .. } => s.blur(),
             Key {
@@ -421,45 +474,171 @@ impl Input {
     fn axis(&mut self, axis: wl_pointer::Axis) -> &mut Axis {
         &mut self.axes[usize::from(axis == wl_pointer::Axis::VerticalScroll)]
     }
-    fn deliver(&mut self, host: &Host, button: Option<(u32, bool)>, scroll: bool) {
-        let axes = if scroll {
-            std::mem::take(&mut self.axes)
-        } else {
-            Default::default()
-        };
-        let Some(wl) = &self.hover else { return };
-        host.with_surface(wl, true, |_, v| {
+}
+enum PointerEvent {
+    Motion,
+    Scroll,
+    Button {
+        button: u32,
+        down: bool,
+        serial: u32,
+        time: u32,
+    },
+}
+impl State {
+    fn deliver(&mut self, event: PointerEvent) {
+        use crate::chrome::Action;
+        let Some((_, seat)) = &self.seat else { return };
+        let input = &mut self.input;
+
+        let Some(wl) = &input.hover else { return };
+        let mut cursor = None;
+        self.host.with_surface(wl, true, |id, v| {
             let scale = v.factor as f32 / v.scale;
-            let p = rwg_geom::Point::new(self.pos.0 as f32 * scale, self.pos.1 as f32 * scale);
-            let m = self.mods;
-            if scroll {
-                let (mut dx, mut dy) = (axes[0].value(scale), axes[1].value(scale));
-                if m.shift && dx == 0. {
-                    std::mem::swap(&mut dx, &mut dy)
+            let p = rwg_geom::Point::new(input.pos.0 as f32 * scale, input.pos.1 as f32 * scale);
+            let m = input.mods;
+            let captured = v.doc.pointer_capture_element().is_some();
+            let x = input.pos.0.round() as i32;
+            let y = input.pos.1.round() as i32;
+            let body = rwg_geom::Point::new(p.x, p.y - v.chrome.inset());
+            match event {
+                PointerEvent::Scroll => {
+                    let axes = std::mem::take(&mut input.axes);
+                    if body.y < 0. && !captured {
+                        return;
+                    }
+                    let (mut dx, mut dy) = (axes[0].value(scale), axes[1].value(scale));
+                    if m.shift && dx == 0. {
+                        std::mem::swap(&mut dx, &mut dy)
+                    }
+                    if dx != 0. || dy != 0. {
+                        v.doc.wheel_notched(body, dx, dy, m);
+                    }
                 }
-                if dx != 0. || dy != 0. {
-                    v.doc.wheel_notched(p, dx, dy, m);
+                PointerEvent::Button {
+                    button,
+                    down,
+                    serial,
+                    time,
+                } => {
+                    if !captured {
+                        if button == 0x110 {
+                            if down {
+                                input.press = serial;
+                            }
+                            match v.chrome.left(&v.doc, p, v.maximized, down, (time, x, y)) {
+                                Action::Client => (),
+                                Action::Handled => return,
+                                Action::Resize(dir) => {
+                                    use xdg_toplevel::ResizeEdge::*;
+                                    let edge = [
+                                        TopLeft,
+                                        Top,
+                                        TopRight,
+                                        Right,
+                                        BottomRight,
+                                        Bottom,
+                                        BottomLeft,
+                                        Left,
+                                    ][dir as usize];
+                                    v.window.top.resize(seat, serial, edge);
+                                    return;
+                                }
+                                Action::Command(cmd) => {
+                                    v.window.command(id, v.maximized, cmd);
+                                    return;
+                                }
+                            }
+                        } else if down && button == 0x111 && v.chrome.draggable(&v.doc, p) {
+                            v.window.top.show_window_menu(seat, serial, x, y);
+                            return;
+                        }
+                        if down && body.y < 0. {
+                            return;
+                        }
+                    }
+                    let (b, bit) = match button {
+                        0x110 => (MouseButton::Left, 1),
+                        0x111 => (MouseButton::Right, 2),
+                        0x112 => (MouseButton::Middle, 4),
+                        0x113 => (MouseButton::Back, 8),
+                        0x114 => (MouseButton::Forward, 16),
+                        _ => return,
+                    };
+                    if down {
+                        input.buttons |= bit;
+                        v.doc.pointer_down(body, b, m);
+                    } else {
+                        if input.buttons & bit == 0 {
+                            return;
+                        }
+                        input.buttons &= !bit;
+                        v.doc.pointer_up(body, b, m);
+                    }
                 }
-            } else if let Some((button, down)) = button {
-                let (b, bit) = match button {
-                    0x110 => (MouseButton::Left, 1),
-                    0x111 => (MouseButton::Right, 2),
-                    0x112 => (MouseButton::Middle, 4),
-                    0x113 => (MouseButton::Back, 8),
-                    0x114 => (MouseButton::Forward, 16),
-                    _ => return,
-                };
-                if down {
-                    self.buttons |= bit;
-                    v.doc.pointer_down(p, b, m);
-                } else {
-                    self.buttons &= !bit;
-                    v.doc.pointer_up(p, b, m);
+                PointerEvent::Motion => {
+                    if v.chrome.drag(x, y, 1. / scale).is_some() {
+                        v.window.top._move(seat, input.press);
+                        return;
+                    }
+                    if !v.chrome.tracks_motion(&mut v.doc, p, v.maximized) {
+                        v.doc.pointer_moved(body, m, input.buttons);
+                    }
+                    cursor = Some(v.chrome.cursor.unwrap_or_else(|| {
+                        if body.y < 0. {
+                            rwg_engine::CursorIcon::Default
+                        } else {
+                            v.doc.cursor()
+                        }
+                    }));
                 }
-            } else {
-                v.doc.pointer_moved(p, m, self.buttons);
             }
-        })
+        });
+        if let Some(icon) = cursor
+            && input.cursor != cursor
+        {
+            input.cursor = cursor;
+            self.set_cursor(icon);
+        }
+    }
+
+    fn set_cursor(&mut self, icon: rwg_engine::CursorIcon) {
+        use rwg_engine::CursorIcon::*;
+        let Some(p) = &self.pointer else { return };
+        let serial = self.input.enter;
+        let name = match icon {
+            Default => "left_ptr",
+            Pointer => "hand2",
+            Text => "xterm",
+            Wait | Progress => "watch",
+            Help => "question_arrow",
+            Crosshair => "crosshair",
+            Move => "fleur",
+            NotAllowed => "not-allowed",
+            EwResize => "ew-resize",
+            NsResize => "ns-resize",
+            NeswResize => "nesw-resize",
+            NwseResize => "nwse-resize",
+            Hidden => {
+                p.set_cursor(serial, None, 0, 0);
+                return;
+            }
+        };
+        let cursor = match self.theme.get_cursor(name) {
+            Some(c) => c,
+            None => {
+                let Some(c) = self.theme.get_cursor("left_ptr") else {
+                    return;
+                };
+                c
+            }
+        };
+        let image = &cursor[0];
+        let (x, y) = image.hotspot();
+        p.set_cursor(serial, Some(&self.cursor), x as i32, y as i32);
+        self.cursor.attach(Some(image), 0, 0);
+        self.cursor.damage(0, 0, i32::MAX, i32::MAX);
+        self.cursor.commit();
     }
 }
 impl Dispatch<wl_pointer::WlPointer, ()> for State {
@@ -484,15 +663,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             } => {
                 s.input.hover = Some(surface);
                 s.input.pos = (surface_x, surface_y);
-                if let Some(cursor) = s.theme.get_cursor("left_ptr") {
-                    let image = &cursor[0];
-                    let (x, y) = image.hotspot();
-                    p.set_cursor(serial, Some(&s.cursor), x as i32, y as i32);
-                    s.cursor.attach(Some(image), 0, 0);
-                    s.cursor.damage(0, 0, i32::MAX, i32::MAX);
-                    s.cursor.commit();
-                }
-                s.input.deliver(&s.host, None, false)
+                s.input.enter = serial;
+                s.input.cursor = None;
+                s.deliver(PointerEvent::Motion)
             }
             Motion {
                 surface_x,
@@ -500,20 +673,21 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 ..
             } => {
                 s.input.pos = (surface_x, surface_y);
-                s.input.deliver(&s.host, None, false)
+                s.deliver(PointerEvent::Motion)
             }
             Button {
                 button,
                 state: Value(state),
                 serial,
-                ..
+                time,
             } => {
                 s.clipboard.serial(serial);
-                s.input.deliver(
-                    &s.host,
-                    Some((button, state == wl_pointer::ButtonState::Pressed)),
-                    false,
-                )
+                s.deliver(PointerEvent::Button {
+                    button,
+                    down: state == wl_pointer::ButtonState::Pressed,
+                    serial,
+                    time,
+                })
             }
             Leave { .. } => s.leave(),
             Axis {
@@ -523,7 +697,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             } => {
                 s.input.axis(a).absolute += value;
                 if p.version() < 5 {
-                    s.input.deliver(&s.host, None, true)
+                    s.deliver(PointerEvent::Scroll)
                 }
             }
             AxisDiscrete {
@@ -534,7 +708,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 axis: Value(a),
                 value120,
             } => s.input.axis(a).value120 += value120,
-            Frame => s.input.deliver(&s.host, None, true),
+            Frame => s.deliver(PointerEvent::Scroll),
             _ => {}
         }
     }

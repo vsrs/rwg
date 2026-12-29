@@ -104,6 +104,28 @@ serial from the active seat. External paste waits up to two seconds
 and accepts up to 64 MiB of UTF-8 text. The services below
 describe the X11 host. Use `RWG_BACKEND=x11` to require it.
 
+## Window titles
+
+A missing or text-only `<title>` uses the window manager frame on X11.
+Wayland requests a server frame through xdg-decoration. If unavailable
+or declined, rwg draws a 36 DIP title bar above the document. The
+window name follows the document title, including an HTML
+`role="label"` and later changes.
+
+Both hosts draw HTML titles in the window's existing GL surface.
+Custom titles use the page's CSS and `app-region` controls. With
+`type="system"`, `system-light` or `system-dark`, rwg draws the three
+Linux buttons and reserves 114 DIP on the right and at least 36 DIP
+of height. Mark draggable areas with `app-region: drag`. Double-click
+one to toggle maximization. On Wayland, a right click there requests
+the compositor's window menu. After switching a live Wayland window
+to HTML chrome, a later plain title uses the client frame until the
+window closes.
+
+Run the [titlebar examples](../../examples/titlebar) with
+`RWG_BACKEND=wayland cargo run -p rwg-example-titlebar --bin titlebar-system`.
+Use `titlebar` for custom controls and `titlebar-plain` for plain text.
+
 ## X11 features
 
 - The `x11` feature includes XKB, XIM, text selections, window management,

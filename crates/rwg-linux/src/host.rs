@@ -572,7 +572,8 @@ impl View {
             Default::default()
         };
         let sync = self.sync_views()?;
-        if (pump || sync) && self.chrome.sync(&mut self.doc, &self.surface) {
+        if (pump || sync) && self.chrome.sync(&mut self.doc) {
+            self.chrome.decorations(&self.surface);
             self.doc.pump(&mut self.text);
             self.dirty = true;
         }

@@ -4,6 +4,7 @@ mod clipboard;
 mod egl;
 mod events;
 mod xkb;
+use crate::chrome::Chrome;
 use crate::event_loop::{EventLoop, Step};
 use rwg_clipboard::{Clipboard, ClipboardError};
 use rwg_engine::{
@@ -54,12 +55,22 @@ impl Drop for ShellWindow {
         self.surface.destroy();
     }
 }
+struct Configure {
+    width: i32,
+    height: i32,
+    maximized: bool,
+    active: bool,
+}
 struct View {
     // Drop EGL before xdg_surface destroys the underlying wl_surface.
     target: Option<egl::Target>,
     window: ShellWindow,
     outputs: Vec<wl_output::WlOutput>,
-    pending: Option<(i32, i32, bool)>,
+    pending: Option<Configure>,
+    pending_server: Option<bool>,
+    chrome: Chrome,
+    active: bool,
+    normal: (i32, i32),
     doc: Document,
     text: Text,
     logical: (i32, i32),
@@ -74,13 +85,28 @@ struct View {
     next: Instant,
     modal_parent: Option<Window>,
 }
+impl ShellWindow {
+    fn command(&self, id: Window, maximized: bool, cmd: rwg_engine::PendingChromeCommand) {
+        use rwg_engine::PendingChromeCommand::*;
+        match cmd {
+            Minimize => self.top.set_minimized(),
+            ToggleMaximize if maximized => self.top.unset_maximized(),
+            ToggleMaximize => self.top.set_maximized(),
+            Close => id.request_close(),
+        }
+    }
+}
+
 impl View {
-    fn tick(&mut self, host: &Host) -> Result<Option<Duration>, String> {
+    fn tick(&mut self, host: &Host, id: Window) -> Result<Option<Duration>, String> {
         if !self.configured || !self.visible {
             return Ok(None);
         }
         let s = &self.window.surface;
-        let force = self.resize;
+        let mut force = self.resize;
+        if let Some(cmd) = self.doc.take_pending_chrome_command() {
+            self.window.command(id, self.maximized, cmd);
+        }
         if force {
             let w = self
                 .logical
@@ -98,8 +124,10 @@ impl View {
                 self.target = Some(egl::Target::new(host.display.clone(), s, w, h)?);
             }
             self.target.as_mut().unwrap().resize(w, h, self.scale)?;
-            self.doc
-                .set_viewport(Size::new(w as f32 / self.scale, h as f32 / self.scale));
+            self.doc.set_viewport(Size::new(
+                w as f32 / self.scale,
+                h as f32 / self.scale - self.chrome.inset(),
+            ));
             self.resize = false;
         }
         let doc = &mut self.doc;
@@ -109,13 +137,34 @@ impl View {
                 FramePacing::Uncapped => true,
                 FramePacing::Timer => Instant::now() >= self.next,
             };
-        if force || tick || doc.needs_pump() || doc.next_timer_in().is_some_and(|t| t <= 0.) {
+        if self.chrome.dirty
+            || force
+            || tick
+            || doc.needs_pump()
+            || doc.next_timer_in().is_some_and(|t| t <= 0.)
+        {
             if tick || force {
                 doc.begin_animation_frame();
                 self.next = Instant::now() + Duration::from_millis(16);
             }
             let stats = doc.pump_timed(&mut self.text);
+            let old = self.chrome.inset();
+            if self.chrome.sync(doc) {
+                // A decoration object cannot be created after attaching a
+                // buffer. Keep using CSD once the page owns the title bar.
+                if let Some(d) = self.window.decoration.take() {
+                    d.destroy();
+                }
+                self.pending_server = None;
+                self.chrome.server_decorated(false, doc);
+                let mut size = doc.viewport();
+                size.h += old - self.chrome.inset();
+                doc.set_viewport(size);
+                doc.pump(&mut self.text);
+                force = true;
+            }
             if let Some(title) = doc.take_title_change() {
+                self.chrome.title_changed(&title);
                 self.window.top.set_title(title)
             }
             let request = self.pacing == FramePacing::Vsync && doc.animating() && !self.waiting;
@@ -123,11 +172,29 @@ impl View {
                 s.frame(&host.qh, s.clone());
                 self.waiting = true;
             }
-            if force || stats.changed {
-                self.target
-                    .as_mut()
-                    .unwrap()
-                    .render(doc, if force { None } else { stats.damage })?;
+            let caption = std::mem::take(&mut self.chrome.dirty);
+            if force || stats.changed || caption {
+                let damage = if force {
+                    None
+                } else if caption && !stats.changed {
+                    Some(self.chrome.strip(doc))
+                } else {
+                    stats.damage.map(|mut rect| {
+                        rect.y += self.chrome.inset();
+                        if caption {
+                            rect.union(self.chrome.strip(doc))
+                        } else {
+                            rect
+                        }
+                    })
+                };
+                self.target.as_mut().unwrap().render(
+                    doc,
+                    damage,
+                    &self.chrome,
+                    self.active,
+                    self.maximized,
+                )?;
                 doc.frame_rendered(self.pacing);
             } else if request {
                 s.commit();
@@ -188,6 +255,8 @@ impl Platform for Host {
         self.prepare(&mut doc);
         doc.use_frame_clock();
         let mut text = Text::default();
+        let dark = doc.dark_scheme();
+        let chrome = Chrome::new(&mut doc, dark);
         let mut size = spec.size;
         let scale = crate::scale_override().unwrap_or(1.);
         if spec.size_to_content {
@@ -205,11 +274,15 @@ impl Platform for Host {
         };
         let role = self.shell.get_xdg_surface(&wl, &self.qh, wl.clone());
         let top = role.get_toplevel(&self.qh, wl.clone());
-        let decoration = self.decorations.as_ref().map(|manager| {
-            let d = manager.get_toplevel_decoration(&top, &self.qh, ());
-            d.set_mode(decoration::Mode::ServerSide);
-            d
-        });
+        let decoration = self
+            .decorations
+            .as_ref()
+            .filter(|_| !chrome.html())
+            .map(|manager| {
+                let d = manager.get_toplevel_decoration(&top, &self.qh, wl.clone());
+                d.set_mode(decoration::Mode::ServerSide);
+                d
+            });
         if let Some(owner) = spec.owner.and_then(|k| {
             self.views
                 .borrow()
@@ -221,7 +294,11 @@ impl Platform for Host {
         if spec.maximized {
             top.set_maximized()
         }
-        top.set_title(doc.title().unwrap_or_else(|| "rwg".into()));
+        top.set_title(
+            doc.take_title_change()
+                .or_else(|| doc.title())
+                .unwrap_or_else(|| "rwg".into()),
+        );
         top.set_app_id("rs.rwg.dev".into());
         wl.commit();
         let window = ShellWindow {
@@ -230,7 +307,12 @@ impl Platform for Host {
             top,
             decoration,
         };
+        let logical = (size.w.round().max(1.) as i32, size.h.round().max(1.) as i32);
         let view = View {
+            pending_server: Some(false),
+            chrome,
+            active: false,
+            normal: logical,
             target,
             window,
             outputs: vec![],
@@ -238,7 +320,7 @@ impl Platform for Host {
             doc,
             text,
             scale,
-            logical: (size.w.round().max(1.) as i32, size.h.round().max(1.) as i32),
+            logical,
             factor: 1,
             maximized: false,
             visible: true,
@@ -387,8 +469,8 @@ impl Session {
                 let mut wait = self.state.repeat();
                 {
                     let _guard = window::platform_enter();
-                    for v in host.views.borrow().values() {
-                        if let Some(d) = v.borrow_mut().tick(&host)? {
+                    for (&id, v) in host.views.borrow().iter() {
+                        if let Some(d) = v.borrow_mut().tick(&host, id)? {
                             wait = Some(wait.unwrap_or(d).min(d))
                         }
                     }

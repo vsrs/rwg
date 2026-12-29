@@ -167,10 +167,13 @@ impl Target {
         &mut self,
         doc: &rwg_engine::Document,
         damage: Option<rwg_geom::Rect>,
+        chrome: &super::Chrome,
+        active: bool,
+        maximized: bool,
     ) -> Result<(), String> {
         self.current()?;
         let r = self.renderer.as_mut().unwrap();
-        r.replay(doc.display_list(), damage, doc.background())?;
+        chrome.paint(r, doc, damage, active, maximized)?;
         r.present()?;
         self.display
             .api
@@ -220,13 +223,29 @@ fn first_swap_attaches_the_configured_buffer() {
         let views = host.views.borrow();
         let mut view = views[&id].borrow_mut();
         assert!(view.configured);
-        view.tick(&host).unwrap();
+        view.tick(&host, id).unwrap();
         let size = view.target.as_ref().unwrap().window.get_size();
         assert_eq!(
             size,
             (view.logical.0 * view.factor, view.logical.1 * view.factor)
         );
         assert_ne!(size, (1, 1));
+        assert_eq!(
+            view.doc.viewport().h + view.chrome.inset(),
+            size.1 as f32 / view.scale
+        );
+        if host.decorations.is_none() {
+            assert!(view.chrome.inset() > 0.);
+        }
+        view.doc.set_title("Updated");
+        view.tick(&host, id).unwrap();
+        assert_eq!(view.doc.take_title_change(), None);
+        view.doc
+            .load_html("<title type=system><div role=label>HTML</div></title><div>Body</div>");
+        view.tick(&host, id).unwrap();
+        assert!(view.chrome.html());
+        assert!(view.window.decoration.is_none());
+        assert_eq!(view.doc.viewport().h, size.1 as f32 / view.scale);
     }
     id.close();
 }
