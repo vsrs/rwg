@@ -876,6 +876,101 @@ fn script_client_rect_tracks_page_sticky_and_section_end() {
     }
 }
 
+#[cfg(feature = "script")]
+#[test]
+fn script_dom_metrics_and_relations() {
+    let mut doc = Document::new();
+    doc.set_viewport(Size::new(400., 300.));
+    doc.load_html(
+        r#"<style>body{margin:0} #port{position:relative; margin:10px; padding:6px;
+        border:3px solid red; width:160px;height:80px;overflow:auto;scrollbar-width:10px;
+        scrollbar-margin:0} #large{width:300px;height:200px} #tall{height:800px}
+        #pin{position:fixed;top:3px;left:8px} #abs{position:absolute;left:20px;top:25px}
+        </style><div id=port> <div id=large></div> text <button id=abs>x</button> </div>
+        <div id=tall></div><div id=pin></div><div hidden id=gone></div>"#,
+    );
+    doc.pump(&mut m());
+    let mut eval = |s: &str| doc.eval_script(s).unwrap();
+    eval("const p=$('#port'), a=$('#abs'), t=$('#large'), root=document.documentElement");
+    assert_eq!(
+        eval("[innerWidth,innerHeight,root.clientWidth<innerWidth,root.scrollHeight>innerHeight]"),
+        "[400,300,true,true]"
+    );
+    assert_eq!(
+        eval(
+            "[p.clientLeft,p.clientTop,p.clientWidth<172,p.clientHeight<92,p.offsetWidth,p.offsetHeight]"
+        ),
+        "[3,3,true,true,178,98]"
+    );
+    assert_eq!(
+        eval("[p.scrollWidth,p.scrollHeight>200,p.scrollWidth>p.clientWidth]"),
+        "[312,true,true]"
+    );
+    assert_eq!(
+        eval(
+            "[a.offsetParent===p,a.offsetLeft,a.offsetTop,$('#pin').offsetParent,$('#gone').clientWidth]"
+        ),
+        "[true,20,25,null,0]"
+    );
+    assert_eq!(
+        eval(
+            "[p.childElementCount,p.lastElementChild===a,a.previousElementSibling===t,t.nextElementSibling===a,a.nextElementSibling]"
+        ),
+        "[2,true,true,true,null]"
+    );
+    assert_eq!(
+        eval("[document.elementFromPoint(22,22)===t,document.elementFromPoint(400,0)]"),
+        "[true,null]"
+    );
+    assert_eq!(
+        eval(
+            "p.scrollTo(999,999); window.scrollTo(0,40); [p.scrollLeft===p.scrollWidth-p.clientWidth,p.scrollTop===p.scrollHeight-p.clientHeight,scrollX,scrollY,a.offsetLeft]"
+        ),
+        "[true,true,0,40,20]"
+    );
+    eval("p.style.scrollbarGutter='overlay'");
+    doc.pump(&mut m());
+    assert_eq!(
+        doc.eval_script("[p.clientWidth,p.clientHeight]").unwrap(),
+        "[172,92]"
+    );
+}
+
+#[cfg(feature = "script")]
+#[test]
+fn script_dom_reflected_properties() {
+    let mut doc = Document::new();
+    doc.load_html("<input id=x><div id=y></div>");
+    doc.pump(&mut m());
+    let mut eval = |s: &str| doc.eval_script(s).unwrap();
+    eval("const x=$('#x'), y=$('#y'), z=document.createElement('span')");
+    assert_eq!(
+        eval("[x.tabIndex,y.tabIndex,x.isConnected,z.isConnected]"),
+        "[0,-1,true,false]"
+    );
+    eval(
+        "x.name='n'; x.title='tip'; x.placeholder='type'; x.readOnly=true; x.disabled=true; y.hidden=true; y.tabIndex=-3; y.append(z)",
+    );
+    assert_eq!(
+        eval(
+            "[x.getAttribute('name'),x.title,x.placeholder,x.hasAttribute('readonly'),x.disabled,y.hidden,y.tabIndex,z.isConnected]"
+        ),
+        r#"["n","tip","type",true,true,true,-3,true]"#
+    );
+    assert_eq!(
+        eval(
+            "[x.toggleAttribute('title',true),x.title,x.toggleAttribute('title'),x.title,x.getAttributeNames().includes('readonly')]"
+        ),
+        r#"[true,"tip",false,"",true]"#
+    );
+    assert_eq!(
+        eval(
+            "x.disabled=false; z.remove(); [x.hasAttribute('disabled'),z.isConnected,z.previousElementSibling]"
+        ),
+        "[false,false,null]"
+    );
+}
+
 /// The DOM API fill-in (ADR-0163): `getBoundingClientRect` / `offsetWidth`,
 /// `getComputedStyle`, `dataset`, `queueMicrotask`, passive listeners.
 #[cfg(feature = "script")]

@@ -205,7 +205,19 @@ impl DocInner {
                     .parent(id)
                     .is_some_and(|p| self.behaviors.contains_key(&p)));
         let inputs = self.dom.layout_inputs_epoch();
+        let changed_image = name.eq_ignore_ascii_case(ident::SRC)
+            && self
+                .dom
+                .node(id)
+                .as_element()
+                .is_some_and(|el| el.name == ident::IMG)
+            && self.dom.get_attribute(id, ident::SRC) != value;
         self.dom.update_attribute(id, name, value, siblings);
+        if changed_image && self.styles.contains_key(&id) {
+            self.pending_images.insert(id, self.source_url(id));
+            self.layout_cache.get_mut().invalidate();
+            self.needs_layout = true;
+        }
         if self.dom.layout_inputs_epoch() != inputs {
             self.layout_cache.get_mut().invalidate();
         }

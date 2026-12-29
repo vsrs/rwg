@@ -123,6 +123,10 @@ event_kinds! {
     DocumentParsed = ident::PARSED | ident::DOCUMENT_PARSED,
     /// Initial resources settled, including failed requests.
     DocumentComplete = ident::COMPLETE | ident::DOCUMENT_COMPLETE,
+    /// An image finished decoding. Does not bubble.
+    Load = ident::LOAD,
+    /// An image failed to load or decode. Does not bubble.
+    Error = ident::ERROR,
     /// A normal unload request; preventDefault vetoes it.
     DocumentCloseRequest = ident::CLOSEREQUEST | ident::DOCUMENT_UNLOAD_REQUEST,
     DocumentUnload = ident::UNLOAD | ident::DOCUMENT_UNLOAD,

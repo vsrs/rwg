@@ -1644,6 +1644,14 @@ pub(crate) fn is_focusable(dom: &Dom, n: NodeId) -> bool {
     {
         return true;
     }
+    native_tab_stop(dom, n)
+}
+
+// The reflected tabIndex keeps its default even while a control is disabled.
+pub(crate) fn native_tab_stop(dom: &Dom, n: NodeId) -> bool {
+    let Some(el) = dom.node(n).as_element() else {
+        return false;
+    };
     match &*el.name {
         // a `<frameset>`'s divider moves with the arrow keys (ADR-0184)
         ident::INPUT | ident::BUTTON | ident::SELECT | ident::TEXTAREA | ident::SPLITTER => true,

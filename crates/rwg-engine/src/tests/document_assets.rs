@@ -314,6 +314,58 @@ fn lifecycle_listener_mutations_are_painted_before_the_host_goes_idle() {
 
 #[test]
 #[cfg(feature = "script")]
+fn script_dom_image_events_follow_the_current_source() {
+    let gate = Gate::new();
+    let _release = Release(gate.clone());
+    let mut assets = Assets::new(&[]);
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgba8(7, 5)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    Arc::make_mut(&mut assets.files).insert("app:///pages/test.png".into(), png);
+    assets.held = Some(("app:///pages/slow".to_string(), gate.clone()));
+    crate::host::register_scheme(assets.clone());
+    let mut doc = Document::new();
+    load(
+        &mut doc,
+        r#"<img src=slow style="width:60px;height:40px">
+        <script>
+        const pic=$('img'), seen=[];
+        pic.on('load', e => seen.push([e.type,pic.complete,pic.naturalWidth,pic.naturalHeight]));
+        pic.on('error', e => seen.push([e.type,pic.complete,pic.naturalWidth]));
+        document.on('load', () => seen.push('bubbled'));
+        </script>"#,
+    );
+    until(&mut doc, |d| {
+        d.is_ready() && assets.count("app:///pages/slow") == 1
+    });
+    assert_eq!(
+        js(&mut doc, "[document.baseURI,pic.complete,pic.naturalWidth]"),
+        r#"["app:///pages/main.html",false,0]"#
+    );
+    js(&mut doc, "pic.src='test.png'");
+    until(&mut doc, |d| d.inner.borrow().pending_images.is_empty());
+    gate.release();
+    until(&mut doc, |d| {
+        d.inner.borrow().lifecycle.phase == lifecycle::Phase::Complete
+    });
+    assert_eq!(
+        js(&mut doc, "[pic.src,pic.currentSrc,seen]"),
+        r#"["app:///pages/test.png","app:///pages/test.png",[["load",true,7,5]]]"#
+    );
+    js(&mut doc, "pic.src='missing'");
+    until(&mut doc, |d| d.inner.borrow().pending_images.is_empty());
+    js(&mut doc, "pic.src='test.png'");
+    doc.pump(&mut m());
+    assert_eq!(
+        js(&mut doc, "seen"),
+        r#"[["load",true,7,5],["error",true,0],["load",true,7,5]]"#
+    );
+    assert_eq!(assets.count("app:///pages/test.png"), 1);
+}
+
+#[test]
+#[cfg(feature = "script")]
 fn complete_waits_for_hidden_images_and_for_failures_without_repeating() {
     let gate = Gate::new();
     let _release = Release(gate.clone());

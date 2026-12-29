@@ -26,7 +26,7 @@ const preview = document.getElementById('preview');
 const result = document.getElementById('result');
 const source = document.getElementById('source');
 if (typeof window.performDrag === 'function') {
-    source.removeAttribute('hidden');
+    source.hidden = false;
     source.on('dragrequest', async () => {
         try {
             const effect = await window.performDrag({

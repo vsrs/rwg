@@ -109,7 +109,7 @@
 
   class Greeter extends Element {
     render() {
-      const name = this.getAttribute("name") || "world";
+      const name = this.name || "world";
       return <div class="big">{"Hello, " + name + "."}</div>;
     }
   }

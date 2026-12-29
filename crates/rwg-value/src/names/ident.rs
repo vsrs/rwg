@@ -291,6 +291,7 @@ identifiers! {
     LIST = "list",
     LISTBOX = "listbox",
     LISTITEM = "listitem",
+    LOAD = "load",
     LOADING = "loading",
     LOCATE = "locate",
     LOCATED = "located",

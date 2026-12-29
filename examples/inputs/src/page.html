@@ -241,8 +241,7 @@ it only shows for keyboard focus, not a mouse click.</p>
     line.textContent = ("00" + seq).slice(-3) + "  " + msg;
     log.insertBefore(line, log.firstElementChild);
     // keep the log bounded
-    const rows = log.children;
-    for (let i = rows.length - 1; i >= 40; i--) rows[i].remove();
+    if (log.childElementCount > 40) log.lastElementChild.remove();
   }
   put("ready");
 

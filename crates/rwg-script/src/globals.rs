@@ -588,6 +588,30 @@ pub(crate) fn install_globals<'js, H: BindingHost + 'static>(
 
     // --- scrolling (ADR-0101) -------------------------------------
     let hc = host.clone();
+    h!("__rwg_metric", move |node: f64,
+                             name: rwg_rquickjs::String<'_>|
+          -> rwg_rquickjs::Result<f64> {
+        Ok(hc
+            .borrow_mut()
+            .dom_metric(node as u64, name.to_cstring()?.as_ref()))
+    });
+    let hc = host.clone();
+    h!("__rwg_related", move |node: f64,
+                              name: rwg_rquickjs::String<'_>|
+          -> rwg_rquickjs::Result<f64> {
+        Ok(hc
+            .borrow_mut()
+            .related_element(node as u64, name.to_cstring()?.as_ref()) as f64)
+    });
+    let hc = host.clone();
+    h!("__rwg_elementFromPoint", move |x: f64, y: f64| -> f64 {
+        hc.borrow_mut().element_from_point(x, y) as f64
+    });
+    let hc = host.clone();
+    h!("__rwg_sourceURL", move |node: f64| -> String {
+        hc.borrow_mut().source_url(node as u64)
+    });
+    let hc = host.clone();
     h!("__rwg_clientRect", move |node: f64| -> Vec<f64> {
         hc.borrow_mut()
             .client_rect(node as u64)

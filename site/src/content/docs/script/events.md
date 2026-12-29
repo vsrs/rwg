@@ -166,6 +166,20 @@ Scroll events with no listeners are not dispatched.
 
 `activate`, `deactivate` - the window became / stopped being the active one.
 
+### Images
+
+An `<img>` sends `load` when its source decodes or `error` if loading or
+decoding fails. Both events are non-bubbling and non-cancelable. Attach a
+listener directly to the image. A cached image also sends its event during
+a pump. Changing the source supersedes a pending request for the old URL.
+
+```js
+const img = document.querySelector("img");
+img.on("load", () => console.log(img.naturalWidth, img.naturalHeight));
+img.on("error", () => console.log("Cannot open", img.src));
+img.src = "app:///photo.jpg";
+```
+
 ### Document lifecycle
 
 In order: `parsed` (DOM built, page scripts not yet run), `DOMContentLoaded` (initial scripts and styles settled), `complete` (initial resources settled, including failures), then at close: `closerequest` (cancelable - a veto keeps the document) and `unload`.

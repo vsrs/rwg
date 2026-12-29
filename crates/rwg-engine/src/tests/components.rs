@@ -893,6 +893,33 @@ fn hovered_child_removed_by_a_re_render_does_not_crash_the_next_move() {
 
 #[cfg(feature = "script")]
 #[test]
+fn component_handlers_include_base_classes_and_respect_overrides() {
+    let mut doc = Document::new();
+    doc.load_html(
+        r#"<div id=root></div><script>
+        const log = [];
+        class Base extends Element {
+          ['on ping']() { log.push('base'); }
+          ['on pong']() { log.push('overridden'); }
+        }
+        class Child extends Base {
+          ['on pong']() { log.push('child'); }
+          render() { return <span/>; }
+        }
+        document.querySelector('#root').patch(<Child/>);
+        </script>"#,
+    );
+    doc.pump(&mut m());
+    doc.eval_script(
+        "const c = $('#root').firstElementChild; c.dispatchEvent(new Event('ping')); c.dispatchEvent(new Event('pong'))",
+    )
+    .unwrap();
+    doc.pump(&mut m());
+    assert_eq!(doc.eval_script("log.join('|')").unwrap(), "\"base|child\"");
+}
+
+#[cfg(feature = "script")]
+#[test]
 fn component_declarative_on_at_handlers_fire_scoped() {
     // The `["on click at button.do"](evt, button)` idiom.
     let mut doc = Document::new();

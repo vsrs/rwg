@@ -21,8 +21,7 @@
         rows.forEach((row, i) => {
             const show = (!scope || scope === Math.floor(i / 10) + 1)
                 && project(i + 1).includes(query);
-            if (show) row.removeAttribute("hidden");
-            else row.setAttribute("hidden", "");
+            row.hidden = !show;
         });
         list.scrollTop = 0;
     }

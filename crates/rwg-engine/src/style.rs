@@ -880,8 +880,11 @@ impl DocInner {
             .chain(std::iter::once(body))
             .chain(self.dom.descendants_iter(body))
         {
-            if !self.dom.node(n).is_element() {
+            let Some(el) = self.dom.node(n).as_element() else {
                 continue;
+            };
+            if el.name == ident::IMG && !prev.contains_key(&n) {
+                self.pending_images.insert(n, self.source_url(n));
             }
             if Some(n) == html {
                 // `rem` in `<html>`'s own declarations: the initial size
@@ -1239,8 +1242,11 @@ impl DocInner {
             .chain(std::iter::once(sub))
             .chain(self.dom.descendants_iter(sub))
         {
-            if !self.dom.node(n).is_element() {
+            let Some(el) = self.dom.node(n).as_element() else {
                 continue;
+            };
+            if el.name == ident::IMG && !self.styles.contains_key(&n) {
+                self.pending_images.insert(n, self.source_url(n));
             }
             if Some(n) == first {
                 // `rem` in `<html>`'s own declarations: the initial size

@@ -307,6 +307,7 @@ impl DocInner {
             #[cfg(feature = "script")]
             self.jsx_components.remove(&n);
             self.listeners.remove_node(n);
+            self.pending_images.remove(&n);
             #[cfg(feature = "script")]
             self.removed_node_keys.push(rwg_dom::node_key(n));
         }

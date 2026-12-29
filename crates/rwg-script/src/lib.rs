@@ -453,6 +453,26 @@ pub trait BindingHost {
         None
     }
 
+    /// Scalar DOM measurements, including viewport metrics at node zero.
+    fn dom_metric(&mut self, _node: u64, _name: &str) -> f64 {
+        0.0
+    }
+
+    /// An element relation, or zero when absent.
+    fn related_element(&mut self, _node: u64, _name: &str) -> u64 {
+        0
+    }
+
+    /// Hit test in viewport coordinates.
+    fn element_from_point(&mut self, _x: f64, _y: f64) -> u64 {
+        0
+    }
+
+    /// Resolved source, or the document base URL for node zero.
+    fn source_url(&mut self, _node: u64) -> String {
+        String::new()
+    }
+
     /// `getComputedStyle(node).getPropertyValue(name)` (ADR-0163); `None`
     /// reads as `""`.
     fn computed_style(&mut self, node: u64, name: &str) -> Option<String> {

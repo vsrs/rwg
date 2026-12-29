@@ -8,7 +8,7 @@
   // Declaration alone is enough - no define(), no `behavior:` CSS.
   class UserCard extends Element {
     render() {
-      const name = this.getAttribute("name") || "Anonymous";
+      const name = this.name || "Anonymous";
       const role = this.getAttribute("role") || "member";
       return <div class="row"><span class="name">{name}</span><span class="role"> - {role}</span></div>;
     }

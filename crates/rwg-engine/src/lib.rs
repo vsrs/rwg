@@ -144,6 +144,7 @@ mod computed;
 mod document_assets;
 #[cfg(feature = "system-drag-drop")]
 pub mod drag_drop;
+mod image_events;
 #[cfg(feature = "system-drag-drop")]
 pub use drag_drop::{DropError, DropHandler, DropOutcome, FileDropHandler};
 mod event_type;
@@ -260,6 +261,7 @@ pub struct DocInner {
     /// A restyle that lands on an already-pooled value is a refcount bump, and
     /// `diff_kind` short-circuits on `Rc::ptr_eq`.
     styles: NodeMap<Rc<ComputedStyle>>,
+    pending_images: NodeMap<Option<Url>>,
     style_pool: StylePool,
     layout: LayoutTree,
     /// Prepared body layout across pure viewport changes. Geometry-input
@@ -611,6 +613,7 @@ impl DocInner {
             initial_ready: true,
             lifecycle: lifecycle::Lifecycle::default(),
             styles: NodeMap::default(),
+            pending_images: NodeMap::default(),
             style_pool: StylePool::default(),
             layout: LayoutTree::default(),
             layout_cache: Default::default(),
@@ -914,6 +917,7 @@ impl DocInner {
         let doc = html::parse_document(&mut self.dom, src);
         self.root = doc;
         self.initial_ready = false;
+        self.pending_images.clear();
         self.resources_loaded.set(None);
         self.collect_document_styles();
         self.scroll.clear();

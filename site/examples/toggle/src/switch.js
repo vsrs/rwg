@@ -68,8 +68,7 @@ function createSwitch(element) {
       }
       if (disposed) throw new Error("Switch is disposed");
       cancelPress();
-      if (on) element.setAttribute("disabled", "");
-      else element.removeAttribute("disabled");
+      element.disabled = on;
     },
     dispose() {
       if (disposed) return;
@@ -98,8 +97,7 @@ globalThis.onSwitchHostReady = function () {
         throw new TypeError("setDisabled expects a boolean");
       }
       native.state("key-pressed", false);
-      if (on) native.setAttribute("disabled", "");
-      else native.removeAttribute("disabled");
+      native.disabled = on;
     },
   };
   globalThis.SwitchDemo = {

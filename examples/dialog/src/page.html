@@ -188,8 +188,7 @@
     show();
   });
   $("#lock").on("change", () => {
-    if ($("#lock").checked) $("#panel").setAttribute("inert", "");
-    else $("#panel").removeAttribute("inert");
+    $("#panel").toggleAttribute("inert", $("#lock").checked);
   });
   document.on("focusin", show);
   document.on("focusout", () => setTimeout(show, 0));

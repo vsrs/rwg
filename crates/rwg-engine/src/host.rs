@@ -278,6 +278,10 @@ pub(crate) fn prefetch_image(doc: DocId, url: &Url) {
     });
 }
 
+pub(crate) fn image_size(url: &Url) -> Option<(u32, u32)> {
+    with(|h| h.resources.borrow().image_size(url))
+}
+
 pub(crate) fn image_stamp() -> u64 {
     with(|h| h.resources.borrow().stamp())
 }

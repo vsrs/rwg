@@ -141,6 +141,7 @@ impl Document {
             // Like frame hooks (ADR-0151), readiness listeners may dirty
             // the DOM. Their work belongs to the next pass of this pump,
             // before a native host presents and goes idle (ADR-0284).
+            self.dispatch_image_events();
             self.dispatch_lifecycle_events();
             if !self.has_pending_work() {
                 break;

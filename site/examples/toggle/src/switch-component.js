@@ -11,7 +11,7 @@ class Switch extends Element {
   render() {
     return <button key="control" id={this.id + "-control"} type="button"
       class="switch js-switch-component" role="switch"
-      disabled={this.hasAttribute("disabled")}
+      disabled={this.disabled}
       aria-label={this.getAttribute("aria-label") || "Switch"}
       aria-checked={this.getChecked() ? "true" : "false"}>
       <span key="thumb" class="switch-thumb" />
@@ -74,7 +74,7 @@ class Switch extends Element {
   isDisabled(button = this.querySelector("button")) {
     // Host disabled takes effect before the deferred render updates the
     // button; button :disabled also includes an inherited disabled fieldset.
-    if (this.hasAttribute("disabled")) return true;
+    if (this.disabled) return true;
     return button !== null && button.matches(":disabled");
   }
 
@@ -83,8 +83,7 @@ class Switch extends Element {
       throw new TypeError("setDisabled expects a boolean");
     }
     this.cancelPress();
-    if (on) this.setAttribute("disabled", "");
-    else this.removeAttribute("disabled");
+    this.disabled = on;
   }
 
   attributeChanged(name, oldValue, newValue) {

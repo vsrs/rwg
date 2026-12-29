@@ -15,6 +15,8 @@ The scriptable surface follows the web API names you know, with the boundaries n
 | `body` / `documentElement` | `<body>` / `<html>`. |
 | `title` | The document title, read/write ([window chrome](/html/window-chrome/)). |
 | `activeElement` | The focused element, else `<body>`. |
+| `baseURI` | The document's configured base URL, or an empty string. |
+| `elementFromPoint(x, y)` | Topmost element hit at viewport coordinates, or `null`. |
 | `readyState` | The document's lifecycle state ([events](/script/events/#document-lifecycle)). |
 | `startViewTransition(update, opts)` | A page-wide view transition ([details](#view-transitions)). |
 | `addEventListener` / `on` / `once` / `off` | Listeners on the document node. |
@@ -29,7 +31,10 @@ The scriptable surface follows the web API names you know, with the boundaries n
 | `parentElement` | Parent element, or `null` at the document node. |
 | `parentNode` | Parent node (the document node included). |
 | `children` | Child elements as an array. |
-| `firstElementChild` | First child element, or `null`. |
+| `firstElementChild` / `lastElementChild` | First or last child element, or `null`. |
+| `childElementCount` | Number of child elements, skipping text nodes. |
+| `previousElementSibling` / `nextElementSibling` | Adjacent element in the same parent, or `null`. |
+| `isConnected` | Whether the element belongs to the document tree. |
 | `contains(other)` | Whether `other` is this element or a descendant. |
 
 ### Content
@@ -49,6 +54,11 @@ The scriptable surface follows the web API names you know, with the boundaries n
 | `setAttribute(name, v)` | Set (value stringified). |
 | `removeAttribute(name)` | Remove. |
 | `hasAttribute(name)` | Presence test. |
+| `getAttributeNames()` | Array of attribute names. |
+| `toggleAttribute(name, force?)` | Toggle presence or force it on/off. Returns the new presence. |
+| `hidden` / `disabled` / `readOnly` | Boolean attributes, read/write. |
+| `name` / `title` / `placeholder` | String attributes, read/write. An assignment to a JSX component's `name` keeps local component state. |
+| `tabIndex` | Integer tab index, read/write. Defaults to 0 for native tab stops and -1 otherwise. |
 | `id` | Read/write. |
 | `className` | The class string, read/write. |
 | `classList` | `add` / `remove` / `toggle` / `contains`. |
@@ -95,9 +105,25 @@ See [events](/script/events/) for the types and fields.
 |---|---|
 | `getBoundingClientRect()` | Viewport-relative rect from the last completed layout; does not force layout. |
 | `offsetWidth` / `offsetHeight` | Border-box size, rounded. |
+| `offsetParent` | Nearest ancestor defining the offset origin, often a positioned element or the body. Can be `null`. |
+| `offsetLeft` / `offsetTop` | Unscrolled border-box position relative to the offset parent's padding edge, or the initial origin. |
+| `clientWidth` / `clientHeight` | Inner size including padding, excluding borders and reserved scrollbar space. On the document element, the viewport without reserved bars. |
+| `clientLeft` / `clientTop` | Border and reserved gutter at the left or top edge. |
+| `scrollWidth` / `scrollHeight` | Full extent including the part outside the scrollport. |
 | `scrollLeft` / `scrollTop` | Scroll offsets, read/write. |
 | `scrollTo(x, y)` / `scrollBy(dx, dy)` | Scroll; `{ behavior: "smooth" }` works. |
 | `scrollIntoView(opts)` | Bring into view. |
+
+Geometry reads use the last layout. They do not force a frame. For example,
+`el.scrollHeight > el.clientHeight` detects vertical overflow.
+
+### Images
+
+Set `img.src` to change the source. Read `img.currentSrc` for the resolved URL.
+`img.naturalWidth` and `img.naturalHeight` give the decoded dimensions
+independently of CSS scaling. Both return zero until decoding succeeds.
+`img.complete` is also true for an empty source or a failed request.
+Listen directly on the image for [load and error](/script/events/#images).
 
 ### Focus and style
 
@@ -168,6 +194,8 @@ Attached native behaviors can extend an element with methods and read-only or wr
 - [`performDrag(options)`](/native/drag-and-drop/#starting-a-drag) - start a copy during `dragrequest` or a primary-button `mousemove` with `system-drag-drop` on [supported platforms](/getting-started/platforms/). The Promise resolves to `"copy"` or `"none"` and rejects on error.
 - `openFile` / `saveFile` / `openFolder` and their `*Async` forms - native file pickers, with the `system-dialogs` feature ([system dialogs](/html/dialogs/#system-file-and-folder-dialogs)).
 - `scrollTo(x, y)` / `scrollBy(dx, dy)` - page scrolling.
+- `innerWidth` / `innerHeight` - viewport dimensions including scrollbars.
+- `scrollX` / `scrollY` - current page scroll offsets.
 
 ## Timers and async
 

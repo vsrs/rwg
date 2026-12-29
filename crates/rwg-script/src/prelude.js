@@ -137,6 +137,11 @@ class Element {
     return __rwg_children(this.nid).map(__rwg_makeElement).filter(Boolean);
   }
   get firstElementChild() { return __rwg_makeElement(__rwg_firstElementChild(this.nid)); }
+  get lastElementChild() { return __rwg_makeElement(__rwg_related(this.nid, "last")); }
+  get nextElementSibling() { return __rwg_makeElement(__rwg_related(this.nid, "next")); }
+  get previousElementSibling() { return __rwg_makeElement(__rwg_related(this.nid, "previous")); }
+  get childElementCount() { return __rwg_metric(this.nid, "children"); }
+  get isConnected() { return !!__rwg_metric(this.nid, "connected"); }
 
   get textContent()  { return __rwg_text(this.nid); }
   set textContent(v) { __rwg_setText(this.nid, String(v)); }
@@ -151,6 +156,43 @@ class Element {
   setAttribute(name, v) { __rwg_setAttr(this.nid, String(name), String(v)); }
   removeAttribute(name) { __rwg_removeAttr(this.nid, String(name)); }
   hasAttribute(name)    { return this.getAttribute(name) != null; }
+  getAttributeNames()   { return __rwg_attrNames(this.nid); }
+  toggleAttribute(name, force) {
+    name = String(name);
+    const present = this.hasAttribute(name);
+    const on = force === undefined ? !present : !!force;
+    if (on !== present) {
+      if (on) this.setAttribute(name, "");
+      else this.removeAttribute(name);
+    }
+    return on;
+  }
+  get hidden() { return this.hasAttribute("hidden"); }
+  set hidden(v) { this.toggleAttribute("hidden", !!v); }
+  get disabled() { return this.hasAttribute("disabled"); }
+  set disabled(v) { this.toggleAttribute("disabled", !!v); }
+  get readOnly() { return this.hasAttribute("readonly"); }
+  set readOnly(v) { this.toggleAttribute("readonly", !!v); }
+  get tabIndex() { return __rwg_metric(this.nid, "tabIndex"); }
+  set tabIndex(v) { this.setAttribute("tabindex", v | 0); }
+  get title() { return this.getAttribute("title") ?? ""; }
+  set title(v) { this.setAttribute("title", v); }
+  get name() { return this.getAttribute("name") ?? ""; }
+  set name(v) {
+    // A JSX component can keep a local name (including in detached()
+    // after its host node is gone). Its inputs are not DOM attributes.
+    if (__rwgJsxComponents.has(this.nid)) {
+      Object.defineProperty(this, "name", { value: v, writable: true, enumerable: true, configurable: true });
+    } else this.setAttribute("name", v);
+  }
+  get placeholder() { return this.getAttribute("placeholder") ?? ""; }
+  set placeholder(v) { this.setAttribute("placeholder", v); }
+  get src() { return __rwg_sourceURL(this.nid) || this.getAttribute("src") || ""; }
+  set src(v) { this.setAttribute("src", v); }
+  get currentSrc() { return __rwg_sourceURL(this.nid); }
+  get naturalWidth() { return __rwg_metric(this.nid, "naturalWidth"); }
+  get naturalHeight() { return __rwg_metric(this.nid, "naturalHeight"); }
+  get complete() { return !!__rwg_metric(this.nid, "complete"); }
 
   get classList() {
     const nid = this.nid;
@@ -351,6 +393,15 @@ class Element {
   }
   get offsetWidth()  { return Math.round(__rwg_clientRect(this.nid)[2] || 0); }
   get offsetHeight() { return Math.round(__rwg_clientRect(this.nid)[3] || 0); }
+  get offsetParent() { return __rwg_makeElement(__rwg_related(this.nid, "offsetParent")); }
+  get offsetLeft() { return Math.round(__rwg_metric(this.nid, "offsetLeft")); }
+  get offsetTop() { return Math.round(__rwg_metric(this.nid, "offsetTop")); }
+  get clientWidth() { return Math.round(__rwg_metric(this.nid, "clientWidth")); }
+  get clientHeight() { return Math.round(__rwg_metric(this.nid, "clientHeight")); }
+  get clientTop() { return Math.round(__rwg_metric(this.nid, "clientTop")); }
+  get clientLeft() { return Math.round(__rwg_metric(this.nid, "clientLeft")); }
+  get scrollWidth() { return Math.round(__rwg_metric(this.nid, "scrollWidth")); }
+  get scrollHeight() { return Math.round(__rwg_metric(this.nid, "scrollHeight")); }
   // `data-*` attributes by camelCase name (ADR-0163)
   get dataset() {
     return __rwgViews.get(this, "dataset", __rwgDataset);
@@ -1075,6 +1126,8 @@ globalThis.__rwgModifierState = function (name) {
 
 const document = {
   get readyState() { return __rwg_documentReady(); },
+  get baseURI() { return __rwg_sourceURL(0); },
+  elementFromPoint(x, y) { return __rwg_makeElement(__rwg_elementFromPoint(Number(x), Number(y))); },
   startViewTransition(update, opts) { return __rwg_viewTransition(0, update, opts); },
   get documentElement() { return __rwg_makeElement(__rwg_documentElement()); },
   // what the window shows (ADR-0216)
@@ -1106,6 +1159,12 @@ globalThis.$$ = sel => document.querySelectorAll(sel);
 
 const window = globalThis;
 window.window = window;
+Object.defineProperties(window, {
+  innerWidth:  { configurable: true, get: () => Math.round(__rwg_metric(0, "innerWidth")) },
+  innerHeight: { configurable: true, get: () => Math.round(__rwg_metric(0, "innerHeight")) },
+  scrollX: { configurable: true, get: () => __rwg_scrollPos(0)[0] },
+  scrollY: { configurable: true, get: () => __rwg_scrollPos(0)[1] },
+});
 
 // window-level events (ADR-0034): the outermost propagation stop, one step
 // above the document node. Same __regs identity bookkeeping as Element, keyed
@@ -1539,7 +1598,9 @@ function __rwgDelegatedTarget(scope, event, selector) {
 
 function __rwgWireHandlers(inst) {
   const seen = new Set();
-  for (let p = inst; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
+  // Only component classes declare handlers. Enumerating the built-in
+  // DOM surface for every mount makes its cost grow with each new API.
+  for (let p = inst; p && p !== Element.prototype && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
     for (const name of Object.getOwnPropertyNames(p)) {
       // Keep the full whitespace grammar below; most DOM/instance names
       // cannot be declarative handlers and need no regex or seen entry.

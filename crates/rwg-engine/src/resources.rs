@@ -416,6 +416,16 @@ impl ResourceCache {
         self.entry(doc, url, shared, Usage::Data).state.clone()
     }
 
+    /// Look only at the decoder result. Reading a DOM property must not
+    /// subscribe to a URL, start a load or prolong the life of a cache entry.
+    pub(crate) fn image_size(&self, url: &Url) -> Option<(u32, u32)> {
+        let entry = self.entries.get(url)?;
+        match (&entry.state, &entry.image) {
+            (ResourceState::Failed(_), _) | (_, Some(ImageEntry::Failed)) => Some((0, 0)),
+            (_, image) => image.as_ref()?.size(),
+        }
+    }
+
     /// A cache miss never runs a decoder on the UI thread.
     pub(crate) fn image(
         &mut self,

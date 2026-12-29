@@ -22,6 +22,8 @@ use rwg_value::Value;
 
 use crate::{DocInner, node_to_u64, u64_to_node};
 
+mod metrics;
+
 pub struct EngineHost {
     inner: Rc<RefCell<DocInner>>,
     dirty: Rc<Cell<bool>>,
@@ -678,6 +680,46 @@ impl BindingHost for EngineHost {
         Some([b.x as f64, b.y as f64, b.w as f64, b.h as f64])
     }
 
+    fn dom_metric(&mut self, node: u64, name: &str) -> f64 {
+        self.inner.borrow().dom_metric(node, name)
+    }
+
+    fn related_element(&mut self, node: u64, name: &str) -> u64 {
+        self.inner
+            .borrow()
+            .related_element(u64_to_node(node), name)
+            .map_or(0, node_to_u64)
+    }
+
+    fn element_from_point(&mut self, x: f64, y: f64) -> u64 {
+        let d = self.inner.borrow();
+        let p = rwg_geom::Point::new(x as f32, y as f32);
+        if !p.is_finite() || p.x < 0. || p.y < 0. || p.x >= d.viewport.w || p.y >= d.viewport.h {
+            return 0;
+        }
+        d.hit_viewport(p)
+            .and_then(|n| {
+                std::iter::once(n)
+                    .chain(d.dom.ancestors(n))
+                    .find(|&id| d.dom.node(id).is_element())
+            })
+            .map_or(0, node_to_u64)
+    }
+
+    fn source_url(&mut self, node: u64) -> String {
+        let d = self.inner.borrow();
+        if node == 0 {
+            return d
+                .base_url
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
+        }
+        d.source_url(u64_to_node(node))
+            .map(String::from)
+            .unwrap_or_default()
+    }
+
     fn computed_style(&mut self, node: u64, name: &str) -> Option<String> {
         let d = self.inner.borrow();
         let n = u64_to_node(node);
@@ -686,14 +728,14 @@ impl BindingHost for EngineHost {
 
     fn scroll_pos(&mut self, node: u64) -> (f64, f64) {
         let d = self.inner.borrow();
-        let n = if node == 0 { d.root } else { u64_to_node(node) };
+        let n = d.script_scroller(node);
         let p = d.scroll_at(n);
         (p.x as f64, p.y as f64)
     }
 
     fn scroll(&mut self, node: u64, x: f64, y: f64, by: bool, behavior: &str) {
         let mut d = self.inner.borrow_mut();
-        let n = if node == 0 { d.root } else { u64_to_node(node) };
+        let n = d.script_scroller(node);
         let cur = d.scroll_at(n);
         let (dx, dy) = if by {
             (x as f32, y as f32)
