@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-accesskit-windows"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "accesskit",
  "accesskit_consumer",

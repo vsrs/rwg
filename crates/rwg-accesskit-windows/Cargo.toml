@@ -6,7 +6,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "rwg-accesskit-windows"
-version = "0.35.2"
+version = "0.35.3"
 authors = ["The AccessKit contributors"]
 description = "AccessKit's Windows adapter, with access keys and keyboard shortcuts, for rwg"
 readme = "README.md"

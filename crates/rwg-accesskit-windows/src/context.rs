@@ -22,7 +22,7 @@ pub(crate) trait ActionHandlerNoMut {
     }
     #[cfg(feature = "vtree")]
     fn tree_action(&self, _request: crate::TreeRequest) {}
-    #[cfg(feature = "tree")]
+    #[cfg(feature = "vtree")]
     fn tree_error(&self, _message: String) {}
     #[cfg(feature = "table")]
     fn supports_table_actions(&self) -> bool {
@@ -51,6 +51,7 @@ impl<H: crate::TreeActionHandler + Send> ActionHandlerNoMut for TreeActionHandle
     fn tree_action(&self, request: crate::TreeRequest) {
         self.0.lock().unwrap().tree_action(request);
     }
+    #[cfg(feature = "vtree")]
     fn tree_error(&self, message: String) {
         self.0.lock().unwrap().tree_error(message);
     }
@@ -76,6 +77,7 @@ impl<H: crate::TreeActionHandler + crate::TableActionHandler + Send> ActionHandl
     fn tree_action(&self, request: crate::TreeRequest) {
         self.0.lock().unwrap().tree_action(request);
     }
+    #[cfg(feature = "vtree")]
     fn tree_error(&self, message: String) {
         self.0.lock().unwrap().tree_error(message);
     }
