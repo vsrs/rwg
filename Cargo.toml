@@ -116,7 +116,7 @@ rwg-layout = { path = "crates/rwg-layout", version = "=0.1.2", default-features 
 rwg-mac = { path = "crates/rwg-mac", version = "=0.1.2" }
 rwg-paint = { path = "crates/rwg-paint", version = "=0.1.2", default-features = false }
 rwg-resources = { path = "crates/rwg-resources", version = "=0.1.2", default-features = false }
-rwg-rquickjs = { path = "crates/rwg-rquickjs", version = "=0.14.0" }
+rwg-rquickjs = { path = "crates/rwg-rquickjs", version = "=0.14.1" }
 rwg-script = { path = "crates/rwg-script", version = "=0.1.2" }
 rwg-script-macros = { path = "crates/rwg-script-macros", version = "=0.1.2" }
 rwg-text = { path = "crates/rwg-text", version = "=0.1.2" }

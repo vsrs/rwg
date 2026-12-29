@@ -275,18 +275,37 @@ fn rehearse(
         sh.copy_file(file, dest)?;
     }
     let _cwd = sh.push_dir(&dir);
-    cmd!(
+    // Publishing skips existing forks. Rehearse with those exact crates.io
+    // archives too, or a new API in an unversioned local edit can hide a
+    // broken consumer build.
+    let mut existing = BTreeMap::new();
+    let mut package = cmd!(
         sh,
         "cargo publish --workspace --registry crates-io --dry-run --no-verify --target-dir target"
-    )
-    .run()?;
+    );
+    for name in FORKS {
+        let manifest: DocumentMut = sh.read_file(format!("crates/{name}/Cargo.toml"))?.parse()?;
+        let version = manifest["package"]["version"]
+            .as_str()
+            .ok_or("Missing fork version")?;
+        if published(sh, name, version)? {
+            eprintln!("Using {name} {version} from crates.io");
+            existing.insert(name.to_owned(), version.to_owned());
+            package = package.arg("--exclude").arg(name);
+        }
+    }
+    package.run()?;
     let registry = dir.join("target/package/tmp-registry");
-    let packages = prepare_registry(sh, &registry)?;
+    let packages = prepare_registry(sh, &registry, existing)?;
     check_consumer(sh, &dir, adapter, target, skip_consumer_build)?;
     Ok(packages)
 }
 
-fn prepare_registry(sh: &Shell, registry: &Path) -> Result<BTreeMap<String, String>> {
+fn prepare_registry(
+    sh: &Shell,
+    registry: &Path,
+    existing: BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
     let mut pending = vec![registry.join("index")];
     let mut packages = BTreeMap::new();
     let mut entries = Vec::new();
@@ -303,7 +322,8 @@ fn prepare_registry(sh: &Shell, registry: &Path) -> Result<BTreeMap<String, Stri
             entries.push((path, entry));
         }
     }
-    // Redirect only internal dependencies to the temporary registry.
+    // Check pins for both sources, but redirect only the staged packages.
+    packages.extend(existing.clone());
     for (path, mut entry) in entries {
         for dep in entry["deps"]
             .as_array_mut()
@@ -321,7 +341,9 @@ fn prepare_registry(sh: &Shell, registry: &Path) -> Result<BTreeMap<String, Stri
                     )
                     .into());
                 }
-                dep["registry"] = Value::Null;
+                if !existing.contains_key(name) {
+                    dep["registry"] = Value::Null;
+                }
             }
         }
         sh.write_file(path, format!("{entry}\n"))?;
@@ -453,6 +475,35 @@ mod tests {
             .chain(["rwg", "rwg-geom", "rwg-layout"])
             .map(|name| (name.to_owned(), "0.1.0".to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn rehearsal_uses_published_forks_and_checks_their_pins() -> Result<()> {
+        let sh = Shell::new()?;
+        let temp = sh.create_temp_dir()?;
+        let index = sh.create_dir(temp.path().join("index"))?;
+        let path = index.join("compiler");
+        sh.write_file(
+            &path,
+            r#"{"name":"rwg-js-compiler","vers":"0.1.2","deps":[
+            {"name":"rwg-rquickjs","req":"=0.14.0","registry":"crates.io"},
+            {"name":"rwg-value","req":"=0.1.2","registry":"crates.io"}
+        ]}"#,
+        )?;
+        sh.write_file(
+            index.join("value"),
+            r#"{"name":"rwg-value","vers":"0.1.2","deps":[]}"#,
+        )?;
+        let forks =
+            |version: &str| BTreeMap::from([("rwg-rquickjs".to_owned(), version.to_owned())]);
+        let packages = prepare_registry(&sh, temp.path(), forks("0.14.0"))?;
+        assert_eq!(packages["rwg-rquickjs"], "0.14.0");
+        let entry: Value = serde_json::from_str(&sh.read_file(&path)?)?;
+        assert_eq!(entry["deps"][0]["registry"], "crates.io");
+        assert_eq!(entry["deps"][1]["registry"], Value::Null);
+        let error = prepare_registry(&sh, temp.path(), forks("0.14.1")).unwrap_err();
+        assert!(error.to_string().contains("rwg-rquickjs pinned to =0.14.1"));
+        Ok(())
     }
 
     #[test]

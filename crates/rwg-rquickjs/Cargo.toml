@@ -7,7 +7,7 @@
 [package]
 edition = "2021"
 name = "rwg-rquickjs"
-version = "0.14.0"
+version = "0.14.1"
 authors = [
     "Mees Delzenne <mees.delzenne@gmail.com>",
     "K. <kayo@illumium.org>",

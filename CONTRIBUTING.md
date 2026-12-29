@@ -56,10 +56,16 @@ cargo xtask release
 cargo xtask release --dry-run
 ```
 
-Every run stages the four forks alongside the workspace crates so Cargo
-can resolve unpublished versions. By default, it builds the README example from the
-resulting local registry, checks the optional macros and builds the other
-platform's AccessKit adapter. Keep internal version requirements exact.
+Every run uses `curl` to check the four fork versions in the crates.io
+index. Cargo takes published versions from crates.io and stages unpublished
+forks alongside the workspace crates in a temporary registry. By default,
+the rehearsal builds the README example, checks the optional macros and
+builds the other platform's AccessKit adapter.
+
+When changing a published fork, bump its package version and update the
+exact dependency requirement and lockfiles. A local path build can see
+new APIs that the published version lacks. Run the full rehearsal before
+publishing.
 
 To publish, authenticate with crates.io, start with a clean checkout and
 pass the exact workspace version.

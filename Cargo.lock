@@ -2393,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-rquickjs"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "hashbrown",
  "relative-path",
