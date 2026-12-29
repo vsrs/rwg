@@ -335,7 +335,7 @@ impl Session {
         let display = egl::Display::new(&conn)?;
         // Validate EGL before handing any documents to the platform.
         let wl = compositor.create_surface(&qh);
-        let target = egl::Target::new(display.clone(), &wl, 1, 1)?;
+        let target = egl::Target::probe(display.clone(), &wl)?;
         let (ping, source) = make_ping().map_err(err)?;
         handle.insert_source(source, |_, _, _| {}).map_err(err)?;
         let host = Rc::new(Host {

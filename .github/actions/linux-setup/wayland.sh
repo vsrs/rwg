@@ -12,5 +12,7 @@ for i in {1..100}; do
     sleep 0.1
 done
 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+cargo test --locked -p rwg-linux --no-default-features --features wayland --lib \
+    first_swap_attaches_the_configured_buffer -- --ignored
 RWG_BACKEND=wayland cargo test --locked -p rwg-linux --no-default-features --features wayland --test wayland
 RWG_BACKEND=auto RWG_LIVE_WAYLAND=1 cargo test --locked -p rwg-linux --test wayland
