@@ -1,11 +1,11 @@
 ---
 title: Platform support
-description: Choose what to verify in a headless document and what needs a native window on Windows, macOS or experimental Linux X11.
+description: Choose what to verify in a headless document and what needs a native window on Windows, macOS or Linux with X11 or Wayland.
 ---
 
 The same HTML, CSS and application logic can run in a [Document](/concepts/documents-and-host/) on all three platforms. Use a headless document for fast checks and the target operating system for the final interaction and appearance.
 
-[Linux support is experimental](#linux-x11-experimental). The Linux column covers X11, including applications running through XWayland.
+Linux support is experimental. The Linux column covers [X11](#linux-x11-experimental), including XWayland. See [native Wayland](#native-wayland-experimental) for clipboard, drag and drop and desktop integration.
 
 <div class="platform-comparison">
 
@@ -34,9 +34,23 @@ To try the X11 host, [install the Linux prerequisites](/getting-started/installa
 RWG_BACKEND=x11 cargo run -p rwg-example-hello
 ```
 
-X11 needs desktop OpenGL 3.3 through GLX. On a Wayland desktop, XWayland can provide the X11 display. Native Wayland uses EGL and is still under development. It supports windows, input and text clipboard operations, with fewer desktop services than X11.
+X11 needs desktop OpenGL 3.3 through GLX. On a Wayland desktop, XWayland can provide the X11 display.
 
-### Choosing a Linux backend
+## Native Wayland (experimental)
+
+To try native Wayland without XWayland, run the example in a Wayland session with desktop OpenGL 3.3 through EGL.
+
+```sh
+RWG_BACKEND=wayland cargo run -p rwg-example-hello
+```
+
+The host supports pointer input, keyboard repeat and Compose. For a plain window title, rwg asks the compositor for decorations and draws a title bar if the compositor declines. Use X11 for XIM, AT-SPI, file pickers and GLX snapshots.
+
+- **Clipboard.** Copy and paste text directly. With `data-object`, use `DataObject::from_clipboard()` to list MIME types and read the selected format while the offer is current. Each external read has a two-second timeout and a 64 MiB limit. Writes are text-only.
+- **Notifications.** With `clipboard-watch`, the compositor reports offers while the application has keyboard focus. It can offer the same content again when focus returns. Reacquire the clipboard object after a change.
+- **Drag and drop.** With `system-drag-drop`, [send and receive Copy drags](/native/drag-and-drop/#the-drop-pipeline) between windows and applications. Local values stay inside rwg.
+
+## Choosing a Linux backend
 
 The default build includes both `x11` and `wayland`. Set `RWG_BACKEND` in the shell that starts your application to choose between them.
 
@@ -50,10 +64,10 @@ Fallback applies while connecting to the display and creating the first graphics
 
 ### What to test on your desktop
 
-CI runs X11 tests on Ubuntu 22.04 and 26.04 using Xvfb, Openbox and software OpenGL. Check your application's input method, display scaling and window decorations on the desktops you support.
+CI runs native Wayland tests under Weston and X11 tests on Ubuntu 22.04 and 26.04 using Xvfb, Openbox and software OpenGL. Check your application's input method, display scaling and window decorations on the desktops you support.
 
-- **File pickers** need the session D-Bus, `xdg-desktop-portal` and a portal backend for your desktop. The picker returns local paths only.
-- **Clipboard notifications** require the opt-in `clipboard-watch` feature. Without XFixes, polling can miss repeated copies from the same owner.
+- **X11 file pickers** need the session D-Bus, `xdg-desktop-portal` and a portal backend for your desktop. The picker returns local paths only.
+- **X11 clipboard notifications** require the opt-in `clipboard-watch` feature. Without XFixes, polling can miss repeated copies from the same owner.
 - **Desktop preferences** such as the GNOME color scheme and caret blink settings depend on GIO support at build time and the settings available at runtime.
 
 ## Check one interaction on each host

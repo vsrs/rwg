@@ -90,8 +90,8 @@ local and system formats in the same request.
 | `data` | rwg windows on the same UI thread | A local value delivered on `drop`. Objects, arrays, `ArrayBuffer` and `Uint8Array` contents are copied. |
 | `preview` | Same local receivers | Optional metadata for deciding whether to accept `data`. |
 | `text` | Native targets | A string offered as Unicode text. |
-| `html` | Native targets | An HTML fragment in `HTML Format` on Windows, `public.html` on macOS or `text/html` on X11. |
-| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP` on Windows, file URLs on macOS or `text/uri-list` on X11. |
+| `html` | Native targets | An HTML fragment in `HTML Format` on Windows, `public.html` on macOS or `text/html` on X11 and Wayland. |
+| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP` on Windows, file URLs on macOS or `text/uri-list` on X11 and Wayland. |
 
 For example, add `text` to let a text editor receive the note's title while
 the ID stays in rwg. Use this handler in place of the source handler above.
@@ -222,11 +222,17 @@ from its items on demand. For example, `object.set_bytes("org.example.note",
 &[1, 2, 3])?` adds a custom type. Text, HTML and custom bytes share the
 first item with the first file URL. Each additional file gets its own item.
 
-On Linux X11, rwg sends and receives Copy drags through XDND versions 3
-through 5. Use `set_bytes` with a MIME type for a custom representation.
+On Linux, use `set_bytes` with a MIME type for a custom representation.
 The file handler accepts local file URLs, with at most 4096 paths and
-4 MiB per list. Native Wayland does not offer XDND. On a Wayland desktop
-you can run the application through [XWayland](/getting-started/platforms/#linux-x11-experimental).
+4 MiB per list. X11 sends and receives Copy drags through XDND versions 3
+through 5.
+
+[Native Wayland](/getting-started/platforms/#native-wayland-experimental)
+also supports Copy in both directions. Starting a drag requires a left
+button press and version 3 of the Wayland data device. rwg copies up to
+64 MiB across all outgoing public formats before the drag starts. Local
+values stay in the application. On receipt, read external bytes in
+`DropHandler::read` while the offer is valid.
 
 ## The drop pipeline
 
