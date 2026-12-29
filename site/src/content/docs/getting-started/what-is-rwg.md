@@ -65,7 +65,7 @@ Every rwg application follows the same basic structure:
 |---|---|
 | Windows | Win32, Direct2D / DirectWrite - the most mature host |
 | macOS | AppKit, CoreGraphics / CoreText - a newer host with the same core feature set |
-| Linux (X11) | [Experimental support](/getting-started/platforms/#linux-x11-experimental) on X11 and XWayland. [Build from source](/getting-started/installation/#linux-source-checkout). |
+| Linux (X11) | [Experimental support](/getting-started/platforms/#linux-x11-experimental) on X11 and XWayland. [Linux setup](/getting-started/installation/#prerequisites). |
 | Embedded | Under development, not yet publicly available |
 
 You can use the same markup and application logic on all three desktop platforms. The hosts support IME input, RTL and bidirectional text, and custom title bars. Accessibility uses UI Automation on Windows, VoiceOver on macOS and AT-SPI on Linux. See [platform support](/getting-started/platforms/) for differences in window decorations, file pickers and drag and drop.

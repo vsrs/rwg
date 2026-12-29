@@ -116,6 +116,7 @@ The `system-dialogs` Cargo feature (on by default) enables native file and folde
 
 - Windows uses `IFileOpenDialog` and `IFileSaveDialog`, owned by the calling window.
 - macOS uses `NSOpenPanel` and `NSSavePanel`. Async calls open a sheet attached to the calling window. Synchronous calls open an application-modal panel.
+- Linux X11 uses the FileChooser portal on the session D-Bus. Install GIO headers before building and make sure GIO, `xdg-desktop-portal` and a desktop portal backend are available at runtime. Choose the async methods to keep the window responsive. Only local paths are accepted. Native Wayland does not provide these pickers.
 
 ### From JavaScript
 

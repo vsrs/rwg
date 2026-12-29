@@ -28,7 +28,7 @@ The default Cargo features include all three platform selections. Cargo builds t
 
 ## Linux X11 (experimental)
 
-To try the X11 host, [install the Linux prerequisites](/getting-started/installation/#prerequisites) and [check out the source](/getting-started/installation/#linux-source-checkout). Run the following command from the repository root in a desktop session with `DISPLAY` set. The example opens a window with a click counter and a scrollable list.
+To try the X11 host, [install the Linux prerequisites](/getting-started/installation/#prerequisites) and [create your first window](/getting-started/first-window/). To run the bundled example instead, use the following command from the [repository](https://github.com/vsrs/rwg) root in a desktop session with `DISPLAY` set. The example opens a window with a click counter and a scrollable list.
 
 ```sh
 RWG_BACKEND=x11 cargo run -p rwg-example-hello

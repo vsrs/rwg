@@ -17,8 +17,10 @@ cargo doc --workspace --no-deps
 cargo run -p xtask -- check-features
 ```
 
-The [CI workflow](.github/workflows/ci.yml) lists portable packages
-tested headlessly on Linux. For [site](site/README.md) changes, test its
+On Linux, follow the [X11 setup guide](crates/rwg-linux/README.md). The
+[CI workflow](.github/workflows/ci.yml) runs workspace tests, doctests and
+live X11 checks on Ubuntu 22.04 and 26.04 with Xvfb and Openbox.
+For [site](site/README.md) changes, test its
 separate example workspace and build the documentation.
 
 ## Performance
@@ -63,7 +65,7 @@ To publish, authenticate with crates.io, start with a clean checkout and
 pass the exact workspace version.
 
 ```sh
-cargo xtask release --publish 0.1.1
+cargo xtask release --publish 0.1.2
 ```
 
 After the rehearsal, xtask uses `curl` to check the crates.io index and
@@ -90,7 +92,7 @@ If the full rehearsal already passed, you can skip the README build and
 the optional feature check on subsequent runs.
 
 ```sh
-cargo xtask release --publish 0.1.1 --skip-consumer-build
+cargo xtask release --publish 0.1.2 --skip-consumer-build
 ```
 
 `--skip-consumer-build` also works with `--dry-run`. Packaging, exact

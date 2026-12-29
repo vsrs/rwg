@@ -4,6 +4,6 @@ export const siteOrigin = 'https://rwg.rs';
 // Pages reference them as {{rwgVersion}} / {{contactEmail}} placeholders,
 // substituted at build time (see plugins/remark-placeholders.mjs).
 export const siteConfig = {
-  rwgVersion: '0.1.0',
+  rwgVersion: '0.1.2',
   contactEmail: 'vit@conrlab.com',
 };

@@ -20,23 +20,12 @@ The finished project is `site/examples/hello` in the repository - you can run it
 
 ## 1. Create the project
 
-On Linux, follow the [X11 installation instructions](/getting-started/installation/#prerequisites) and [check out the source](/getting-started/installation/#linux-source-checkout) first. Create `hello-rwg` next to the `rwg` checkout.
+Install the [prerequisites for your platform](/getting-started/installation/#prerequisites), then create the application and add rwg.
 
 ```sh
 cargo new hello-rwg
 cd hello-rwg
-```
-
-On Windows or macOS, add the published crate.
-
-```sh
-cargo add rwg
-```
-
-On Linux, add the checkout with experimental X11 support.
-
-```sh
-cargo add rwg --path ../rwg/crates/rwg
+cargo add rwg@{{rwgVersion}}
 ```
 
 ## 2. The Rust host

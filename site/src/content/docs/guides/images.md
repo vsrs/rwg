@@ -15,6 +15,12 @@ Images load through the resource pipeline ([resources](/native/resources/)) and 
 - **In a line of text** an image is an atomic inline box - it wraps whole and aligns by `vertical-align`.
 - **Paint** stretches the image into its content box (`object-fit: fill` behavior; other `object-fit` values are not implemented). No `<picture>` / `srcset` yet.
 
+### Image readiness
+
+Read [`naturalWidth` and `naturalHeight`](/script/dom-api/#images) for decoded pixel dimensions before CSS scaling. Both are zero until decoding succeeds. An empty source or a failed request can also set `complete` to true.
+
+Attach [`load` and `error` listeners](/script/events/#images) directly to the image before changing `src`. These events do not bubble. Cached images also deliver their events during a frame. Use `currentSrc` to inspect the resolved URL.
+
 ## CSS backgrounds
 
 ```css

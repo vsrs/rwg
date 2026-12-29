@@ -1467,7 +1467,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rwg"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-clipboard",
  "rwg-css",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-clipboard"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-css"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "byteyarn",
  "rustc-hash",
@@ -1533,11 +1533,11 @@ dependencies = [
 
 [[package]]
 name = "rwg-diagnostics"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "rwg-dom"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bitflags",
  "byteyarn",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "accesskit",
  "byteyarn",
@@ -1574,11 +1574,11 @@ dependencies = [
 
 [[package]]
 name = "rwg-geom"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "rwg-gfx"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-geom",
  "rwg-value",
@@ -1586,7 +1586,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-gl"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "glow",
  "lyon_tessellation",
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-image"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gif",
  "image",
@@ -1610,14 +1610,14 @@ dependencies = [
 
 [[package]]
 name = "rwg-immersive"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "rwg-js-compiler"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "globset",
  "rwg-rquickjs",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-layout"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-css",
  "rwg-dom",
@@ -1640,7 +1640,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-linux"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "accesskit_unix",
  "cc",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-linux-text"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cc",
  "pkg-config",
@@ -1676,7 +1676,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-mac"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-paint"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-css",
  "rwg-dom",
@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-resources"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "http",
  "url",
@@ -1739,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-script"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-diagnostics",
  "rwg-js-compiler",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "rwg-text"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -1767,11 +1767,11 @@ dependencies = [
 
 [[package]]
 name = "rwg-value"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "rwg-win"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rwg-accesskit-windows",
  "rwg-clipboard",

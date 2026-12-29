@@ -5,7 +5,7 @@ description: Independent primary and dropdown actions, command events, popup lif
 
 `<button type="split">` has two independent regions. The main area emits a
 normal `click`; the arrow opens the connected element whose ID is in `menu`.
-The supplied Windows and macOS hosts show that element in an owned popup
+The supplied Windows, macOS and Linux X11 hosts show that element in an owned popup
 window. This is an rwg control, styled and rendered by the engine.
 
 ```html

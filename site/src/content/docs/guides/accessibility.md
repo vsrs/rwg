@@ -3,7 +3,7 @@ title: Accessibility
 description: Accessibility in rwg - the accesskit tree, screen readers, access keys, roles, and what to do in your pages.
 ---
 
-With the `a11y` feature (on by default), every document publishes an **accessibility tree** through [AccessKit](https://accesskit.dev): UI Automation on Windows, VoiceOver on macOS. Screen readers read and drive your interface through it. This page is what you get for free and what you still owe your users.
+With the `a11y` feature (on by default), every document publishes an **accessibility tree** through [AccessKit](https://accesskit.dev): UI Automation on Windows, VoiceOver on macOS and AT-SPI on Linux X11. Screen readers read and drive your interface through it. This page is what you get for free and what you still owe your users.
 
 ## What the engine provides
 
@@ -73,4 +73,4 @@ The engine can't invent meaning. Four habits cover most of it:
 
 ## Verifying
 
-Turn on Narrator (Windows, Win+Ctrl+Enter) or VoiceOver (macOS, Cmd+F5) and walk your app with the keyboard only. The tree answers what you built; the gaps are almost always missing names and div-buttons.
+On Linux X11, check that the accessibility bus is available in your desktop session. Start Orca on Linux, Narrator on Windows (Win+Ctrl+Enter) or VoiceOver on macOS (Cmd+F5) and walk your app with the keyboard only. The tree answers what you built; the gaps are almost always missing names and div-buttons.

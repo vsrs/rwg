@@ -90,8 +90,8 @@ local and system formats in the same request.
 | `data` | rwg windows on the same UI thread | A local value delivered on `drop`. Objects, arrays, `ArrayBuffer` and `Uint8Array` contents are copied. |
 | `preview` | Same local receivers | Optional metadata for deciding whether to accept `data`. |
 | `text` | Native targets | A string offered as Unicode text. |
-| `html` | Native targets | An HTML fragment in `HTML Format` on Windows or `public.html` on macOS. |
-| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP` on Windows or file URLs on macOS. |
+| `html` | Native targets | An HTML fragment in `HTML Format` on Windows, `public.html` on macOS or `text/html` on X11. |
+| `files` | Native targets | An array of absolute paths to existing files or folders, offered as `CF_HDROP` on Windows, file URLs on macOS or `text/uri-list` on X11. |
 
 For example, add `text` to let a text editor receive the note's title while
 the ID stays in rwg. Use this handler in place of the source handler above.
@@ -209,7 +209,7 @@ For more control, choose how to supply the native data object.
 - `DataObject::empty()` creates a writable offer independent of the general
   clipboard. Add representations with `set_text`, `set_html`, `set_files`
   and `set_bytes`. Supply the full file list in one call.
-- `DataObject::new(native)` wraps an existing object. Use `native()` to
+- On Windows and macOS, `DataObject::new(native)` wraps an existing object. Use `native()` to
   borrow it and `formats()` to inspect its advertised types.
 
 On Windows, `native` is an `IDataObject`. Use a numeric clipboard format ID
@@ -221,6 +221,12 @@ and keep its contents valid until the session ends. AppKit requests data
 from its items on demand. For example, `object.set_bytes("org.example.note",
 &[1, 2, 3])?` adds a custom type. Text, HTML and custom bytes share the
 first item with the first file URL. Each additional file gets its own item.
+
+On Linux X11, rwg sends and receives Copy drags through XDND versions 3
+through 5. Use `set_bytes` with a MIME type for a custom representation.
+The file handler accepts local file URLs, with at most 4096 paths and
+4 MiB per list. Native Wayland does not offer XDND. On a Wayland desktop
+you can run the application through [XWayland](/getting-started/platforms/#linux-x11-experimental).
 
 ## The drop pipeline
 

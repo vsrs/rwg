@@ -17,7 +17,8 @@ To try this graph, choose **f(x) > Art > Envelopes**.
 
 Use Rust 1.98 or later. On Windows, install the MSVC Rust toolchain and
 Visual Studio Build Tools with Desktop development with C++. On macOS
-13 or later, install the Xcode Command Line Tools.
+13 or later, install the Xcode Command Line Tools. On Linux, install the
+[desktop libraries and fonts](crates/rwg-linux/README.md) first.
 
 ```sh
 git clone https://github.com/vsrs/rwg.git
@@ -26,7 +27,7 @@ cargo run -p rwg-example-hello
 ```
 
 The desktop hosts use Direct2D and DirectWrite on Windows, CoreGraphics and
-CoreText on macOS, and GLX, HarfBuzz and FreeType on Linux. See the
+CoreText on macOS, and OpenGL, HarfBuzz and FreeType on Linux. See the
 [Linux setup instructions](crates/rwg-linux/README.md) for Ubuntu packages,
 experimental Wayland support and X11 desktop integration.
 
@@ -42,7 +43,7 @@ experimental Wayland support and X11 desktop integration.
 ## Use rwg in an application
 
 ```sh
-cargo add rwg
+cargo add rwg@0.1.2
 ```
 
 ```rust

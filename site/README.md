@@ -19,7 +19,7 @@ npm run dev       # local preview on 127.0.0.1
 ```sh
 npm run check     # types and content
 npm run build     # Rust API, static site, internal links and sitemaps
-npm test          # Markdown imports, dependency tracking and canonical URLs
+npm test          # Markdown imports, canonical URLs, release and feature tables
 npm run verify    # npm test, npm run check and npm run build
 cargo test --manifest-path examples/Cargo.toml --workspace --all-targets
 ```
@@ -28,7 +28,8 @@ Starlight generates canonical links for the docs. The build exposes its
 URL list as `/sitemap.xml` and keeps the original `/sitemap-index.xml`
 and `/sitemap-0.xml` available. `npm run api` adds canonical links to
 rustdoc and writes `/sitemap-api.xml`. Redirects point to their target's
-canonical URL. Both sitemaps exclude redirects and the error page.
+canonical URL. Both sitemaps exclude redirects and the error page. The build moves the custom 404 page to
+`/404.html` for GitHub Pages.
 
 The build checks both lists against the HTML in `dist/` and checks that
 `robots.txt` advertises both sitemaps.
@@ -87,6 +88,10 @@ invalidate cached article HTML and refresh dependent articles in dev mode.
   them in pages as `{{rwgVersion}}` / `{{contactEmail}}` (works in prose,
   code blocks and link URLs); `plugins/remark-placeholders.mjs`
   substitutes them at build time. Never hardcode the version in a page.
+  When cutting a release, update the site package and lockfile, both
+  README installation commands and the workspace version together.
+  `npm test` reads Cargo metadata to verify the version, dependency
+  examples and default and optional feature tables.
 
 ## GitHub Pages
 

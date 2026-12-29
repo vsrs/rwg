@@ -3,11 +3,13 @@ title: "Frame pacing: VSync, Uncapped and Timer"
 description: Choose when a window prepares its next animation frame and compare Rust and JavaScript draw rates with the FPS example.
 ---
 
-For smooth [UI animation](/guides/animation/), start with **VSync**. To find out how much work your application can fit into a frame, try **Uncapped**. **Timer** gives you a baseline for comparison with applications that use rwg's default build.
+For smooth [UI animation](/guides/animation/), start with **VSync**. To find out how much work your application can fit into a frame, try **Uncapped**. **Timer** lets you compare those modes with a fixed 16 ms interval.
 
 ## Choose a clock for a window
 
-Without the [`vsync` feature](/getting-started/installation/#choosing-features), rwg uses a 16 ms timer for continuous animation. Enable the feature in `Cargo.toml` to make VSync the default for native windows.
+On Windows and macOS, without the [`vsync` feature](/getting-started/installation/#choosing-features), rwg uses a 16 ms timer for continuous animation. Enable the feature in `Cargo.toml` to make VSync the default on those hosts and expose `rwg::FramePacing` on all platforms.
+
+The Linux host always enables the engine's display clock. On X11, VSync uses X Present when the server and `libXpresent` support it. If Present is unavailable or a notification takes longer than 150 ms, the window switches to the 16 ms timer.
 
 ```toml
 [dependencies]
@@ -29,7 +31,7 @@ rwg::Window::builder()
 | `FramePacing::Uncapped` | As soon as the event loop and renderer can handle more work. This can use more CPU and GPU time than VSync. |
 | `FramePacing::Timer` | When the 16 ms timer fires. The OS can deliver a timer late, and its ticks can fall between display refreshes. |
 
-All three modes let an idle window sleep. Even in Uncapped mode, rwg stops requesting frames when the animation ends and the UI has no pending changes. If the display clock fails, rwg emits a diagnostic and switches to Timer.
+All three modes let an idle window sleep. Even in Uncapped mode, rwg stops requesting frames when the animation ends and the UI has no pending changes. Windows and macOS report a diagnostic when the display clock fails and the window switches to Timer.
 
 ## Read the FPS results
 

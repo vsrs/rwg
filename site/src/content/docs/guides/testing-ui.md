@@ -32,7 +32,7 @@ The same seams the window host uses are public: feed pointer and key input to th
 
 ## Snapshots: the rendered pixels
 
-When geometry isn't enough and you want the actual pixels, `rwg::win::snapshot(doc, size, scale)` renders a document off-screen (through the real Direct2D path, no window) and returns the image - for golden-image comparisons of components and pages. macOS has the same seam as `rwg::mac::snapshot`.
+When geometry isn't enough and you want the actual pixels, `rwg::win::snapshot(doc, size, scale)` renders a document off-screen (through the real Direct2D path, no window) and returns the image - for golden-image comparisons of components and pages. On macOS use `rwg::mac::snapshot`. On Linux, `rwg::linux::snapshot` needs the `x11` feature and an X display with GLX, even for an off-screen image. For CI, use Xvfb with software OpenGL or run the document checks above without a display.
 
 ## What headless doesn't cover
 

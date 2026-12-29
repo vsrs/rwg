@@ -147,7 +147,13 @@ window.on('clipboardchange', () => {
 In Rust, use `EventKind::ClipboardChange` with `Document::on_window` or
 `WindowBuilder::on_event`. Compare `rwg::clipboard::ClipboardVersion::current()`
 with a saved version before using a deferred clipboard offer. Multiple
-changes can share one notification on macOS.
+changes can share one notification on macOS. On X11, XFixes reports
+selection changes. Without it, rwg checks the clipboard owner every
+500 ms and can miss repeated copies from the same owner.
+
+To inspect the available formats, enable `data-object` (included by
+`system-drag-drop`) and call `rwg::clipboard::DataObject::from_clipboard()`.
+Use `formats()` to list the offer before requesting a representation.
 
 ### Tooltips
 
