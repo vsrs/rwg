@@ -49,6 +49,7 @@ for (const file of html) {
 for (const [url, target] of redirects) {
   if (!api.has(target)) throw new Error(`${url}: redirect to non-canonical API page ${target}`);
 }
+if (!ids.has(path.join(root, '404.html'))) throw new Error('Missing GitHub Pages error page');
 const robots = fs.readFileSync(path.join(root, 'robots.txt'), 'utf8').split(/\r?\n/);
 for (const [name, pages] of [['sitemap.xml', docs], ['sitemap-api.xml', api]]) {
   checkSitemap(name, fs.readFileSync(path.join(root, name), 'utf8'), pages);

@@ -1,4 +1,5 @@
-import { copyFile } from 'node:fs/promises';
+import { copyFile, rename } from 'node:fs/promises';
+import { unified } from '@astrojs/markdown-remark';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { siteConfig, siteOrigin } from './site.config.mjs';
@@ -13,11 +14,14 @@ export default defineConfig({
   trailingSlash: 'always',
   build: { format: 'directory' },
   markdown: {
-    remarkPlugins: [remarkCodeImports, [remarkPlaceholders, siteConfig]],
+    processor: unified({
+      remarkPlugins: [remarkCodeImports, [remarkPlaceholders, siteConfig]],
+    }),
   },
   integrations: [
     starlight({
       title: 'rwg',
+      disable404Route: true,
       description:
         'Learn rwg: desktop interfaces with HTML, CSS, and JavaScript, powered by Rust.',
       favicon: '/favicon.svg',
@@ -170,6 +174,8 @@ export default defineConfig({
         // Starlight writes one URL set plus an index. Keep both old URLs
         // working and expose the URL set directly at /sitemap.xml.
         'astro:build:done': async ({ dir }) => {
+          // GitHub Pages serves the custom error page from the site root.
+          await rename(new URL('404/index.html', dir), new URL('404.html', dir));
           await copyFile(new URL('sitemap-0.xml', dir), new URL('sitemap.xml', dir));
         },
       },
