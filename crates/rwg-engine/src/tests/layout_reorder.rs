@@ -333,3 +333,96 @@ fn native_insert_and_move_validate_siblings_and_preserve_identity() {
     assert!(!doc.move_child_before(rows, c, None));
     assert_eq!(doc.insert_element_before(rows, "div", Some(c)), None);
 }
+
+#[test]
+fn moves_only_invalidate_selectors_that_can_observe_the_order() {
+    for (selector, affected) in [
+        ("other:first-child, input + i", false),
+        (".row:first-child span", true),
+        ("#a:is(:first-child) b", true),
+        (".row:not(:where(:last-of-type)) span", true),
+        ("#b + .row b", true),
+        ("#a ~ div span", true),
+        (":nth-child(2) b", true),
+    ] {
+        let css = format!("{selector}{{color:red}}");
+        let mut docs = pair(&css, ROWS);
+        for doc in &mut docs {
+            move_first(doc, "#rows");
+        }
+        let d = &mut docs[0];
+        {
+            let mut inner = d.inner.borrow_mut();
+            inner.resolve_sibling_styles();
+            assert_eq!(inner.scan_dom_dirty().0, affected, "{selector}");
+        }
+        docs[1].inner.borrow_mut().needs_restyle = true;
+        for doc in &mut docs {
+            doc.pump(&mut CrudeText);
+        }
+        assert_eq!(docs[0].display_list(), docs[1].display_list(), "{selector}");
+    }
+}
+
+#[test]
+fn moves_keep_other_invalidations_and_check_both_parents() {
+    let mut docs = pair(
+        ".changed span{color:red} section:empty{height:60px}",
+        "<section><i id=only></i></section><main><div id=a><span>A</span></div><div id=b>B</div></main>",
+    );
+    for doc in &mut docs {
+        doc.set_attribute(doc.query("#a").unwrap(), "class", "changed");
+        move_first(doc, "main");
+    }
+    for phase in 0..2 {
+        if phase == 1 {
+            for doc in &mut docs {
+                let parent = doc.query("main").unwrap();
+                let only = doc.query("#only").unwrap();
+                doc.inner.borrow_mut().el_append_child(parent, only);
+            }
+        }
+        docs[1].inner.borrow_mut().needs_restyle = true;
+        for doc in &mut docs {
+            doc.pump(&mut CrudeText);
+        }
+        assert_eq!(docs[0].display_list(), docs[1].display_list());
+        let section = docs[0].query("section").unwrap();
+        assert_eq!(docs[0].box_of(section), docs[1].box_of(section));
+    }
+}
+
+#[test]
+fn sibling_moves_reconcile_native_selectors_outside_the_stylesheet() {
+    struct Marker;
+    impl Behavior for Marker {}
+    let [mut doc, _] = pair("", ROWS);
+    doc.attach_behavior(".row:first-child", |_| Marker).unwrap();
+    let a = doc.query("#a").unwrap();
+    let b = doc.query("#b").unwrap();
+    assert!(doc.inner.borrow().behaviors.contains_key(&a));
+    move_first(&mut doc, "#rows");
+    doc.pump(&mut CrudeText);
+    assert!(!doc.inner.borrow().behaviors.contains_key(&a));
+    assert!(doc.inner.borrow().behaviors.contains_key(&b));
+}
+
+#[test]
+fn filtered_siblings_preserve_positional_and_empty_matching() {
+    for selector in ["section:empty", ".row:only-child span", ".row + .row span"] {
+        let mut docs = pair(
+            &format!("{selector}{{background-color:red;height:30px}}"),
+            "<section><div class=row id=a>A</div><div class=row id=b><span>B</span></div></section>",
+        );
+        for name in ["#a", "#b"] {
+            for doc in &mut docs {
+                doc.remove(doc.query(name).unwrap());
+            }
+            docs[1].inner.borrow_mut().needs_restyle = true;
+            for doc in &mut docs {
+                doc.pump(&mut CrudeText);
+            }
+            assert_eq!(docs[0].display_list(), docs[1].display_list(), "{selector}");
+        }
+    }
+}

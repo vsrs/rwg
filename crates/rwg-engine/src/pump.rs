@@ -487,6 +487,7 @@ impl Document {
         {
             let mut d = self.inner.borrow_mut();
             let image_stamp = host::image_stamp();
+            d.resolve_sibling_styles();
             let (dr, dl, dp) = d.scan_dom_dirty();
             let scroll_dirty = std::mem::take(&mut d.scroll_dirty);
             // paint-only subtree invalidations (caret move / blink / value edit)

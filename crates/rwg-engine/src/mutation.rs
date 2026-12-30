@@ -476,30 +476,35 @@ impl DocInner {
     }
 
     pub(crate) fn el_append_child(&mut self, parent: NodeId, child: NodeId) {
-        self.picker_content_changed(parent);
-        self.picker_content_changed(child);
-        self.popup_structure_changed();
-        if self.dom.get(parent).is_none() || self.dom.get(child).is_none() {
+        self.el_insert_before(parent, child, None);
+    }
+
+    /// Check once after all moves and removals. Every other edit keeps its normal dirty
+    /// flags, including class changes made before or after a move.
+    pub(crate) fn resolve_sibling_styles(&mut self) {
+        if self.changed_siblings.is_empty() {
             return;
         }
-        // a move (re-parent), never a removal: `dom.append_child` detaches
-        // `child` first, and its behaviors / listeners / `__els` identity follow
-        // it - do **not** reap.
-        #[cfg(feature = "script")]
-        self.record_move(child, true);
-        let same_parent = self.dom.parent(child) == Some(parent);
-        self.dom.append_child(parent, child);
-        if same_parent && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT) {
-            self.layout_cache.get_mut().note_reorder(parent);
+        // Native selector rules are registered outside the CSS index.
+        let rules = !self.behavior_rules.is_empty() || host::has_behavior_rules();
+        for parent in self.changed_siblings.drain() {
+            if self.needs_restyle
+                || self
+                    .dom
+                    .get(parent)
+                    .is_none_or(|p| p.flags.contains(NodeFlags::RESTYLE_SUBTREE))
+            {
+                continue;
+            }
+            if rules
+                || self.dom.children(parent).any(|id| {
+                    self.dom.node(id).is_element()
+                        && self.stylist.may_depend_on_order(self.dom.cursor(id))
+                })
+            {
+                self.dom.mark_restyle_subtree(parent);
+            }
         }
-        #[cfg(feature = "script")]
-        self.record_move(child, false);
-        self.dom.mark_restyle_subtree(parent);
-        #[cfg(feature = "script")]
-        {
-            self.needs_component_rescan = true;
-        }
-        self.dirty_flag.set(true);
     }
 
     fn ordinary_child(&self, parent: NodeId, child: NodeId) -> bool {
@@ -527,17 +532,37 @@ impl DocInner {
         let reference = reference.filter(|&r| self.dom.parent(r) == Some(parent));
         #[cfg(feature = "script")]
         self.record_move(child, true);
-        let same_parent = self.dom.parent(child) == Some(parent);
+        let previous = self.dom.parent(child);
+        let reorder = previous == Some(parent)
+            && !self.dom.is_pseudo(child)
+            && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT);
+        let already_dirty = self
+            .dom
+            .node(child)
+            .flags
+            .contains(NodeFlags::RESTYLE_SUBTREE);
         self.dom.insert_before(parent, child, reference);
-        if same_parent && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT) {
+        if reorder {
             self.layout_cache.get_mut().note_reorder(parent);
+            self.changed_siblings.insert(parent);
+            // Dom conservatively marks a reparented child. Its ancestors
+            // did not change here. Never clear a pre-existing invalidation.
+            if !already_dirty {
+                self.dom.clear_flags(child, NodeFlags::RESTYLE_SUBTREE);
+            }
+        } else {
+            // Moving to a different parent also changes the position
+            // and :only-child state of siblings left behind.
+            if let Some(old) = previous {
+                self.dom.mark_restyle_subtree(old);
+            }
+            self.dom.mark_restyle_subtree(parent);
         }
         #[cfg(feature = "script")]
         self.record_move(child, false);
-        self.dom.mark_restyle_subtree(parent);
         #[cfg(feature = "script")]
         {
-            self.needs_component_rescan = true;
+            self.needs_component_rescan |= !reorder;
         }
         self.dirty_flag.set(true);
     }
@@ -551,7 +576,18 @@ impl DocInner {
         self.record_move(id, true);
         self.remove_dom_subtree(id);
         if let Some(p) = parent {
-            self.dom.mark_restyle_subtree(p);
+            // A surviving element proves :empty did not change. Check
+            // either end in constant time, even in a long removal batch.
+            let has_element = |id| self.dom.node(id).is_element();
+            if self.dom.get(p).is_some_and(|node| {
+                node.flags.contains(NodeFlags::IN_DOCUMENT)
+                    && (node.first_child.is_some_and(has_element)
+                        || node.last_child.is_some_and(has_element))
+            }) {
+                self.changed_siblings.insert(p);
+            } else {
+                self.dom.mark_restyle_subtree(p);
+            }
         }
         self.dirty_flag.set(true);
     }

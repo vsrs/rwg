@@ -123,6 +123,7 @@ pub struct Stylist {
     starting_rules: std::cell::OnceCell<bool>,
     /// Compound selector keys that can observe a hover transition.
     hover_keys: std::cell::OnceCell<Box<PseudoOwners>>,
+    order_keys: std::cell::OnceCell<Box<PseudoOwners>>,
     /// every named state a selector tests (`:name`, `:state(name)`),
     /// derived like the ones above (ADR-0133)
     used_states: std::cell::OnceCell<std::collections::HashSet<crate::state::State>>,
@@ -168,6 +169,7 @@ impl Stylist {
             keyframes: std::cell::OnceCell::new(),
             starting_rules: std::cell::OnceCell::new(),
             hover_keys: std::cell::OnceCell::new(),
+            order_keys: std::cell::OnceCell::new(),
             used_states: std::cell::OnceCell::new(),
             used_pseudos: std::cell::OnceCell::new(),
             pseudo_owners: std::cell::OnceCell::new(),
@@ -226,6 +228,7 @@ impl Stylist {
         self.keyframes = std::cell::OnceCell::new();
         self.starting_rules = std::cell::OnceCell::new();
         self.hover_keys.take();
+        self.order_keys.take();
         self.used_states = std::cell::OnceCell::new();
         self.used_pseudos = std::cell::OnceCell::new();
         self.pseudo_owners = std::cell::OnceCell::new();
@@ -309,6 +312,35 @@ impl Stylist {
             keys
         });
         keys.may_match(element)
+    }
+
+    /// Can an element changing sibling position affect any selector?
+    /// Include ancestor compounds (e.g. `li:first-child span`) and the
+    /// right side of every sibling link. The caller checks all siblings,
+    /// including the ones that stayed in place. Unknown keys match all.
+    pub fn may_depend_on_order(&self, element: impl ElementRef) -> bool {
+        self.order_keys
+            .get_or_init(|| {
+                let mut keys = Box::<PseudoOwners>::default();
+                for (_, sheet) in &self.sheets {
+                    for rule in &sheet.rules {
+                        for selector in &rule.selectors.0 {
+                            for (compound, link) in &selector.complex.parts {
+                                if compound_is_structural(compound)
+                                    || matches!(
+                                        link,
+                                        Some(Combinator::NextSibling | Combinator::LaterSibling)
+                                    )
+                                {
+                                    keys.add(Some(&compound.simples));
+                                }
+                            }
+                        }
+                    }
+                }
+                keys
+            })
+            .may_match(element)
     }
 
     /// Whether any loaded selector tests `state` (`:name` or
@@ -535,6 +567,7 @@ impl Stylist {
         self.keyframes = std::cell::OnceCell::new();
         self.starting_rules = std::cell::OnceCell::new();
         self.hover_keys.take();
+        self.order_keys.take();
         self.used_states = std::cell::OnceCell::new();
         self.used_pseudos = std::cell::OnceCell::new();
         self.pseudo_owners = std::cell::OnceCell::new();

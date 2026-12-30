@@ -300,6 +300,8 @@ pub struct DocInner {
     /// Prepared body layout across pure viewport changes. Geometry-input
     /// changes clear it; complex independent sublayouts keep the fresh path.
     layout_cache: RefCell<rwg_layout::LayoutCache>,
+    /// Moved or removed children awaiting one selector check per parent.
+    changed_siblings: rwg_dom::NodeSet,
     /// content-box (width, height) of every element with `container-type` set
     /// (ADR-0054), as of the *last completed* [`Self::relayout`] - the size
     /// `@container` rules and `cq*` length units resolve against. Only ever
@@ -650,6 +652,7 @@ impl DocInner {
             style_pool: StylePool::default(),
             layout: LayoutTree::default(),
             layout_cache: Default::default(),
+            changed_siblings: Default::default(),
             container_boxes: NodeMap::default(),
             container_dirty: false,
             scroll: NodeMap::default(),
@@ -931,6 +934,7 @@ impl DocInner {
         self.title_fallback = None;
         self.label_widths.clear();
         self.layout_cache.get_mut().reset();
+        self.changed_siblings.clear();
         *self.hit_bounds.get_mut() = None;
         self.dom = Dom::new();
         #[cfg(feature = "table")]
