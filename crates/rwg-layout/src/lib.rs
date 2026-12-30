@@ -506,7 +506,15 @@ where
     M: TextMeasure,
     C: Fn(DomId) -> Option<(f32, f32)> + Copy,
 {
-    let mut measure = text::PassText::new(&mut measure);
+    // A provider that opts out has no pass-local shapes. Let it handle
+    // measurements directly instead of probing both caches per text item.
+    let mut pass;
+    let measure: &mut dyn TextMeasure = if measure.cache_shaping() {
+        pass = text::PassText::new(&mut measure);
+        &mut pass
+    } else {
+        &mut measure
+    };
     #[cfg(feature = "frame-probe")]
     let started = std::time::Instant::now();
     let page = page_gutter_spec.is_some() && !positioned;
@@ -579,7 +587,7 @@ where
                     vp,
                     None,
                     container_box_of,
-                    &mut measure,
+                    measure,
                     &mut taffy,
                     &calcs,
                     &rcs,
@@ -614,7 +622,7 @@ where
                             vp,
                             None,
                             container_box_of,
-                            &mut measure,
+                            measure,
                             &mut taffy,
                             &calcs,
                             &rcs,
@@ -789,7 +797,7 @@ where
         // `overlay` (ADR-0088): the bar never takes room - one solve at the
         // full width, the bar drawn over the content
         None | Some((_, _, Mode::Overlay)) => {
-            run_layout(taffy, &mut measure, avail_of(vp.w, cur_h));
+            run_layout(taffy, measure, avail_of(vp.w, cur_h));
         }
         // `stable`: the room is always there - one solve, and no reflow
         // when the page starts or stops overflowing
@@ -800,7 +808,7 @@ where
             }
             page_gutter = g;
             cur_w = vp.w - if both { 2.0 * g } else { g };
-            run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+            run_layout(taffy, measure, avail_of(cur_w, cur_h));
         }
         // the last layout reserved it, or `predict` guesses it will be
         // needed: start there, as browsers do - one solve while the page
@@ -811,7 +819,7 @@ where
                 || mode == Mode::Predict
                 || (page && text_key.is_some() && taffy.column_gaps_overflow(root_node, cur_h)) =>
         {
-            run_layout(taffy, &mut measure, avail_of(vp.w - g, cur_h));
+            run_layout(taffy, measure, avail_of(vp.w - g, cur_h));
             if overflows(taffy, cur_h) {
                 page_gutter = g;
                 cur_w = vp.w - g;
@@ -819,20 +827,20 @@ where
                 // it fits now: without the gutter - unless the full width
                 // overflows after all (a width-dependent height), which is
                 // what the full-first order below would end with too
-                run_layout(taffy, &mut measure, avail_of(vp.w, cur_h));
+                run_layout(taffy, measure, avail_of(vp.w, cur_h));
                 if overflows(taffy, cur_h) {
                     page_gutter = g;
                     cur_w = vp.w - g;
-                    run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+                    run_layout(taffy, measure, avail_of(cur_w, cur_h));
                 }
             }
         }
         Some((g, _, _)) => {
-            run_layout(taffy, &mut measure, avail_of(vp.w, cur_h));
+            run_layout(taffy, measure, avail_of(vp.w, cur_h));
             if overflows(taffy, cur_h) {
                 page_gutter = g;
                 cur_w = vp.w - g;
-                run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+                run_layout(taffy, measure, avail_of(cur_w, cur_h));
             }
         }
     }
@@ -848,20 +856,20 @@ where
             page_gutter_h = g;
             cur_h = vp.h - g;
             taffy.set_style(taffy_root, icb_style(cur_h));
-            run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+            run_layout(taffy, measure, avail_of(cur_w, cur_h));
             if let Some((gv, _, _)) = gutter
                 && page_gutter == 0.0
                 && overflows(taffy, cur_h)
             {
                 page_gutter = gv;
                 cur_w = vp.w - gv;
-                run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+                run_layout(taffy, measure, avail_of(cur_w, cur_h));
             }
         } else if !wide && page_gutter_h > 0.0 {
             page_gutter_h = 0.0;
             cur_h = vp.h;
             taffy.set_style(taffy_root, icb_style(cur_h));
-            run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+            run_layout(taffy, measure, avail_of(cur_w, cur_h));
         }
     }
 
@@ -908,7 +916,7 @@ where
         if !changed_any {
             break;
         }
-        run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
+        run_layout(taffy, measure, avail_of(cur_w, cur_h));
     }
 
     #[cfg(feature = "frame-probe")]
@@ -928,7 +936,7 @@ where
         root,
         dom,
         style_of,
-        &mut measure,
+        measure,
         &rcs.2,
         &mut out,
         retain_lines.then_some(lines),

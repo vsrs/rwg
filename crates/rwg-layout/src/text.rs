@@ -2,6 +2,7 @@
 //! metrics, shaped runs and the crude fallback engine (ADR-0039, ADR-0040).
 
 use super::*;
+use std::rc::Rc;
 
 /// Vertical font metrics in px for a computed style's font. Kept separate from
 /// [`TextMeasure`] (run sizing) but declared as its **supertrait**, so every
@@ -422,6 +423,20 @@ pub trait TextShaper: FontMetricsProvider {
         false
     }
 
+    /// Optional shared result for an inline item with an immutable style.
+    /// Returning None keeps the ordinary shape/shape_dir/shape_override path.
+    /// The direction is absent for ordinary shaping.
+    #[doc(hidden)]
+    fn shared_inline_shape(
+        &mut self,
+        _text: &str,
+        _style: &Rc<ComputedStyle>,
+        _rtl: Option<bool>,
+        _force: bool,
+    ) -> Option<Rc<Shaped>> {
+        None
+    }
+
     fn shape(&mut self, text: &str, style: &ComputedStyle) -> Shaped;
 
     /// `shape` read in a direction: right to left when
@@ -457,13 +472,24 @@ pub trait TextShaper: FontMetricsProvider {
     }
 }
 
+// Keep the style alive while its address is a key. The pass already
+// interns the styles of inline items. A hit borrows the text and shares
+// the result, including all cluster and glyph storage.
+struct InlineShapes {
+    _style: Rc<ComputedStyle>,
+    runs: std::collections::HashMap<String, Rc<Shaped>>,
+}
+
 /// Share native shaping across the intrinsic probes and final line layout of
-/// one layout pass. Full style equality confirms the fingerprint, including
+/// one layout pass. Interned inline styles use a retained Rc as identity.
+/// Other callers use a fingerprint and full equality, including
 /// custom backend inputs. The cache is bounded and dies with the pass, so a
 /// different backend, font environment or page can never reuse stale glyphs.
 pub(crate) struct PassText<'a> {
     inner: &'a mut dyn TextMeasure,
     entries: std::collections::HashMap<(String, u64, u8), (ComputedStyle, Shaped)>,
+    inline: std::collections::HashMap<(*const ComputedStyle, u8), InlineShapes>,
+    inline_len: usize,
 }
 
 impl<'a> PassText<'a> {
@@ -471,6 +497,8 @@ impl<'a> PassText<'a> {
         Self {
             inner,
             entries: Default::default(),
+            inline: Default::default(),
+            inline_len: 0,
         }
     }
 
@@ -486,11 +514,17 @@ impl<'a> PassText<'a> {
             return shaped.clone();
         }
         let shaped = self.uncached(text, style, mode);
-        if self.entries.len() >= 8192 {
-            self.entries.clear();
-        }
+        self.make_room();
         self.entries.insert(key, (style.clone(), shaped.clone()));
         shaped
+    }
+
+    fn make_room(&mut self) {
+        if self.entries.len() + self.inline_len >= 8192 {
+            self.entries.clear();
+            self.inline.clear();
+            self.inline_len = 0;
+        }
     }
 
     fn uncached(&mut self, text: &str, style: &ComputedStyle, mode: u8) -> Shaped {
@@ -509,6 +543,34 @@ impl FontMetricsProvider for PassText<'_> {
 }
 
 impl TextShaper for PassText<'_> {
+    fn shared_inline_shape(
+        &mut self,
+        text: &str,
+        style: &Rc<ComputedStyle>,
+        rtl: Option<bool>,
+        force: bool,
+    ) -> Option<Rc<Shaped>> {
+        if !self.inner.cache_shaping() || text.len() > 1024 {
+            return None;
+        }
+        let mode = rtl.map_or(0, |r| (if force { 3 } else { 1 }) + u8::from(r));
+        let key = (Rc::as_ptr(style), mode);
+        if let Some(shape) = self.inline.get(&key).and_then(|g| g.runs.get(text)) {
+            return Some(shape.clone());
+        }
+        self.make_room();
+        let shape = Rc::new(self.uncached(text, style, mode));
+        self.inline
+            .entry(key)
+            .or_insert_with(|| InlineShapes {
+                _style: style.clone(),
+                runs: Default::default(),
+            })
+            .runs
+            .insert(text.to_owned(), shape.clone());
+        self.inline_len += 1;
+        Some(shape)
+    }
     fn shape(&mut self, text: &str, style: &ComputedStyle) -> Shaped {
         self.shaped(text, style, 0)
     }
@@ -663,28 +725,118 @@ pub fn crude_text_measure(text: &str, style: &ComputedStyle, avail_width: Option
 mod pass_tests {
     use super::*;
 
+    struct Counting(usize);
+    impl FontMetricsProvider for Counting {
+        fn font_metrics(&mut self, s: &ComputedStyle) -> FontMetrics {
+            crude_font_metrics(s)
+        }
+    }
+    impl TextShaper for Counting {
+        fn cache_shaping(&self) -> bool {
+            true
+        }
+        fn shape(&mut self, t: &str, s: &ComputedStyle) -> Shaped {
+            self.0 += 1;
+            CrudeText.shape(t, s)
+        }
+    }
+    impl TextMeasure for Counting {
+        fn measure(&mut self, t: &str, s: &ComputedStyle, w: Option<f32>) -> Size {
+            crude_text_measure(t, s, w)
+        }
+    }
+
+    #[test]
+    fn inline_shapes_are_shared_only_within_one_pass_and_direction() {
+        let mut backend = Counting(0);
+        let mut style = Rc::new(ComputedStyle::initial());
+        let mut pass = PassText::new(&mut backend);
+        let first = pass
+            .shared_inline_shape("label", &style, None, false)
+            .unwrap();
+        let same = pass
+            .shared_inline_shape("label", &style, None, false)
+            .unwrap();
+        assert!(Rc::ptr_eq(&first, &same));
+        for rtl in [false, true] {
+            let normal = pass
+                .shared_inline_shape("label", &style, Some(rtl), false)
+                .unwrap();
+            let forced = pass
+                .shared_inline_shape("label", &style, Some(rtl), true)
+                .unwrap();
+            assert!(!Rc::ptr_eq(&first, &normal));
+            assert!(!Rc::ptr_eq(&normal, &forced));
+        }
+        // The cache keeps the old allocation alive even when this is
+        // the client's only reference to the original style.
+        Rc::make_mut(&mut style).font_size *= 2.;
+        let big = pass
+            .shared_inline_shape("label", &style, None, false)
+            .unwrap();
+        assert_eq!(big.width, first.width * 2.);
+        assert!(
+            pass.shared_inline_shape(&"x".repeat(1025), &style, None, false)
+                .is_none()
+        );
+        drop(pass);
+        assert_eq!(backend.0, 6);
+        assert_eq!(Rc::strong_count(&big), 1);
+        assert_eq!(Rc::strong_count(&style), 1);
+        let mut crude = CrudeText;
+        let mut uncached = PassText::new(&mut crude);
+        assert!(
+            uncached
+                .shared_inline_shape("label", &style, None, false)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn editor_output_is_independent_of_cached_measurement_and_paint() {
+        let items = [inline::InlineItem::Text {
+            text: "Office  123".into(),
+            style: Rc::new(ComputedStyle::initial()),
+            node: None,
+        }];
+        let mut backend = Counting(0);
+        let mut pass = PassText::new(&mut backend);
+        let width = Some(58.);
+        let measured = inline::measure_inline(&items, width, &mut pass);
+        let (paint, mut shapes) = inline::layout_inline_shaped(&items, width, &mut pass);
+        assert_eq!(measured, paint.size);
+        shapes[0].as_mut().unwrap().clusters.clear();
+        let (again, fresh) = inline::layout_inline_shaped(&items, width, &mut pass);
+        let (control, expected) = inline::layout_inline_shaped(&items, width, &mut CrudeText);
+        assert_eq!(again.size, control.size);
+        assert_eq!(fresh, expected);
+        assert_eq!(backend.0, 1);
+    }
+
+    #[test]
+    fn inline_and_owned_shapes_share_the_entry_limit() {
+        let mut backend = Counting(0);
+        let style = Rc::new(ComputedStyle::initial());
+        let mut pass = PassText::new(&mut backend);
+        let held = pass
+            .shared_inline_shape("text", &style, None, false)
+            .unwrap();
+        pass.shape(" ", &style);
+        for i in 0..8190 {
+            pass.shared_inline_shape(&i.to_string(), &style, None, false)
+                .unwrap();
+        }
+        assert_eq!(Rc::strong_count(&held), 2);
+        pass.shared_inline_shape("last", &style, None, false)
+            .unwrap();
+        assert_eq!(Rc::strong_count(&held), 1);
+        assert!(pass.entries.is_empty());
+        assert_eq!(pass.inline_len, 1);
+        assert_eq!(*held, CrudeText.shape("text", &style));
+    }
+
     #[test]
     fn shaping_cache_respects_style_direction_and_pass_lifetime() {
-        struct Counting(usize);
-        impl FontMetricsProvider for Counting {
-            fn font_metrics(&mut self, s: &ComputedStyle) -> FontMetrics {
-                crude_font_metrics(s)
-            }
-        }
-        impl TextShaper for Counting {
-            fn cache_shaping(&self) -> bool {
-                true
-            }
-            fn shape(&mut self, t: &str, s: &ComputedStyle) -> Shaped {
-                self.0 += 1;
-                CrudeText.shape(t, s)
-            }
-        }
-        impl TextMeasure for Counting {
-            fn measure(&mut self, t: &str, s: &ComputedStyle, w: Option<f32>) -> Size {
-                crude_text_measure(t, s, w)
-            }
-        }
         let mut backend = Counting(0);
         let mut style = ComputedStyle::initial();
         {

@@ -432,16 +432,41 @@ fn space_width(
         .or_insert_with(|| shaper.shape(" ", style).width)
 }
 
+enum InlineShape {
+    Owned(Shaped),
+    Shared(Rc<Shaped>),
+}
+
+impl std::ops::Deref for InlineShape {
+    type Target = Shaped;
+
+    fn deref(&self) -> &Shaped {
+        match self {
+            Self::Owned(s) => s,
+            Self::Shared(s) => s,
+        }
+    }
+}
+
+impl InlineShape {
+    fn into_owned(self) -> Shaped {
+        match self {
+            Self::Owned(s) => s,
+            Self::Shared(s) => Rc::unwrap_or_clone(s),
+        }
+    }
+}
+
 /// A paragraph is sliced once per emitted token. Prove cluster order once
 /// for the common single-font case. Unordered and fallback runs keep the
 /// general filter, including its original glyph order.
 struct PaintShape {
-    shaped: Shaped,
+    shaped: InlineShape,
     ordered: bool,
 }
 
 impl PaintShape {
-    fn new(shaped: Shaped) -> Self {
+    fn new(shaped: InlineShape) -> Self {
         let ordered = matches!(&shaped.runs[..], [r] if r.glyphs.is_sorted_by_key(|g| g.cluster));
         Self { shaped, ordered }
     }
@@ -1476,13 +1501,15 @@ fn run_inline_keep(
                 let rtl_piece = level_of(item_ix as usize) % 2 == 1;
                 let forced = forced_of(item_ix as usize);
                 let shape = |shaper: &mut dyn TextShaper| {
-                    if cfg!(feature = "bidi") && forced {
-                        shaper.shape_override(text, style, rtl_piece)
-                    } else if cfg!(feature = "bidi") && bidi_on {
-                        shaper.shape_dir(text, style, rtl_piece)
-                    } else {
-                        shaper.shape(text, style)
+                    let rtl = (cfg!(feature = "bidi") && (bidi_on || forced)).then_some(rtl_piece);
+                    if let Some(s) = shaper.shared_inline_shape(text, style, rtl, forced) {
+                        return InlineShape::Shared(s);
                     }
+                    InlineShape::Owned(match rtl {
+                        Some(r) if forced => shaper.shape_override(text, style, r),
+                        Some(r) => shaper.shape_dir(text, style, r),
+                        None => shaper.shape(text, style),
+                    })
                 };
                 let shaped: &Shaped = if emit {
                     shapeds.push(PaintShape::new(shape(shaper)));
@@ -1860,7 +1887,10 @@ fn run_inline_keep(
     }
 
     if let Some(keep) = keep_shapes {
-        let mut slots: Vec<Option<Shaped>> = shapeds.into_iter().map(|s| Some(s.shaped)).collect();
+        let mut slots: Vec<Option<Shaped>> = shapeds
+            .into_iter()
+            .map(|s| Some(s.shaped.into_owned()))
+            .collect();
         let mut take = |i: usize| {
             shaped_of_item
                 .get(i)

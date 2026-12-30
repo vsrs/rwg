@@ -106,13 +106,18 @@ fn short_inline_contexts_allocate_no_spare_item_slots() {
 #[test]
 fn retained_reorder_keeps_box_identity_and_does_not_reshape_unchanged_lines() {
     use std::{cell::Cell, rc::Rc};
-    struct CountText(Rc<Cell<usize>>);
+    struct CountText(Rc<Cell<usize>>, Cell<bool>);
     impl FontMetricsProvider for CountText {
         fn font_metrics(&mut self, s: &ComputedStyle) -> FontMetrics {
             crude_font_metrics(s)
         }
     }
     impl TextShaper for CountText {
+        fn cache_shaping(&self) -> bool {
+            assert!(!self.1.replace(true), "opt-out checked twice in one pass");
+            false
+        }
+
         fn shape(&mut self, text: &str, s: &ComputedStyle) -> Shaped {
             self.0.set(self.0.get() + 1);
             CrudeText.shape(text, s)
@@ -140,7 +145,7 @@ fn retained_reorder_keeps_box_identity_and_does_not_reshape_unchanged_lines() {
             body,
             Size::new(width, 200.0),
             |id| &styles[&id],
-            CountText(calls.clone()),
+            CountText(calls.clone(), Cell::new(false)),
             Some(PageGutter::new(&styles[&body])),
             None,
             &mut cache,
@@ -157,7 +162,7 @@ fn retained_reorder_keeps_box_identity_and_does_not_reshape_unchanged_lines() {
         body,
         Size::new(320.0, 200.0),
         |id| &styles[&id],
-        CountText(calls.clone()),
+        CountText(calls.clone(), Cell::new(false)),
         Some(PageGutter::new(&styles[&body])),
         None,
         &mut cache,

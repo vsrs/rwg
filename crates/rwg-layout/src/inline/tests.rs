@@ -950,7 +950,7 @@ fn token_slices_preserve_duplicate_clusters_and_visual_order() {
         if reverse {
             shaped.runs[0].glyphs.reverse();
         }
-        let paint = PaintShape::new(shaped.clone());
+        let paint = PaintShape::new(InlineShape::Owned(shaped.clone()));
         assert_eq!(paint.ordered, !reverse);
         let mut actual = vec![];
         let mut expected = vec![];
