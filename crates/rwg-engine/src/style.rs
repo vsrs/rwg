@@ -9,6 +9,35 @@ use rwg_value::names::ident;
 /// Limit individual ancestor checks in [`DocInner::restyle_roots`].
 pub(crate) const RESTYLE_ROOTS_WALK_MAX: usize = 64;
 
+// Two equivalent siblings have already shared their own style. Walk the
+// earlier one's children once as candidates for the later one's children.
+// Losing the cursor to a nested pair only costs a possible hit.
+struct SharedChildren {
+    parent: NodeId,
+    previous: NodeId,
+    next: Option<NodeId>,
+}
+
+impl SharedChildren {
+    fn candidate(&mut self, dom: &Dom) -> Option<NodeId> {
+        while let Some(n) = self.next {
+            self.next = dom.next_sibling(n);
+            if dom.node(n).is_element() {
+                return Some(n);
+            }
+        }
+        None
+    }
+}
+
+fn same_element(a: &rwg_dom::ElementData, b: &rwg_dom::ElementData) -> bool {
+    a.name == b.name
+        && a.attributes == b.attributes
+        && a.states == b.states
+        && a.disabled_scope == b.disabled_scope
+        && a.custom_states == b.custom_states
+}
+
 /// Deduplicating pool of computed styles. Keyed by [`ComputedStyle::fingerprint`]
 /// with a `PartialEq` confirm; holds only `Weak`s, so it never keeps a style
 /// alive and self-cleans on lookup.
@@ -582,40 +611,77 @@ impl DocInner {
         });
     }
 
-    /// **Sibling style sharing.** If `n`'s immediately preceding element
-    /// sibling has the same tag, attributes and
-    /// state (so the same ancestors, the same inline `style=""`, the same
-    /// `[attr]` / `:hover` outcomes) and the loaded selectors carry no
-    /// position-dependent rule for `n`'s tag (`:nth-child`, `+`/`~`, `:empty` -
-    /// see `StyleSharing`), reuse that sibling's already-resolved `Rc` verbatim
-    /// instead of running the cascade. A list of N identical rows then costs one
-    /// `Stylist::compute` plus N-1 refcount bumps.
-    ///
-    /// `resolved` is the map holding the sibling's result (`new_styles` while a
-    /// full restyle builds it; `self.styles` for a subtree restyle).
-    pub(crate) fn try_share_style(
+    /// Reuse the base style before animations. Children of equal siblings
+    /// must also inherit the same actual style: their parents may be at
+    /// different points in an animation or define different container sizes.
+    fn try_share_style(
         &self,
         n: NodeId,
+        el: &rwg_dom::ElementData,
         resolved: &NodeMap<Rc<ComputedStyle>>,
+        pair: &mut Option<SharedChildren>,
     ) -> Option<Rc<ComputedStyle>> {
-        let el = self.dom.node(n).as_element()?;
-        if !self.stylist.style_sharing().allows(&el.name) {
-            return None;
-        }
-        let prev = self.dom.prev_element_sibling(n)?;
-        let pel = self.dom.node(prev).as_element()?;
-        if pel.name != el.name
-            || pel.attributes != el.attributes
-            || pel.states != el.states
-            || pel.custom_states != el.custom_states
+        let matches = |other: NodeId| {
+            Some(other) != self.chrome_title
+                && self
+                    .dom
+                    .node(other)
+                    .as_element()
+                    .is_some_and(|e| same_element(el, e))
+        };
+        let candidate = if let Some(row) = pair
+            && self.dom.parent(n) == Some(row.parent)
+        {
+            let other = row.candidate(&self.dom);
+            let parents = (row.parent, row.previous);
+            if row.next.is_none() {
+                *pair = None;
+            }
+            other.filter(|&o| matches(o)).filter(|_| {
+                resolved
+                    .get(&parents.0)
+                    .zip(resolved.get(&parents.1))
+                    .is_some_and(|(a, b)| Rc::ptr_eq(a, b))
+            })
+        } else {
+            None
+        };
+        let prev =
+            candidate.or_else(|| self.dom.prev_element_sibling(n).filter(|&p| matches(p)))?;
+        // Only the first legend gets the border position. Chrome and tree
+        // formatting also depend on more than the element's own attributes.
+        if !self.stylist.can_share_style(&el.name, self.dom.cursor(n))
+            || el.name == ident::LEGEND
+            || Some(n) == self.chrome_title
         {
             return None;
         }
-        // an animating sibling's slot holds its animated style: share the
-        // cascaded one (ADR-0094)
-        self.base_style(prev)
-            .or_else(|| resolved.get(&prev))
-            .cloned()
+        #[cfg(feature = "tree")]
+        if el.name == ident::LI && el.attr(ident::TREE_ITEM).is_some() {
+            return None;
+        }
+        let shared = self
+            .base_style(prev)
+            .or_else(|| resolved.get(&prev))?
+            .clone();
+        if candidate.is_none()
+            && self.dom.first_child(n).is_some()
+            && let Some(first) = self.dom.first_child(prev)
+            && (self.dom.node(first).is_element() || self.dom.next_sibling(first).is_some())
+            && self.stylist.parent_style_sharing().allows(&el.name)
+            && shared.rare().container_type == rwg_css::properties::ContainerType::Normal
+        {
+            #[cfg(feature = "tree")]
+            if shared.tree.is_some() {
+                return Some(shared);
+            }
+            *pair = Some(SharedChildren {
+                parent: n,
+                previous: prev,
+                next: Some(first),
+            });
+        }
+        Some(shared)
     }
 
     /// `<title>`'s `NodeId`, but only when it has element children - i.e. only
@@ -875,6 +941,7 @@ impl DocInner {
         let html = self.html_element();
         let pseudos = self.pseudos_in_play();
         let mut pending: Vec<PseudoPlan> = Vec::new();
+        let mut pair = None;
         for n in html
             .into_iter()
             .chain(std::iter::once(body))
@@ -890,7 +957,7 @@ impl DocInner {
                 // `rem` in `<html>`'s own declarations: the initial size
                 self.stylist.root_font_size = rwg_css::properties::INITIAL_FONT_SIZE;
             }
-            let rc = match self.try_share_style(n, &new_styles) {
+            let rc = match self.try_share_style(n, el, &new_styles, &mut pair) {
                 Some(shared) => shared,
                 None => {
                     let parent_style: Option<Rc<ComputedStyle>> =
@@ -1237,6 +1304,7 @@ impl DocInner {
         };
         let pseudos = self.pseudos_in_play();
         let mut pending: Vec<PseudoPlan> = Vec::new();
+        let mut pair = None;
         for n in first
             .into_iter()
             .chain(std::iter::once(sub))
@@ -1252,7 +1320,7 @@ impl DocInner {
                 // `rem` in `<html>`'s own declarations: the initial size
                 self.stylist.root_font_size = rwg_css::properties::INITIAL_FONT_SIZE;
             }
-            let new_rc = match self.try_share_style(n, &self.styles) {
+            let new_rc = match self.try_share_style(n, el, &self.styles, &mut pair) {
                 Some(shared) => shared,
                 None => {
                     // parent style is already up to date (ancestor of `root`, a

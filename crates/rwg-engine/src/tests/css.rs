@@ -342,6 +342,127 @@ fn identical_siblings_share_one_computed_style() {
 }
 
 #[test]
+fn positional_rules_block_sharing_only_inside_their_scope() {
+    let mut doc = Document::new();
+    doc.load_html(
+        "<style>ol > li:nth-child(odd) {color:red} .owner li:first-child{color:blue}</style>\
+         <main><ul><li>a</li><li>b</li></ul></main>\
+         <ol><li>a</li><li>b</li></ol>",
+    );
+    doc.pump(&mut m());
+    let lists = doc.query_all("li");
+    let can_share = |doc: &Document, n| {
+        let d = doc.inner.borrow();
+        d.stylist.can_share_style("li", d.dom.cursor(n))
+    };
+    assert!(can_share(&doc, lists[1]));
+    assert!(!can_share(&doc, lists[3]));
+    let root = doc.query("main").unwrap();
+    doc.set_attribute(root, "class", "owner");
+    doc.pump(&mut m());
+    assert!(!can_share(&doc, lists[1]));
+    for pair in lists.as_chunks::<2>().0 {
+        assert_ne!(
+            doc.computed_style(pair[0]).unwrap().color,
+            doc.computed_style(pair[1]).unwrap().color
+        );
+    }
+}
+
+#[test]
+fn shared_descendants_match_a_full_cascade_after_mutations() {
+    // The impossible selector turns off style sharing in the control
+    // without changing any matching rule.
+    fn page(control: bool, extra: &str) -> Document {
+        let guard = if control {
+            "[never]:nth-child(1){color:blue}"
+        } else {
+            ""
+        };
+        let mut doc = Document::new();
+        doc.set_viewport(Size::new(420., 320.));
+        doc.load_html(&format!(
+            "<style>{guard} main {{color:#123}} main.hot {{color:#456}} \
+             article b {{color:#345}} .selected b {{color:#789}} \
+             article:focus-within span {{color:#321}} {extra}</style>\
+             <main><article><b>a</b><span>one</span><b>x</b></article>\
+             <article><b>b</b><span>two</span><b>y</b></article>\
+             <article><b>c</b><span>three</span><b>z</b></article></main>"
+        ));
+        doc.pump(&mut m());
+        doc
+    }
+    for selector in [
+        "main > article b",
+        "article:first-child > b",
+        "article:nth-child(even) span",
+        "article + article b",
+        "article ~ article > span",
+        "article:not(:last-child) b",
+        "article b:first-of-type",
+        "article span + b",
+        "section b:nth-child(odd)",
+        "article > b:nth-last-child(odd)",
+    ] {
+        let rule = format!("{selector} {{font-size:27px}}");
+        let mut actual = page(false, &rule);
+        let mut reference = page(true, &rule);
+        for step in 0..5 {
+            for doc in [&mut actual, &mut reference] {
+                let root = doc.query("main").unwrap();
+                let rows = doc.query_all("article");
+                match step {
+                    1 => doc.set_attribute(root, "class", "hot"),
+                    2 => doc.set_attribute(rows[1], "class", "selected"),
+                    3 => doc.remove_attribute(root, "class"),
+                    4 => doc.remove_attribute(rows[1], "class"),
+                    _ => {}
+                }
+                doc.pump(&mut m());
+            }
+            let subject = "main, article, b, span";
+            let nodes = actual.query_all(subject);
+            assert_eq!(nodes.len(), 13);
+            let controls = reference.query_all(subject);
+            assert_eq!(nodes.len(), controls.len());
+            for (a, b) in nodes.into_iter().zip(controls) {
+                assert_eq!(
+                    actual.computed_style(a),
+                    reference.computed_style(b),
+                    "{selector}, step {step}, node {a:?}"
+                );
+                assert_eq!(actual.box_of(a), reference.box_of(b));
+            }
+        }
+    }
+}
+
+#[test]
+fn sharing_distinguishes_disabled_scopes_and_legend_placement() {
+    let mut doc = Document::new();
+    doc.load_html(
+        "<style>input:disabled {font-size:32px} input{font-size:15px} \
+         legend {height:20px;margin:0;padding:0} fieldset {padding:10px;border:2px solid}</style>\
+         <section disabled><input></section><section disabled><input></section>\
+         <fieldset disabled><legend><input></legend><legend><input></legend></fieldset>",
+    );
+    let scopes = doc.query_all("section");
+    doc.set_disabled_scope(scopes[1], true);
+    doc.pump(&mut m());
+    let sizes: Vec<_> = doc
+        .query_all("input")
+        .into_iter()
+        .map(|n| doc.computed_style(n).unwrap().font_size)
+        .collect();
+    assert_eq!(sizes, [15., 32., 15., 32.]);
+    let legends = doc.query_all("legend");
+    assert_ne!(
+        doc.computed_style(legends[0]).unwrap().margin.top,
+        doc.computed_style(legends[1]).unwrap().margin.top
+    );
+}
+
+#[test]
 fn nth_child_rule_disables_sharing_for_that_tag() {
     let mut doc = Document::new();
     doc.set_viewport(Size::new(200.0, 400.0));
@@ -396,6 +517,34 @@ fn container_query_length_unit_settles_within_one_pump() {
     assert_eq!(doc.box_of(child).unwrap().w, 150.0);
     // and it's already settled -- no more work queued for this frame.
     assert!(!doc.needs_pump());
+}
+
+#[cfg(feature = "grid")]
+#[test]
+fn identical_sibling_containers_can_have_different_sizes() {
+    let mut doc = Document::new();
+    doc.set_viewport(Size::new(700., 300.));
+    doc.load_html(
+        "<style>main {display:grid;grid-template-columns:100px 300px} \
+         section {container-type:inline-size} b {color:blue} \
+         @container (min-width:200px) {b {color:red}}</style>\
+         <main><section><b>x</b></section><section><b>y</b></section></main>",
+    );
+    doc.pump(&mut m());
+    let children = doc.query_all("b");
+    let colors = |doc: &Document| {
+        children
+            .iter()
+            .map(|&id| doc.computed_style(id).unwrap().color)
+            .collect::<Vec<_>>()
+    };
+    let red = rwg_value::Color::rgb(255, 0, 0);
+    let blue = rwg_value::Color::rgb(0, 0, 255);
+    assert_eq!(colors(&doc), [blue, red]);
+    let grid = doc.query("main").unwrap();
+    doc.set_attribute(grid, "style", "grid-template-columns:300px 100px");
+    doc.pump(&mut m());
+    assert_eq!(colors(&doc), [red, blue]);
 }
 
 #[test]

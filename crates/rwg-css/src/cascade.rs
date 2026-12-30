@@ -90,6 +90,24 @@ impl StyleSharing {
     }
 }
 
+#[derive(Default)]
+struct SharingRules {
+    subject: StyleSharing,
+    parent: StyleSharing,
+    positional: SmallVec<[Positional; 2]>,
+}
+
+struct Positional {
+    tag: byteyarn::Yarn,
+    // Sheet, rule and selector indices. Rebuilt with the sheet set.
+    // None means there is no common ancestor condition to check.
+    scope: Option<(usize, usize, usize)>,
+}
+
+// The scope check is an optimization. For a sheet with many positional
+// selectors use the conservative tag filter alone.
+const MAX_POSITIONAL: usize = 16;
+
 /// Holds the ordered stylesheets and answers "what is the computed style of this
 /// element". Rebuilt (or incrementally patched) when sheets change.
 pub struct Stylist {
@@ -109,7 +127,7 @@ pub struct Stylist {
     palette_id: u32,
     diagnostics: rwg_diagnostics::Diagnostics,
     /// derived from `sheets`; recomputed lazily, cleared on any sheet change
-    sharing: std::cell::OnceCell<StyleSharing>,
+    sharing: std::cell::OnceCell<SharingRules>,
     /// derived from `sheets`; recomputed lazily, cleared on any sheet change
     /// (ADR-0054) - see [`Self::has_container_queries`].
     container_queries: std::cell::OnceCell<bool>,
@@ -605,16 +623,61 @@ impl Stylist {
     /// (see [`StyleSharing`]). Derived from all loaded selectors; cached until
     /// the sheet set changes.
     pub fn style_sharing(&self) -> &StyleSharing {
+        &self.sharing_rules().subject
+    }
+
+    /// Whether a selector can distinguish two otherwise identical sibling
+    /// parents by position when matching their children. Once the subject
+    /// passes the sibling check, only the next compound can visit a parent:
+    /// another ancestor step reaches the shared grandparent or above.
+    pub fn parent_style_sharing(&self) -> &StyleSharing {
+        &self.sharing_rules().parent
+    }
+
+    /// Can an otherwise identical sibling reuse a style in this scope?
+    /// A selector such as `ol > li:nth-child(odd)` cannot distinguish
+    /// children of a `ul`. Never skip a positional rule on the basis of the
+    /// subject's own position, which can differ between the two nodes.
+    /// `tag` is the lowercase local name of `el`.
+    pub fn can_share_style(&self, tag: &str, el: impl ElementRef) -> bool {
+        let rules = self.sharing_rules();
+        if rules.subject.allows(tag) {
+            return true;
+        }
+        if rules.subject.block_all || rules.positional.len() > MAX_POSITIONAL {
+            return false;
+        }
+        rules.positional.iter().all(|rule| {
+            if rule.tag != tag {
+                return true;
+            }
+            rule.scope.is_some_and(|(sheet, rule, index)| {
+                let sel = &self.sheets[sheet].1.rules[rule].selectors.0[index];
+                crate::selector::outside_subject_scope(sel, el)
+            })
+        })
+    }
+
+    fn sharing_rules(&self) -> &SharingRules {
         self.sharing.get_or_init(|| {
-            let mut s = StyleSharing::default();
-            for (_, sheet) in &self.sheets {
-                for rule in &sheet.rules {
-                    for sel in &rule.selectors.0 {
-                        note_sharing_hazard(sel, &mut s);
+            let mut rules = SharingRules::default();
+            for (s, (_, sheet)) in self.sheets.iter().enumerate() {
+                for (r, rule) in sheet.rules.iter().enumerate() {
+                    for (i, sel) in rule.selectors.0.iter().enumerate() {
+                        if let Some(tag) = note_sharing_hazard(sel, 0, &mut rules.subject)
+                            && rules.positional.len() <= MAX_POSITIONAL
+                        {
+                            let link = sel.complex.parts[0].1;
+                            let scope =
+                                matches!(link, Some(Combinator::Child | Combinator::Descendant))
+                                    .then_some((s, r, i));
+                            rules.positional.push(Positional { tag, scope });
+                        }
+                        note_sharing_hazard(sel, 1, &mut rules.parent);
                     }
                 }
             }
-            s
+            rules
         })
     }
 
@@ -1039,29 +1102,35 @@ impl Default for Stylist {
     }
 }
 
-/// If `sel`'s **key compound** (rightmost / subject) is position-dependent -
+/// If the selected compound is position-dependent -
 /// structural pseudo, or reached by a sibling combinator - record which tag it
 /// disqualifies from sibling style sharing (or all tags, if it has no type).
-fn note_sharing_hazard(sel: &Selector, out: &mut StyleSharing) {
-    let Some((key, _)) = sel.complex.parts.first() else {
-        return;
-    };
-    // key compound linked to something to its left by `+` / `~`?
+fn note_sharing_hazard(
+    sel: &Selector,
+    index: usize,
+    out: &mut StyleSharing,
+) -> Option<byteyarn::Yarn> {
+    let (key, link) = sel.complex.parts.get(index)?;
     let sibling_linked = matches!(
-        sel.complex.parts.first().and_then(|(_, c)| *c),
+        link,
         Some(Combinator::NextSibling | Combinator::LaterSibling)
     );
     if !sibling_linked && !compound_is_structural(key) {
-        return;
+        return None;
     }
     match key.simples.iter().find_map(|s| match s {
         SimpleSelector::Type(t) => Some(t.to_ascii_lowercase()),
         _ => None,
     }) {
         Some(tag) => {
+            let name = (index == 0).then(|| byteyarn::Yarn::copy(&tag));
             out.blocked_tags.insert(tag);
+            name
         }
-        None => out.block_all = true,
+        None => {
+            out.block_all = true;
+            None
+        }
     }
 }
 

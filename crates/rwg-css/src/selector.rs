@@ -904,6 +904,16 @@ pub fn matches_pseudo<E: ElementRef>(sel: &Selector, el: E, name: &str) -> bool 
         && comb.is_none_or(|c| match_from(&sel.complex.parts, 0, &c, el))
 }
 
+// Style sharing may only rule out a positional selector using facts
+// common to both subjects. A sibling link is never such a fact.
+pub(crate) fn outside_subject_scope<E: ElementRef>(sel: &Selector, el: E) -> bool {
+    let parts = &sel.complex.parts;
+    match &parts[0].1 {
+        Some(c @ (Combinator::Child | Combinator::Descendant)) => !match_from(parts, 0, c, el),
+        _ => false,
+    }
+}
+
 fn match_complex<E: ElementRef>(
     parts: &[(CompoundSelector, Option<Combinator>)],
     idx: usize,
