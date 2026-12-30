@@ -306,6 +306,9 @@ impl DocInner {
             self.table_interactions.remove(&n);
             #[cfg(feature = "script")]
             self.jsx_components.remove(&n);
+            // Only permanent removal reaches this point. A scoped cascade
+            // leaves unrelated entries intact, including dead generations.
+            self.styles.remove(&n);
             self.listeners.remove_node(n);
             self.pending_images.remove(&n);
             #[cfg(feature = "script")]
