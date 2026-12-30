@@ -423,6 +423,12 @@ pub trait TextShaper: FontMetricsProvider {
         false
     }
 
+    /// Pass-local measurements keyed by the identity of a shared shape.
+    #[doc(hidden)]
+    fn paragraph_measures(&mut self) -> Option<&mut inline::ParagraphMeasures> {
+        None
+    }
+
     /// Optional shared result for an inline item with an immutable style.
     /// Returning None keeps the ordinary shape/shape_dir/shape_override path.
     /// The direction is absent for ordinary shaping.
@@ -490,6 +496,7 @@ pub(crate) struct PassText<'a> {
     entries: std::collections::HashMap<(String, u64, u8), (ComputedStyle, Shaped)>,
     inline: std::collections::HashMap<(*const ComputedStyle, u8), InlineShapes>,
     inline_len: usize,
+    paragraphs: inline::ParagraphMeasures,
 }
 
 impl<'a> PassText<'a> {
@@ -499,6 +506,7 @@ impl<'a> PassText<'a> {
             entries: Default::default(),
             inline: Default::default(),
             inline_len: 0,
+            paragraphs: Default::default(),
         }
     }
 
@@ -543,6 +551,10 @@ impl FontMetricsProvider for PassText<'_> {
 }
 
 impl TextShaper for PassText<'_> {
+    fn paragraph_measures(&mut self) -> Option<&mut inline::ParagraphMeasures> {
+        Some(&mut self.paragraphs)
+    }
+
     fn shared_inline_shape(
         &mut self,
         text: &str,
@@ -790,6 +802,115 @@ mod pass_tests {
                 .shared_inline_shape("label", &style, None, false)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn repeated_paragraphs_preserve_prefix_and_fractional_wrap_geometry() {
+        use inline::{InlineItem, measure_inline_baseline};
+        let mut backend = Counting(0);
+        let mut pass = PassText::new(&mut backend);
+        let mut style = ComputedStyle::initial();
+        style.font_size = 13.37;
+        let style = Rc::new(style);
+        let text = "one two three four five six seven eight nine ten eleven twelve";
+        let body = InlineItem::Text {
+            text: text.into(),
+            style: style.clone(),
+            node: None,
+        };
+        let shared = pass.shared_inline_shape(text, &style, None, false).unwrap();
+        let base = Some(false);
+        let natural =
+            measure_inline_baseline(std::slice::from_ref(&body), None, &mut CrudeText, base)
+                .0
+                .w;
+        let mut large = (*style).clone();
+        large.font_size = 20.25;
+        let large = Rc::new(large);
+        let mut dom = rwg_dom::Dom::new();
+        for width in [
+            None,
+            Some(0.),
+            Some(89.25),
+            Some(natural - 0.52),
+            Some(natural - 0.50),
+        ] {
+            for (heading, font) in [
+                ("", &style),
+                ("a long unbroken heading", &style),
+                ("abc", &style),
+                ("x", &large),
+            ] {
+                let mut items = Vec::new();
+                if !heading.is_empty() {
+                    items.push(InlineItem::Text {
+                        text: heading.into(),
+                        style: font.clone(),
+                        node: None,
+                    });
+                    items.push(InlineItem::Break {
+                        style: font.clone(),
+                    });
+                }
+                let node = dom.create_element("span");
+                items.push(body.clone());
+                let expected = measure_inline_baseline(&items, width, &mut CrudeText, base);
+                assert_eq!(
+                    measure_inline_baseline(&items, width, &mut pass, base),
+                    expected
+                );
+                assert!(Rc::weak_count(&shared) > 0);
+                for px in [0., 25.] {
+                    let mut edged = items.clone();
+                    edged.push(InlineItem::Edge {
+                        node,
+                        start: false,
+                        width: inline::EdgeLen { px, pct: 0. },
+                        margin: Default::default(),
+                        block: Default::default(),
+                        style: style.clone(),
+                    });
+                    assert_eq!(
+                        measure_inline_baseline(&edged, width, &mut pass, base),
+                        measure_inline_baseline(&edged, width, &mut CrudeText, base)
+                    );
+                }
+            }
+        }
+        drop(pass);
+        assert_eq!(Rc::weak_count(&shared), 0);
+    }
+
+    #[test]
+    fn measured_long_runs_match_emitted_lines_with_mixed_styles() {
+        use inline::{InlineItem, layout_inline_in_box, measure_inline_baseline};
+        let mut backend = Counting(0);
+        let mut pass = PassText::new(&mut backend);
+        let mut style = ComputedStyle::initial();
+        style.font_size = 12.35;
+        let mut other = style.clone();
+        other.font_size = 23.75;
+        other.white_space = rwg_css::properties::WhiteSpace::PreWrap;
+        let text = "long text with  spaces and\ttabs and\nmultiple words in a line";
+        let run = |style| InlineItem::Text {
+            text: text.into(),
+            style: Rc::new(style),
+            node: None,
+        };
+        let items = [run(style), run(other)];
+        for base in [Some(false), Some(true)] {
+            for width in [52.25, 117.75, 1200.] {
+                for input in [&items[..1], &items[1..], &items[..]] {
+                    let paint = layout_inline_in_box(input, width, &mut CrudeText, base, None);
+                    for _ in 0..2 {
+                        assert_eq!(
+                            measure_inline_baseline(input, Some(width), &mut pass, base),
+                            (paint.size, paint.first_baseline)
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

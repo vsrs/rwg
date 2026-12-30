@@ -432,6 +432,10 @@ fn space_width(
         .or_insert_with(|| shaper.shape(" ", style).width)
 }
 
+mod paragraph;
+pub use paragraph::ParagraphMeasures;
+use paragraph::Probe;
+
 enum InlineShape {
     Owned(Shaped),
     Shared(Rc<Shaped>),
@@ -1295,6 +1299,7 @@ fn run_inline_keep(
     // a `<wbr>` before the next text: its first word may wrap (ADR-0266)
     let mut wbr = false;
 
+    let mut pending = None;
     for (item_ix, item) in items.iter().enumerate() {
         let item_ix = item_ix as u32;
         match item {
@@ -1482,7 +1487,6 @@ fn run_inline_keep(
             InlineItem::WordBreak => wbr = true,
             InlineItem::Text { text, style, node } => {
                 let node = *node;
-                let (toks, lead_ws, trail_ws) = tokenize(text, style.white_space);
                 let collapses = matches!(
                     style.white_space,
                     WhiteSpace::Normal | WhiteSpace::Nowrap | WhiteSpace::PreLine
@@ -1516,8 +1520,35 @@ fn run_inline_keep(
                     &shapeds.last().unwrap().shaped
                 } else {
                     shaped_owned = shape(shaper);
+                    // A final paragraph starting on an empty line is independent
+                    // of earlier rows. Only zero-width edges may follow it.
+                    // Keep the exact starting y for fractional line heights.
+                    if text.len() >= 48
+                        && !bidi_on
+                        && !base_rtl
+                        && line.is_empty()
+                        && line_empty.is_none()
+                        && pen == 0.0
+                        && !prev_trailing_ws
+                        && !wbr
+                        && style.rare().vertical_align == VerticalAlign::Baseline
+                        && let InlineShape::Shared(shared) = &shaped_owned
+                        && paragraph::inert(&items[item_ix as usize + 1..], pct_basis)
+                        && let Some(cache) = shaper.paragraph_measures()
+                    {
+                        let probe = Probe::new(shared, avail_width, y);
+                        if let Some((size, baseline)) = cache.get(&probe) {
+                            widest_line = widest_line.max(size.w);
+                            y = size.h;
+                            first_baseline.set(first_baseline.get().or(baseline));
+                            break;
+                        }
+                        pending = Some((probe, widest_line, first_baseline.take()));
+                        widest_line = 0.0;
+                    }
                     &shaped_owned
                 };
+                let (toks, lead_ws, trail_ws) = tokenize(text, style.white_space);
                 let fm = FontMetrics {
                     ascent: shaped.ascent,
                     descent: shaped.descent,
@@ -1776,23 +1807,28 @@ fn run_inline_keep(
                         });
                         pen = x + w;
                     } else {
-                        line.push(Pending {
-                            text: tok,
-                            style: style.clone(),
-                            node,
-                            x: pen + lead,
-                            w,
-                            asc: fm.ascent,
-                            dsc: fm.descent,
-                            vbias: vb,
-                            run,
-                            ts,
-                            te,
-                            atom: None,
-                            item: item_ix,
-                            #[cfg(feature = "bidi")]
-                            level: level_of(item_ix as usize),
-                        });
+                        // During measurement the pen carries the width, and
+                        // one token per run per line supplies all its vertical
+                        // metrics. Bidi reordering and paint need every token.
+                        if emit || bidi_on || line.last().is_none_or(|p| p.item != item_ix) {
+                            line.push(Pending {
+                                text: tok,
+                                style: style.clone(),
+                                node,
+                                x: pen + lead,
+                                w,
+                                asc: fm.ascent,
+                                dsc: fm.descent,
+                                vbias: vb,
+                                run,
+                                ts,
+                                te,
+                                atom: None,
+                                item: item_ix,
+                                #[cfg(feature = "bidi")]
+                                level: level_of(item_ix as usize),
+                            });
+                        }
                         pen += lead + w;
                     }
                     prev_end = te;
@@ -1825,6 +1861,15 @@ fn run_inline_keep(
             &shapeds,
             &line_empty,
         );
+    }
+
+    if let Some((probe, prefix_width, prefix_baseline)) = pending {
+        let baseline = first_baseline.get();
+        if let Some(cache) = shaper.paragraph_measures() {
+            cache.insert(probe, Size::new(widest_line, y), baseline);
+        }
+        widest_line = widest_line.max(prefix_width);
+        first_baseline.set(prefix_baseline.or(baseline));
     }
 
     // the inline elements' boxes (ADR-0235): what each covers on each line -
