@@ -179,12 +179,34 @@ impl Target {
     ) -> Result<(), String> {
         self.current()?;
         let r = self.renderer.as_mut().unwrap();
+        rwg_engine::frame_mark!(
+            "damage",
+            damage.map_or(0., |v| v.x),
+            damage.map_or(0., |v| v.y),
+            damage.map_or(doc.viewport().w, |v| v.w),
+            damage.map_or(doc.viewport().h, |v| v.h)
+        );
+        rwg_engine::frame_mark!("draw", doc.display_list().len(), damage.is_none(), 0, 0);
         chrome.paint(r, doc, damage, active, maximized)?;
+        rwg_engine::frame_mark!("drawn", 0, 0, 0, 0);
+        // Optional serialized control. It relocates work normally deferred
+        // until present and is never part of a standard response measurement.
+        rwg_engine::frame_mark!(@enabled {
+            static SYNC: std::sync::LazyLock<bool> = std::sync::LazyLock::new(||
+                std::env::var_os("RWG_PROBE_SYNC").is_some());
+            if *SYNC {
+                r.finish()?;
+                rwg_engine::frame_mark!("finished", 0, 0, 0, 0);
+            }
+        });
         r.present()?;
+        rwg_engine::frame_mark!("present", 0, 0, 0, 0);
         self.display
             .api
             .swap_buffers(self.display.d, self.surface.expect("configured drawable"))
-            .map_err(err)
+            .map_err(err)?;
+        rwg_engine::frame_mark!("swap", 0, 0, 0, 0);
+        Ok(())
     }
 }
 impl Drop for Target {

@@ -169,6 +169,39 @@ mod picker;
 mod placed;
 mod popup;
 mod pump;
+
+/// Temporary opt-branch hook. A probe must not call back into the engine:
+/// measurements can be taken while a document is mutably borrowed.
+#[cfg(feature = "frame-probe")]
+#[doc(hidden)]
+pub static FRAME_PROBE: std::sync::OnceLock<FrameProbe> = std::sync::OnceLock::new();
+#[cfg(feature = "frame-probe")]
+#[doc(hidden)]
+pub type FrameProbe = fn(&'static str, [i64; 4]);
+
+// Select the macro here so the Linux host and engine share one Cargo
+// feature. With the feature off, even the arguments disappear.
+#[cfg(feature = "frame-probe")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! frame_mark {
+    (@enabled $block:block) => {
+        if $crate::FRAME_PROBE.get().is_some() $block
+    };
+    ($name:expr, $a:expr, $b:expr, $c:expr, $d:expr $(,)?) => {
+        if let Some(record) = $crate::FRAME_PROBE.get() {
+            record($name, [$a as i64, $b as i64, $c as i64, $d as i64]);
+        }
+    };
+}
+
+#[cfg(not(feature = "frame-probe"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! frame_mark {
+    ($($args:tt)*) => {};
+}
+
 #[cfg(feature = "vsync")]
 pub use frame_clock::FramePacing;
 mod reconcile;
@@ -1226,6 +1259,21 @@ impl Default for Document {
 }
 
 impl Document {
+    /// Count style records whose exact generational node ID is no longer live.
+    /// Linear scan for explicit diagnostics outside the measured frame only.
+    #[cfg(feature = "frame-probe")]
+    #[doc(hidden)]
+    pub fn probe_style_counts(&self) -> (usize, usize) {
+        let d = self.inner.borrow();
+        (
+            d.styles.len(),
+            d.styles
+                .keys()
+                .filter(|&&id| d.dom.get(id).is_none())
+                .count(),
+        )
+    }
+
     /// A document of the thread's host (ADR-0213): its scheme handlers,
     /// resource cache and diagnostics (`rwg_engine::host`).
     pub fn new() -> Self {

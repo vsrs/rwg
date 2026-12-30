@@ -414,7 +414,15 @@ impl Chrome {
     ) -> Result<(), String> {
         let list = doc.display_list();
         if !self.system() {
-            return r.replay(list, damage, doc.background()).map(|_| ());
+            let _stats = r.replay(list, damage, doc.background())?;
+            rwg_engine::frame_mark!(
+                "gl",
+                _stats.draws,
+                _stats.quads,
+                _stats.bytes,
+                _stats.uploads
+            );
+            return Ok(());
         }
         let strip = self.strip(doc);
         let dark = self.frame_dark(doc);

@@ -18,6 +18,7 @@ smallvec = { workspace = true }
 taffy = { version = "0.14", default-features = false, features = ["std", "flexbox", "block_layout", "content_size", "calc"] }
 
 [features]
+frame-probe = []
 default = ["grid"]
 # CSS Grid layout. Pulls taffy's grid algorithms and larger Style payloads.
 # Transient builds keep one style per node; retained trees share equal styles.

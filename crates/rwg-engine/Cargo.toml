@@ -38,6 +38,8 @@ image = { workspace = true }
 rwg-css = { path = "../rwg-css", features = ["ua-themes"] }
 
 [features]
+# Temporary opt-branch instrumentation. Disabled in normal builds.
+frame-probe = ["rwg-layout/frame-probe"]
 vsync = []
 native-modules = ["script", "rwg-script/native-modules"]
 system-drag-drop = ["rwg-clipboard/data-object", "rwg-script?/system-drag-drop"]

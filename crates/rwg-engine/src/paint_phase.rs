@@ -420,6 +420,7 @@ impl DocInner {
                 && !changed.contains(&r)
                 && !self.dom.ancestors(r).any(|a| changed.contains(&a))
             {
+                crate::frame_mark!("forced", rwg_dom::node_key(r), 0, 0, 0);
                 changed.push(r);
                 forced = true;
             }
@@ -593,6 +594,7 @@ impl DocInner {
                 unscrolled,
             );
             let sub = paint_scratch.list();
+            crate::frame_mark!("splice", sub.len(), sub.spans().len(), span.start, span.end);
             list.splice_subtree(
                 span.start as usize..span.end as usize,
                 sub.cmds(),

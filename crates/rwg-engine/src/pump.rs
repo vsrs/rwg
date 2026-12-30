@@ -512,6 +512,14 @@ impl Document {
                 } else {
                     d.restyle_roots()
                 };
+                crate::frame_mark!("style", roots.len(), d.styles.len(), dr, dl);
+                #[cfg(feature = "frame-probe")]
+                for &root in roots.iter().take(4) {
+                    if let Some(b) = d.layout.get(root) {
+                        let r = b.border_box;
+                        crate::frame_mark!("style_root", r.x, r.y, r.w, r.h);
+                    }
+                }
                 let kind = if roots.is_empty() {
                     let prev = std::mem::take(&mut d.styles);
                     let pseudo = d.restyle(&prev);
@@ -723,6 +731,13 @@ impl Document {
                     self.view_lists = d.paint_views();
                     stats.views = true;
                 }
+                crate::frame_mark!(
+                    "paint",
+                    incremental.is_some(),
+                    paint_roots.len(),
+                    do_layout,
+                    full_paint
+                );
                 match incremental {
                     Some(rect) => {
                         stats.damage =

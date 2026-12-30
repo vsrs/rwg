@@ -107,12 +107,30 @@ pub struct BoxLayout {
     pub order: u32,
 }
 
+#[cfg(feature = "frame-probe")]
+#[derive(Clone, Debug, Default)]
+#[doc(hidden)]
+pub struct LayoutProbe {
+    pub prepare: std::time::Duration,
+    pub solve: std::time::Duration,
+    pub finish: std::time::Duration,
+    pub mapped: usize,
+    pub solves: usize,
+    pub cached_path: bool,
+    pub reused: bool,
+}
+
 /// Result of a layout pass: absolute geometry for every laid-out DOM node.
 /// The maps are private: read through [`get`](Self::get),
 /// [`inline_of`](Self::inline_of) and [`iter`](Self::iter); combine trees
 /// with [`absorb`](Self::absorb) / [`remove_all_of`](Self::remove_all_of).
 #[derive(Clone, Debug, Default)]
 pub struct LayoutTree {
+    /// Temporary opt-branch counters for this tree's own layout pass.
+    /// Absorbing another tree leaves the primary page sample intact.
+    #[cfg(feature = "frame-probe")]
+    #[doc(hidden)]
+    pub probe: LayoutProbe,
     #[cfg(feature = "tree")]
     pub native_rows: NodeMap<NativeRow>,
     boxes: NodeMap<BoxLayout>,
@@ -489,6 +507,8 @@ where
     C: Fn(DomId) -> Option<(f32, f32)> + Copy,
 {
     let mut measure = text::PassText::new(&mut measure);
+    #[cfg(feature = "frame-probe")]
+    let started = std::time::Instant::now();
     let page = page_gutter_spec.is_some() && !positioned;
     let text_key = measure.layout_cache_key();
     let retain_requested = cache.as_deref().is_some_and(|c| c.wants_cache(viewport));
@@ -711,9 +731,15 @@ where
         width: AvailableSpace::Definite(w),
         height: AvailableSpace::Definite(h),
     };
+    #[cfg(feature = "frame-probe")]
+    let solving = std::time::Instant::now();
+    #[cfg(feature = "frame-probe")]
+    let solves = std::cell::Cell::new(0);
     let run_layout = |taffy: &mut LayoutArena<Leaf>,
                       measure: &mut dyn TextMeasure,
                       avail: TafSize<AvailableSpace>| {
+        #[cfg(feature = "frame-probe")]
+        solves.set(solves.get() + 1);
         #[cfg(test)]
         if page {
             tests::PAGE_SOLVES.set(tests::PAGE_SOLVES.get() + 1);
@@ -885,6 +911,8 @@ where
         run_layout(taffy, &mut measure, avail_of(cur_w, cur_h));
     }
 
+    #[cfg(feature = "frame-probe")]
+    let finishing = std::time::Instant::now();
     let mut out = LayoutTree {
         root: Some(root),
         page_gutter,
@@ -926,6 +954,18 @@ where
                 b.border_box.y + out.root_size.h + b.margin.bottom,
             );
         }
+    }
+    #[cfg(feature = "frame-probe")]
+    {
+        out.probe = LayoutProbe {
+            prepare: solving - started,
+            solve: finishing - solving,
+            finish: finishing.elapsed(),
+            mapped: map.len(),
+            solves: solves.get(),
+            cached_path: cache.is_some(),
+            reused,
+        };
     }
     prepared.viewport = viewport;
     if let Some(cache) = cache {

@@ -430,7 +430,23 @@ impl DocInner {
             .get(&self.body())
             .map(|r| (**r).clone())
             .unwrap_or_else(ComputedStyle::initial);
+        crate::frame_mark!("document", self.styles.len(), reorder, self.dom.len(), 0);
         let layout = self.layout_document(&mut *measure, &page_style);
+        crate::frame_mark!("document_end", 0, 0, 0, 0);
+        crate::frame_mark!(
+            "page",
+            layout.probe.mapped,
+            layout.probe.solves,
+            layout.probe.cached_path,
+            layout.probe.reused
+        );
+        crate::frame_mark!(
+            "phases",
+            layout.probe.prepare.as_nanos(),
+            layout.probe.solve.as_nanos(),
+            layout.probe.finish.as_nanos(),
+            0
+        );
         self.layout_cache.get_mut().finish_layout();
         self.page_sb = layout.page_gutter;
         self.page_sb_h = layout.page_gutter_h;

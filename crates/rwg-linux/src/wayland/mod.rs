@@ -147,7 +147,15 @@ impl View {
                 doc.begin_animation_frame();
                 self.next = Instant::now() + Duration::from_millis(16);
             }
+            rwg_engine::frame_mark!("pump", 0, 0, 0, 0);
             let stats = doc.pump_timed(&mut self.text);
+            rwg_engine::frame_mark!(
+                "pumped",
+                stats.restyle.as_nanos(),
+                stats.layout.as_nanos(),
+                stats.paint.as_nanos(),
+                stats.changed
+            );
             let old = self.chrome.inset();
             if self.chrome.sync(doc) {
                 // A decoration object cannot be created after attaching a

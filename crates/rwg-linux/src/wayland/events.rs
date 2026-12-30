@@ -575,13 +575,17 @@ impl State {
                     };
                     if down {
                         input.buttons |= bit;
+                        rwg_engine::frame_mark!("down", x, y, 0, 0);
                         v.doc.pointer_down(body, b, m);
+                        rwg_engine::frame_mark!("handled", 0, 0, 0, 0);
                     } else {
                         if input.buttons & bit == 0 {
                             return;
                         }
                         input.buttons &= !bit;
+                        rwg_engine::frame_mark!("up", x, y, 0, 0);
                         v.doc.pointer_up(body, b, m);
+                        rwg_engine::frame_mark!("handled", 0, 0, 0, 0);
                     }
                 }
                 PointerEvent::Motion => {
@@ -602,7 +606,9 @@ impl State {
                             request = drag.map(|drag| (id, wl.clone(), input.press, drag));
                             return;
                         }
+                        rwg_engine::frame_mark!("motion", x, y, 0, 0);
                         v.doc.pointer_moved(body, m, input.buttons);
+                        rwg_engine::frame_mark!("handled", 0, 0, 0, 0);
                     }
                     cursor = Some(v.chrome.cursor.unwrap_or_else(|| {
                         if body.y < 0. {
