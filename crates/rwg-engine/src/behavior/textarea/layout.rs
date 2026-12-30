@@ -626,19 +626,14 @@ impl TextArea {
         }
         let caret = self.line_of(self.core.caret);
         self.views.retain(|&line, _| {
-            if line == caret
+            let keep = line == caret
                 || self
                     .visible
                     .binary_search_by_key(&line, |&(i, _)| i)
-                    .is_ok()
-            {
-                return true;
-            }
+                    .is_ok();
             #[cfg(feature = "a11y")]
-            if self.near.binary_search_by_key(&line, |&(i, _)| i).is_ok() {
-                return true;
-            }
-            false
+            let keep = keep || self.near.binary_search_by_key(&line, |&(i, _)| i).is_ok();
+            keep
         });
     }
 

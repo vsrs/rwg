@@ -52,14 +52,12 @@ impl DocInner {
     #[cfg(any(feature = "table", feature = "vtree"))]
     fn supports_deferred_drag(&self, id: NodeId) -> bool {
         #[cfg(feature = "table")]
-        if self.defer_table_thumb(id) {
-            return true;
-        }
+        let table = self.defer_table_thumb(id);
+        #[cfg(not(feature = "table"))]
+        let table = false;
         #[cfg(feature = "vtree")]
-        if self.defer_tree_thumb(id) {
-            return true;
-        }
-        false
+        let table = table || self.defer_tree_thumb(id);
+        table
     }
 }
 
