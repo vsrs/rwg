@@ -90,6 +90,7 @@ mod linux {
             assert!(first == r.pixels()?);
             path_coverage(r)?;
             shadow_profile(r)?;
+            large_boxes(r)?;
             effects(r)?;
             opacity_layers(r)
         })
@@ -169,6 +170,50 @@ mod linux {
             red(66, 42)
         );
         assert_eq!(red(40, 40), 255);
+        Ok(())
+    }
+
+    // Small damage tiles force the unsplit shader path. Compare every
+    // pixel, including the seam with the opaque or transparent interior.
+    fn large_boxes(r: &mut rwg_gl::Renderer) -> Result<(), String> {
+        use rwg_gfx::Canvas;
+        r.resize(768, 576, 1.5)?;
+        let bg = Color::rgb(233, 239, 251);
+        for pass in 0..3 {
+            let draw = |g: &mut rwg_gl::Renderer, _: Rect| {
+                g.push_transform(rwg_geom::Affine::translate(-3.75, 0.125));
+                let b = Rect::new(27.5, 23.25, 460., 328.);
+                let k = Corners {
+                    tl: 16.,
+                    tr: 3.,
+                    br: 28.,
+                    bl: 0.,
+                };
+                let ink = Color::rgba(30, 70, 90, 180);
+                g.box_shadow(b, k, ink, Point::new(6., -4.), 9., 3., false);
+                if pass != 0 {
+                    if pass == 2 {
+                        g.push_clip_rect(b, Corners::uniform(54.));
+                    }
+                    g.rect(b, k, Color::rgb(129, 117, 1), 0.);
+                    if pass == 2 {
+                        g.pop_clip();
+                    }
+                }
+                g.rect(b, k, ink, 2.75);
+                g.pop_transform();
+            };
+            r.paint(None, bg, draw)?;
+            let full = r.pixels()?;
+            for y in 0..3 {
+                for x in 0..4 {
+                    let tile = Rect::new((128 * x) as f32, (128 * y) as f32, 128., 128.);
+                    r.paint(Some(tile), bg, draw)?;
+                }
+            }
+            let tiled = r.pixels()?;
+            assert!(full == tiled, "large box differs in pass {pass}");
+        }
         Ok(())
     }
 

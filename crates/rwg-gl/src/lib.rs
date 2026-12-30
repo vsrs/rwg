@@ -304,9 +304,6 @@ impl Renderer {
         // SAFETY: clipped to the framebuffer.
         unsafe { self.gl.scissor(r.x, self.h - r.y - r.h, r.w, r.h) }
     }
-    pub fn rect(&mut self, r: Rect, k: Corners, color: Color, width: f32) {
-        self.put(r, k, color, width, 0., [0.; 4]);
-    }
     // Clip and transform scopes without any visible geometry must not
     // interrupt a batch. Snapshot their state at the first visible primitive.
     fn batch(&mut self, transform: Affine) {

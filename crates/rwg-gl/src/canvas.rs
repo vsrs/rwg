@@ -62,6 +62,86 @@ fn opacity(a: f32) -> Color {
 const WHITE: Color = Color::rgb(255, 255, 255);
 
 impl Renderer {
+    pub fn rect(&mut self, r: Rect, k: Corners, color: Color, width: f32) {
+        let draw = |this: &mut Self| this.put(r, k, color, width, 0., [0.; 4]);
+        if width > 0. {
+            self.perimeter(r, k, width, None, draw);
+        } else if color.a == 255 && self.state.level == 0 && self.state.depth == 0 {
+            self.perimeter(r, k, 0., Some(color), draw);
+        } else {
+            draw(self)
+        }
+    }
+
+    // Large rounded fills, strokes and outset shadows have constant coverage
+    // inside the original box. Keep the original quad and its coordinates for
+    // the edges so blur, fractional positions and antialiasing are unchanged.
+    fn perimeter(
+        &mut self,
+        mut r: Rect,
+        k: Corners,
+        width: f32,
+        solid: Option<Color>,
+        draw: impl Fn(&mut Self),
+    ) {
+        // Splitting breaks batching. Require at least 256 x 256 visible
+        // physical pixels of savings before paying for the extra draws.
+        const MIN_PIXELS: i32 = 256 * 256;
+        if !self.transform.is_translation()
+            || r.w * r.h * self.scale * self.scale < MIN_PIXELS as f32
+        {
+            return draw(self);
+        }
+        r.x += self.transform.tx;
+        r.y += self.transform.ty;
+        // Leave room for outward pixel rounding and the shader's fwidth.
+        let radius = k.tl.max(k.tr).max(k.br).max(k.bl).max(0.);
+        let inset = radius + width + 4. / self.scale;
+        let clip = self.clip;
+        let inner = Region::pixels(r.inflate(Edges::all(-inset)), self.scale, self.w, self.h)
+            .intersection(clip);
+        if inner.w.saturating_mul(inner.h) < MIN_PIXELS {
+            return draw(self);
+        }
+        if let Some(c) = solid {
+            self.flush();
+            self.scissor(inner);
+            // SAFETY: opaque fill on the root target with no stencil clip.
+            unsafe {
+                self.gl
+                    .clear_color(c.r as f32 / 255., c.g as f32 / 255., c.b as f32 / 255., 1.);
+                self.gl.clear(gl::COLOR_BUFFER_BIT);
+            }
+        }
+        for strip in [
+            Region {
+                h: inner.y - clip.y,
+                ..clip
+            },
+            Region {
+                y: inner.y + inner.h,
+                h: clip.y + clip.h - inner.y - inner.h,
+                ..clip
+            },
+            Region {
+                x: clip.x,
+                w: inner.x - clip.x,
+                ..inner
+            },
+            Region {
+                x: inner.x + inner.w,
+                w: clip.x + clip.w - inner.x - inner.w,
+                ..inner
+            },
+        ] {
+            if !strip.empty() {
+                self.clip = strip;
+                draw(self);
+            }
+        }
+        self.clip = clip;
+    }
+
     pub fn replay(
         &mut self,
         list: &DisplayList,
@@ -478,20 +558,27 @@ impl Canvas for Renderer {
         self.effect(3, &relative(r));
         self.effect(4, &[k.tl, k.tr, k.br, k.bl]);
         let radius = |v: f32| if v == 0. { 0. } else { (v + ext).max(0.) };
-        let k = Corners {
+        let outer = Corners {
             tl: radius(k.tl),
             tr: radius(k.tr),
             br: radius(k.br),
             bl: radius(k.bl),
         };
-        self.put(
-            area,
-            k,
-            c,
-            blur.max(0.) * 1.5,
-            if inset { 9. } else { 8. },
-            [0.; 4],
-        );
+        let draw = |this: &mut Self| {
+            this.put(
+                area,
+                outer,
+                c,
+                blur.max(0.) * 1.5,
+                if inset { 9. } else { 8. },
+                [0.; 4],
+            )
+        };
+        if inset {
+            draw(self);
+        } else {
+            self.perimeter(r, k, 0., None, draw);
+        }
         self.flush()
     }
     fn draw_glyphs(&mut self, p: Point, runs: &[GlyphRun], c: Color) {
