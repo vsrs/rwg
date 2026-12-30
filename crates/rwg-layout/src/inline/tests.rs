@@ -918,3 +918,46 @@ fn vertical_align_top_and_bottom_pin_to_line_edges() {
         bot.rect.y
     );
 }
+
+#[test]
+fn token_widths_match_prefix_sums_across_clusters_and_backtracking() {
+    let mut shaped = CrudeText.shape("one  two\nthree long word", &style(13.13));
+    for (i, c) in shaped.clusters.iter_mut().enumerate() {
+        c.start = (2 * i) as u32;
+        c.advance += (i % 3) as f32 * 0.13;
+    }
+    let mut cursor = Advances::new(&shaped);
+    for (a, b) in [
+        (0, 3),
+        (3, 4),
+        (4, 9),
+        (9, 9),
+        (9, 29),
+        (11, 19),
+        (19, 44),
+        (0, 48),
+        (48, 49),
+    ] {
+        assert_eq!(cursor.width(a, b), shaped.range_width(a, b));
+    }
+}
+
+#[test]
+fn token_slices_preserve_duplicate_clusters_and_visual_order() {
+    let mut shaped = FatNewlineGlyphs.shape("abc def", &style(16.));
+    shaped.runs[0].glyphs[1].cluster = 0;
+    for reverse in [false, true] {
+        if reverse {
+            shaped.runs[0].glyphs.reverse();
+        }
+        let paint = PaintShape::new(shaped.clone());
+        assert_eq!(paint.ordered, !reverse);
+        let mut actual = vec![];
+        let mut expected = vec![];
+        for (start, end) in [(0, 1), (1, 2), (2, 3), (4, 7), (7, 7)] {
+            paint.append(&mut actual, start, end);
+            expected.extend(shaped.slice_runs(start, end));
+            assert_eq!(actual, expected);
+        }
+    }
+}

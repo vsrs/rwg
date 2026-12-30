@@ -432,6 +432,79 @@ fn space_width(
         .or_insert_with(|| shaper.shape(" ", style).width)
 }
 
+/// A paragraph is sliced once per emitted token. Prove cluster order once
+/// for the common single-font case. Unordered and fallback runs keep the
+/// general filter, including its original glyph order.
+struct PaintShape {
+    shaped: Shaped,
+    ordered: bool,
+}
+
+impl PaintShape {
+    fn new(shaped: Shaped) -> Self {
+        let ordered = matches!(&shaped.runs[..], [r] if r.glyphs.is_sorted_by_key(|g| g.cluster));
+        Self { shaped, ordered }
+    }
+
+    fn append(&self, out: &mut Vec<GlyphRun>, start: usize, end: usize) {
+        if !self.ordered {
+            out.extend(self.shaped.slice_runs(start, end));
+            return;
+        }
+        let run = &self.shaped.runs[0];
+        let first = run.glyphs.partition_point(|g| (g.cluster as usize) < start);
+        let tail = &run.glyphs[first..];
+        let len = tail.partition_point(|g| (g.cluster as usize) < end);
+        if len != 0 {
+            out.push(GlyphRun {
+                face: run.face.clone(),
+                em: run.em,
+                glyphs: tail[..len].to_vec(),
+            });
+        }
+    }
+}
+
+/// Tokens and their collapsed spaces usually arrive in logical byte order.
+/// Carry the prefix sum between them instead of summing from cluster zero
+/// twice per word. Accumulate in exactly the same order as Shaped::range_width
+/// so rounding cannot change a line break. A backwards probe starts afresh.
+struct Advances<'a> {
+    clusters: &'a [Cluster],
+    next: usize,
+    sum: f32,
+}
+
+impl<'a> Advances<'a> {
+    fn new(shaped: &'a Shaped) -> Self {
+        Self {
+            clusters: &shaped.clusters,
+            next: 0,
+            sum: 0.,
+        }
+    }
+
+    fn to(&mut self, byte: usize) -> f32 {
+        if self.next > 0 && self.clusters[self.next - 1].start as usize >= byte {
+            self.next = 0;
+            self.sum = 0.;
+        }
+        while let Some(c) = self.clusters.get(self.next) {
+            if c.start as usize >= byte {
+                break;
+            }
+            self.sum += c.advance;
+            self.next += 1;
+        }
+        self.sum
+    }
+
+    fn width(&mut self, start: usize, end: usize) -> f32 {
+        let left = self.to(start);
+        (self.to(end) - left).max(0.)
+    }
+}
+
 /// The width of the collapsed whitespace starting at byte `from` in `text`
 /// (already shaped once into `shaped`) - fast path first: when that
 /// character is a plain space (`' '`, U+0020), slice its own advance
@@ -454,13 +527,13 @@ fn space_width(
 fn boundary_space_width(
     text: &str,
     from: usize,
-    shaped: &Shaped,
+    advances: &mut Advances<'_>,
     cache: &mut HashMap<usize, f32>,
     style: &Rc<ComputedStyle>,
     shaper: &mut dyn TextShaper,
 ) -> f32 {
     let sliced = match text[from..].chars().next() {
-        Some(' ') => shaped.range_width(from, from + 1),
+        Some(' ') => advances.width(from, from + 1),
         _ => 0.0,
     };
     if sliced > 0.01 {
@@ -926,7 +999,7 @@ fn run_inline_keep(
     let mut shaped_of_item: Vec<Option<usize>> = Vec::new();
     // one shaped result per text run, kept alive so `flush` can slice glyph runs
     // for the fragments it emits (only populated when `emit`).
-    let mut shapeds: Vec<Shaped> = Vec::new();
+    let mut shapeds: Vec<PaintShape> = Vec::new();
     // canonical single-space width per style, for collapsed-whitespace gaps
     // (see `space_width`) - not the "shape once" run pass, a separate cache.
     let mut space_cache: HashMap<usize, f32> = HashMap::new();
@@ -952,7 +1025,7 @@ fn run_inline_keep(
                  atoms: &mut Vec<AtomBox>,
                  last_baseline: &mut Option<f32>,
                  rows: &mut Vec<RowBox>,
-                 shapeds: &[Shaped],
+                 shapeds: &[PaintShape],
                  empty: &Option<EmptyLine>| {
         let line_w = *pen;
         *widest_line = widest_line.max(line_w);
@@ -1106,7 +1179,7 @@ fn run_inline_keep(
                     VBias::Bottom => *y + line_h - (run_asc + run_dsc),
                 };
                 let mut text = String::from(line[i].text);
-                let shaped_run = shapeds.get(run).filter(|s| !s.runs.is_empty());
+                let shaped_run = shapeds.get(run).filter(|s| !s.shaped.runs.is_empty());
                 // glyph runs for this fragment: each coalesced token's own
                 // span, sliced separately (ADR-0040) - never the whole
                 // multi-token range in one slice. A gap between two tokens is
@@ -1126,9 +1199,10 @@ fn run_inline_keep(
                 // whitespace bytes included) and grow the last-painted
                 // glyph's advance by the correct collapsed-space gap, so the
                 // pen lands exactly where layout put the next token.
-                let mut runs: Vec<GlyphRun> = shaped_run
-                    .map(|s| s.slice_runs(line[i].ts, line[i].te))
-                    .unwrap_or_default();
+                let mut runs = Vec::new();
+                if let Some(s) = shaped_run {
+                    s.append(&mut runs, line[i].ts, line[i].te);
+                }
                 let mut right = line[i].x + line[i].w;
                 i += 1;
                 // a tab is a fragment of its own: its width is its stop's,
@@ -1152,7 +1226,7 @@ fn run_inline_keep(
                     }
                     text.push_str(line[i].text);
                     if let Some(s) = shaped_run {
-                        runs.extend(s.slice_runs(line[i].ts, line[i].te));
+                        s.append(&mut runs, line[i].ts, line[i].te);
                     }
                     right = line[i].x + line[i].w;
                     src_end = line[i].te as u32;
@@ -1411,8 +1485,8 @@ fn run_inline_keep(
                     }
                 };
                 let shaped: &Shaped = if emit {
-                    shapeds.push(shape(shaper));
-                    shapeds.last().unwrap()
+                    shapeds.push(PaintShape::new(shape(shaper)));
+                    &shapeds.last().unwrap().shaped
                 } else {
                     shaped_owned = shape(shaper);
                     &shaped_owned
@@ -1431,6 +1505,7 @@ fn run_inline_keep(
                     lh_run,
                     || shaper.font_metrics(style),
                 );
+                let mut advances = Advances::new(shaped);
                 let mut first_tok = true;
                 // byte offset in `text` just past the last placed token
                 let mut prev_end = 0usize;
@@ -1520,7 +1595,7 @@ fn run_inline_keep(
                             boundary_space_width(
                                 text,
                                 prev_end,
-                                shaped,
+                                &mut advances,
                                 &mut space_cache,
                                 style,
                                 shaper,
@@ -1551,7 +1626,7 @@ fn run_inline_keep(
                             stop - at
                         }
                     } else {
-                        shaped.range_width(ts, te)
+                        advances.width(ts, te)
                     };
                     if let Some((split, limit)) = split.filter(|_| !tab) {
                         loop {
@@ -1702,7 +1777,7 @@ fn run_inline_keep(
                 wbr = false;
                 prev_trailing_sp = if trail_ws {
                     let from = text.trim_end_matches(char::is_whitespace).len();
-                    boundary_space_width(text, from, shaped, &mut space_cache, style, shaper)
+                    boundary_space_width(text, from, &mut advances, &mut space_cache, style, shaper)
                 } else {
                     0.0
                 };
@@ -1785,7 +1860,7 @@ fn run_inline_keep(
     }
 
     if let Some(keep) = keep_shapes {
-        let mut slots: Vec<Option<Shaped>> = shapeds.into_iter().map(Some).collect();
+        let mut slots: Vec<Option<Shaped>> = shapeds.into_iter().map(|s| Some(s.shaped)).collect();
         let mut take = |i: usize| {
             shaped_of_item
                 .get(i)
