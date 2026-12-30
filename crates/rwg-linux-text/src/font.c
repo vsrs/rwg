@@ -10,6 +10,7 @@ typedef struct {
     hb_font_t *hb;
     hb_buffer_t *buffer;
     float ratio;
+    int shaped_px64;
 } Face;
 
 void rw_close(Face *f) {
@@ -100,6 +101,9 @@ void rw_metrics(Face *f, float *out) {
 }
 
 static int set_size(Face *f, int px64) {
+    // Bitmap requests share the FT face. Even a failed size change
+    // invalidates the last size synchronized with HarfBuzz.
+    f->shaped_px64 = 0;
     f->ratio = 1;
     if (FT_IS_SCALABLE(f->ft)) return FT_Set_Char_Size(f->ft, 0, px64, 72, 72);
     if (FT_Select_Size(f->ft, 0) || !f->ft->size->metrics.y_ppem) return 1;
@@ -108,8 +112,13 @@ static int set_size(Face *f, int px64) {
 }
 
 unsigned rw_shape(Face *f, int px64, const char *text, int len, int rtl) {
-    if (set_size(f, px64)) return 0;
-    hb_ft_font_changed(f->hb);
+    // Repeating hb_ft_font_changed discards cached glyph advances.
+    // Zero is reserved for a new or invalidated face (px64 >= 1).
+    if (f->shaped_px64 != px64 || !px64) {
+        if (set_size(f, px64)) return 0;
+        hb_ft_font_changed(f->hb);
+        f->shaped_px64 = px64;
+    }
     hb_buffer_reset(f->buffer);
     hb_buffer_add_utf8(f->buffer, text, len, 0, len);
     hb_buffer_set_direction(f->buffer, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);

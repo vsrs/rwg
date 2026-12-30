@@ -389,6 +389,35 @@ fn has(f: &FontFace, cp: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shaping_tracks_size_across_labels_and_bitmap_requests() {
+        let mut text = Text::default();
+        let mut s = ComputedStyle::initial();
+        s.font_size = 13.25;
+        let label = "AV office 132";
+        let small = text.shape(label, &s);
+        let run = &small.runs[0];
+        let id = run.glyphs[0].id;
+        let bitmap = text.rasterize(&run.face, id, 29.).unwrap();
+        assert_eq!(text.shape(label, &s), small);
+        text.shape("ffi 123", &s);
+        assert_eq!(text.shape(label, &s), small);
+        s.font_size = 22.;
+        let large = text.shape(label, &s);
+        assert!(large.width > small.width);
+        assert_eq!(text.shape(label, &s), large);
+        // A bitmap request restores the small FT size while HarfBuzz
+        // still describes the large one.
+        text.rasterize(&run.face, id, 13.25).unwrap();
+        s.font_size = 13.25;
+        assert_eq!(text.shape(label, &s), small);
+        assert_eq!(
+            text.rasterize(&run.face, id, 29.).unwrap().data,
+            bitmap.data
+        );
+    }
+
     #[test]
     fn missing_family_falls_through_and_mixed_scripts_keep_byte_offsets() {
         let mut t = Text::default();
