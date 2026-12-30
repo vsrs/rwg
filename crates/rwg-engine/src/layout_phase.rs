@@ -214,7 +214,6 @@ impl DocInner {
                 |id| container_boxes.get(&id).copied(),
             )
         } else if page_gutter.is_some()
-            && hide.is_none()
             && self.views.is_empty()
             && !self
                 .styles
@@ -367,6 +366,11 @@ impl DocInner {
                     .get(t)
                     .is_some_and(|s| s.display != rwg_css::properties::Display::None)
         });
+        // The pinned strip is laid out separately. The cached body sees
+        // the same hidden title on every pass until its identity changes.
+        if self.pinned.map(|(id, _)| id) != title {
+            self.layout_cache.get_mut().clear();
+        }
         let Some(t) = title else {
             self.pinned = None;
             return self.layout_at(

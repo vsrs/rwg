@@ -294,3 +294,18 @@ fn retained_reorder_rebuilds_for_a_new_text_backend_generation() {
         assert_eq!(!docs[0].inner.borrow().layout.styles_fresh, turn != 0);
     }
 }
+
+#[test]
+fn pinned_title_reorder_matches_fresh_body_layout() {
+    let mut docs = pair(
+        "title{height:25px}#rows{display:flex;flex-direction:column}.row{height:36px}",
+        &format!("<title><span>Caption</span></title>{ROWS}"),
+    );
+    for turn in 0..4 {
+        for doc in &mut docs {
+            assert!(doc.title_chrome_mode().is_some());
+            move_first(doc, "#rows");
+        }
+        compare(&mut docs, turn > 0);
+    }
+}
