@@ -497,7 +497,13 @@ impl DocInner {
         self.dirty_flag.set(true);
     }
 
-    #[cfg(any(feature = "script", feature = "table", feature = "tree", test))]
+    fn ordinary_child(&self, parent: NodeId, child: NodeId) -> bool {
+        self.dom
+            .get(child)
+            .is_some_and(|n| n.parent == Some(parent))
+            && !self.dom.is_pseudo(child)
+    }
+
     pub(crate) fn el_insert_before(
         &mut self,
         parent: NodeId,
@@ -645,6 +651,51 @@ impl Document {
             Some(NodeKind::Element(_)) => Ok(()),
             Some(_) => Err(DocumentError::NotAnElement(id)),
         }
+    }
+
+    /// Insert a new element before an ordinary child, or append for `None`.
+    /// Returns `None` without creating a node for a stale or non-element
+    /// parent, synthetic node, invalid reference or empty tag name.
+    pub fn insert_element_before(
+        &mut self,
+        parent: NodeId,
+        name: &str,
+        before: Option<NodeId>,
+    ) -> Option<NodeId> {
+        let mut d = self.inner.borrow_mut();
+        if name.is_empty()
+            || !d.dom.get(parent)?.is_element()
+            || d.dom.is_pseudo(parent)
+            || before.is_some_and(|id| !d.ordinary_child(parent, id))
+        {
+            return None;
+        }
+        let child = d.dom.create_element(name);
+        d.el_insert_before(parent, child, before);
+        Some(child)
+    }
+
+    /// Move an existing child within its parent without detaching behaviors
+    /// or listeners. A missing reference means the end. Returns false for
+    /// stale nodes, pseudo-elements or nodes outside this sibling list.
+    pub fn move_child_before(
+        &mut self,
+        parent: NodeId,
+        child: NodeId,
+        before: Option<NodeId>,
+    ) -> bool {
+        let mut d = self.inner.borrow_mut();
+        if !d.dom.get(parent).is_some_and(|n| n.is_element())
+            || d.dom.is_pseudo(parent)
+            || !d.ordinary_child(parent, child)
+            || before.is_some_and(|id| !d.ordinary_child(parent, id))
+        {
+            return false;
+        }
+        if before != Some(child) && d.dom.next_sibling(child) != before {
+            d.el_insert_before(parent, child, before);
+        }
+        true
     }
 
     /// Set the text of `id`, like the DOM's `textContent` setter: a **text

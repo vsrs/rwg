@@ -309,3 +309,27 @@ fn pinned_title_reorder_matches_fresh_body_layout() {
         compare(&mut docs, turn > 0);
     }
 }
+
+#[test]
+fn native_insert_and_move_validate_siblings_and_preserve_identity() {
+    let mut doc = Document::new();
+    doc.load_html("<div id=rows><div id=a>A</div></div><div id=b>B</div>");
+    let rows = doc.query("#rows").unwrap();
+    let a = doc.query("#a").unwrap();
+    let b = doc.query("#b").unwrap();
+    let count = doc.dom().len();
+    assert_eq!(doc.insert_element_before(rows, "div", Some(b)), None);
+    assert_eq!(doc.dom().len(), count);
+    assert!(!doc.move_child_before(rows, b, Some(a)));
+    assert!(!doc.move_child_before(rows, a, Some(b)));
+    let c = doc.insert_element_before(rows, "div", Some(a)).unwrap();
+    doc.set_text(c, "C");
+    assert_eq!(doc.dom().text_content(rows), "CA");
+    assert!(doc.move_child_before(rows, c, None));
+    assert!(doc.move_child_before(rows, c, Some(c)));
+    assert_eq!(doc.dom().text_content(rows), "AC");
+    assert_eq!(doc.dom().next_sibling(a), Some(c));
+    doc.remove(c);
+    assert!(!doc.move_child_before(rows, c, None));
+    assert_eq!(doc.insert_element_before(rows, "div", Some(c)), None);
+}

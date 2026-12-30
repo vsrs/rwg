@@ -137,6 +137,19 @@ impl BehaviorFrameCtx<'_> {
     pub fn content_box(&self) -> Option<Rect> {
         self.d.layout.get(self.node).map(|b| b.content_box)
     }
+    /// The content box in viewport coordinates, accounting for page and
+    /// enclosing element scroll offsets. This does not apply CSS transforms.
+    pub fn viewport_content_box(&self) -> Option<Rect> {
+        let b = self.content_box()?;
+        let offset = self.d.viewport_offset_of(self.node);
+        Some(Rect::new(b.x - offset.x, b.y - offset.y, b.w, b.h))
+    }
+
+    /// Current viewport size, in logical pixels.
+    pub fn viewport(&self) -> Size {
+        self.d.viewport
+    }
+
     /// The frame's time, ms - the animation clock (ADR-0094).
     pub fn now(&self) -> f64 {
         self.d.animations.now

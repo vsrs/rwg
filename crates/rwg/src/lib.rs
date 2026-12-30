@@ -76,6 +76,7 @@ pub use rwg_engine::FramePacing;
 /// A resource's address: the `url` crate's (docs.rs), not a copy of it here.
 #[doc(no_inline)]
 pub use rwg_engine::Url;
+pub use rwg_engine::behavior::{BehaviorFrameCtx, BehaviorPaintCtx};
 #[cfg(feature = "system-drag-drop")]
 pub use rwg_engine::drag_drop::{
     DataObject, DragData, DropError, DropHandler, DropOutcome, DroppedFile, DroppedFileKind,
@@ -311,6 +312,7 @@ pub mod gfx {
         ImageHandle, LineCap, LineJoin, Path, PathBuilder, PathEl, RecordingCanvas, Stroke,
         TextRun,
     };
+    pub use rwg_paint::text_run;
 }
 
 /// Layout results.
