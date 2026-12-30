@@ -197,7 +197,12 @@ impl DocInner {
         // parent also relies on the forced repaint of a restyled root.
         let siblings = (name.eq_ignore_ascii_case(ident::CLASS)
             || name.eq_ignore_ascii_case(ident::ID))
-            && (self.stylist.has_sibling_combinators()
+            && ((self.stylist.has_sibling_combinators()
+                // CSS + and ~ only depend on preceding elements. Even a
+                // chain such as ".hot + div span" needs a following element
+                // to escape this subtree. Ignore trailing text (ADR-0349).
+                && std::iter::successors(self.dom.next_sibling(id), |&n| self.dom.next_sibling(n))
+                    .any(|n| self.dom.node(n).is_element()))
                 || !self.behavior_rules.is_empty()
                 || host::has_behavior_rules()
                 || self

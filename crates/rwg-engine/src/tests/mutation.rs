@@ -906,6 +906,41 @@ fn class_and_id_edits_restyle_only_the_affected_subtree() {
 }
 
 #[test]
+fn sibling_combinators_do_not_widen_a_final_element_edit() {
+    let mut doc = hit_doc(
+        "<style>.active + div span, #selected ~ div span { color:red }
+         section.active, #selected { color:blue }</style>
+         <main><div>earlier</div><section><span>child</span></section>tail</main>",
+    );
+    let menu = doc.query("section").unwrap();
+    let child = doc.query("span").unwrap();
+    for (attr, value) in [("class", "active"), ("id", "selected")] {
+        doc.set_attribute(menu, attr, value);
+        assert_eq!(doc.inner.borrow().restyle_roots(), [menu]);
+        doc.pump(&mut m());
+        assert_eq!(
+            doc.computed_style(child).unwrap().color,
+            rwg_value::Color::rgb(0, 0, 255)
+        );
+        doc.remove_attribute(menu, attr);
+        assert_eq!(doc.inner.borrow().restyle_roots(), [menu]);
+        doc.pump(&mut m());
+    }
+    // A following element beyond the same text restores the wider scope.
+    let parent = doc.query("main").unwrap();
+    let next = doc.insert_element_before(parent, "div", None).unwrap();
+    let target = doc.insert_element_before(next, "span", None).unwrap();
+    doc.pump(&mut m());
+    doc.set_attribute(menu, "class", "active");
+    assert_eq!(doc.inner.borrow().restyle_roots(), [parent]);
+    doc.pump(&mut m());
+    assert_eq!(
+        doc.computed_style(target).unwrap().color,
+        rwg_value::Color::rgb(255, 0, 0)
+    );
+}
+
+#[test]
 fn sibling_links_before_the_subject_and_sheet_replacement_change_the_scope() {
     let mut doc = hit_doc(
         "<style>span{color:black} #active ~ div span{color:red}</style>\
