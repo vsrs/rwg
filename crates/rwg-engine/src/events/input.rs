@@ -70,6 +70,14 @@ const MULTICLICK_MS: u128 = 450;
 const MULTICLICK_SLOP: f32 = 4.0;
 
 impl DocInner {
+    fn update_pointer_hover(&mut self, id: NodeId, on: bool) {
+        let restyle = self.has_native_paint(id)
+            || !self.behavior_rules.is_empty()
+            || crate::host::has_behavior_rules()
+            || self.stylist.may_match_hover(self.dom.cursor(id));
+        self.dom.set_hover(id, on, restyle);
+    }
+
     /// Element under `pos` (viewport coords), accounting for page scroll and
     /// the pinned title strip (ADR-0059).
     fn hit(&self, pos: Point) -> Option<NodeId> {
@@ -173,12 +181,12 @@ impl crate::Document {
             let mut d = self.inner.borrow_mut();
             for &n in &self.interaction.hover_chain {
                 if !next.contains(&n) {
-                    d.dom.set_state(n, StateKind::Hover, false);
+                    d.update_pointer_hover(n, false);
                 }
             }
             for &n in &next {
                 if !self.interaction.hover_chain.contains(&n) {
-                    d.dom.set_state(n, StateKind::Hover, true);
+                    d.update_pointer_hover(n, true);
                 }
             }
             // a hovered `<label>` hovers its control too (after the chain

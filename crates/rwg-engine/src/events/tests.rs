@@ -901,3 +901,27 @@ fn external_capture_cancel_ends_routing_without_a_button_up() {
     d.pointer_moved(Point::new(20.0, 20.0), Modifiers::default(), 0);
     assert_eq!(*hit.borrow(), 1);
 }
+
+#[test]
+fn nested_hover_selectors_on_ancestors_keep_descendants_current() {
+    for selector in [
+        "#outer:is(:hover)",
+        ".parent:where(:hover)",
+        ":not(:not(:hover))",
+    ] {
+        let mut d = Document::new();
+        d.set_viewport(rwg_geom::Size::new(200.0, 200.0));
+        d.load_html(&format!(
+            "<style>body{{margin:0}} #outer{{width:120px;height:120px}} #inner{{height:20px}}\
+             {selector} > #inner{{height:40px}}</style>\
+             <div id=outer class=parent><div id=inner></div></div>"
+        ));
+        d.pump(&mut crate::CrudeText);
+        let inner = d.query("#inner").unwrap();
+        for (x, height) in [(150., 20.), (50., 40.), (150., 20.)] {
+            d.pointer_moved(Point::new(x, 80.), Modifiers::default(), 0);
+            d.pump(&mut crate::CrudeText);
+            assert_eq!(d.box_of(inner).unwrap().h, height, "{selector}");
+        }
+    }
+}

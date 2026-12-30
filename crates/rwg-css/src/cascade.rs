@@ -121,6 +121,8 @@ pub struct Stylist {
     /// any `@starting-style` rule loaded; derived like the ones above
     /// (ADR-0108)
     starting_rules: std::cell::OnceCell<bool>,
+    /// Compound selector keys that can observe a hover transition.
+    hover_keys: std::cell::OnceCell<Box<PseudoOwners>>,
     /// every named state a selector tests (`:name`, `:state(name)`),
     /// derived like the ones above (ADR-0133)
     used_states: std::cell::OnceCell<std::collections::HashSet<crate::state::State>>,
@@ -165,6 +167,7 @@ impl Stylist {
             container_queries: std::cell::OnceCell::new(),
             keyframes: std::cell::OnceCell::new(),
             starting_rules: std::cell::OnceCell::new(),
+            hover_keys: std::cell::OnceCell::new(),
             used_states: std::cell::OnceCell::new(),
             used_pseudos: std::cell::OnceCell::new(),
             pseudo_owners: std::cell::OnceCell::new(),
@@ -222,6 +225,7 @@ impl Stylist {
         self.container_queries = std::cell::OnceCell::new();
         self.keyframes = std::cell::OnceCell::new();
         self.starting_rules = std::cell::OnceCell::new();
+        self.hover_keys.take();
         self.used_states = std::cell::OnceCell::new();
         self.used_pseudos = std::cell::OnceCell::new();
         self.pseudo_owners = std::cell::OnceCell::new();
@@ -272,31 +276,39 @@ impl Stylist {
             }
             o
         });
-        if owners.any {
-            return true;
+        owners.may_match(el)
+    }
+
+    /// Conservative filter for pointer transitions on ancestors. A compound
+    /// testing hover must also match its direct type, id and class tests.
+    /// Never require a key from inside a negation or alternative.
+    pub fn may_match_hover(&self, element: impl ElementRef) -> bool {
+        fn tests_hover(c: &CompoundSelector) -> bool {
+            use crate::state::{State, StateKind};
+            c.simples.iter().any(|simple| match simple {
+                SimpleSelector::Pseudo(PseudoClass::State(State::Known(StateKind::Hover))) => true,
+                SimpleSelector::Pseudo(
+                    PseudoClass::Not(list) | PseudoClass::Where(list) | PseudoClass::Is(list),
+                ) => list.iter().any(tests_hover),
+                _ => false,
+            })
         }
-        if owners.is_empty() {
-            return false;
-        }
-        // rules on tags only - the UA's `q::before`: the element's name
-        // against each, with no hashing of its classes
-        if owners.ids.is_empty() && owners.classes.is_empty() && owners.tags.len() <= 4 {
-            return owners.tags.iter().any(|t| el.has_local_name(t));
-        }
-        let mut hit = false;
-        let listed = el.index_keys(&mut |k| {
-            hit = hit
-                || match k {
-                    IndexKey::Id(v) => owners.ids.contains(v),
-                    IndexKey::Class(v) => owners.classes.contains(v),
-                    // tag names match ASCII-case-insensitively
-                    IndexKey::Tag(v) if v.bytes().any(|b| b.is_ascii_uppercase()) => {
-                        owners.tags.contains(v.to_ascii_lowercase().as_str())
+        let keys = self.hover_keys.get_or_init(|| {
+            let mut keys = Box::<PseudoOwners>::default();
+            for (_, sheet) in &self.sheets {
+                for rule in &sheet.rules {
+                    for selector in &rule.selectors.0 {
+                        for (compound, _) in &selector.complex.parts {
+                            if tests_hover(compound) {
+                                keys.add(Some(&compound.simples));
+                            }
+                        }
                     }
-                    IndexKey::Tag(v) => owners.tags.contains(v),
-                };
+                }
+            }
+            keys
         });
-        hit || !listed
+        keys.may_match(element)
     }
 
     /// Whether any loaded selector tests `state` (`:name` or
@@ -522,6 +534,7 @@ impl Stylist {
         self.container_queries = std::cell::OnceCell::new();
         self.keyframes = std::cell::OnceCell::new();
         self.starting_rules = std::cell::OnceCell::new();
+        self.hover_keys.take();
         self.used_states = std::cell::OnceCell::new();
         self.used_pseudos = std::cell::OnceCell::new();
         self.pseudo_owners = std::cell::OnceCell::new();
@@ -1684,7 +1697,7 @@ impl ComputedStyle {
     }
 }
 
-/// The subjects of the pseudo-element rules, by the key the rule index
+/// Potential owners of pseudo-elements or dynamic states, by the key the rule index
 /// files a subject under (id, else first class, else tag, else `any`).
 #[derive(Default)]
 struct PseudoOwners {
@@ -1695,6 +1708,34 @@ struct PseudoOwners {
 }
 
 impl PseudoOwners {
+    fn may_match(&self, el: impl ElementRef) -> bool {
+        if self.any {
+            return true;
+        }
+        if self.is_empty() {
+            return false;
+        }
+        // rules on tags only - the UA's `q::before`: the element's name
+        // against each, with no hashing of its classes
+        if self.ids.is_empty() && self.classes.is_empty() && self.tags.len() <= 4 {
+            return self.tags.iter().any(|t| el.has_local_name(t));
+        }
+        let mut hit = false;
+        let listed = el.index_keys(&mut |k| {
+            hit = hit
+                || match k {
+                    IndexKey::Id(v) => self.ids.contains(v),
+                    IndexKey::Class(v) => self.classes.contains(v),
+                    // tag names match ASCII-case-insensitively
+                    IndexKey::Tag(v) if v.bytes().any(|b| b.is_ascii_uppercase()) => {
+                        self.tags.contains(v.to_ascii_lowercase().as_str())
+                    }
+                    IndexKey::Tag(v) => self.tags.contains(v),
+                };
+        });
+        hit || !listed
+    }
+
     fn add(&mut self, subject: Option<&[SimpleSelector]>) {
         let simples = subject.unwrap_or(&[]);
         let key = |f: fn(&SimpleSelector) -> Option<&str>| simples.iter().find_map(f);

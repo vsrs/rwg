@@ -829,7 +829,16 @@ impl Dom {
     /// Put `id` in `state` or take it out; restyles its subtree when that
     /// changed something.
     pub fn set_state(&mut self, id: NodeId, state: impl Into<State>, on: bool) {
-        let state = state.into();
+        self.update_state(id, state.into(), on, true);
+    }
+
+    /// Update the queryable hover chain even when the stylist has proved
+    /// that no selector or native control observes the transition.
+    pub fn set_hover(&mut self, id: NodeId, on: bool, restyle: bool) {
+        self.update_state(id, State::Known(StateKind::Hover), on, restyle);
+    }
+
+    fn update_state(&mut self, id: NodeId, state: State, on: bool, restyle: bool) {
         let mut changed = false;
         if let Some(el) = self.nodes[id].as_element_mut() {
             match state {
@@ -856,7 +865,7 @@ impl Dom {
                 }
             }
         }
-        if changed {
+        if changed && restyle {
             self.mark_restyle_subtree(id);
         }
     }

@@ -65,6 +65,20 @@ pub(crate) fn viewport_offset(
 }
 
 impl DocInner {
+    // Script components update their DOM and have no native paint hook.
+    // A native behavior on the same host still needs the forced repaint.
+    pub(crate) fn has_native_paint(&self, id: NodeId) -> bool {
+        #[cfg(feature = "script")]
+        {
+            self.behaviors.get(&id).is_some_and(|list| {
+                list.iter()
+                    .any(|a| !matches!(a.key, behavior::BehaviorKey::Component(_)))
+            })
+        }
+        #[cfg(not(feature = "script"))]
+        self.behaviors.contains_key(&id)
+    }
+
     /// Re-record only a scroll frame's shell, preserving all child commands.
     /// A balanced content transform separates its prefix and suffix. Inline
     /// content, behaviors, sticky boxes and changed command shapes use the
@@ -398,6 +412,17 @@ impl DocInner {
     /// in place; `true` when a control root joined with no style change of
     /// its own (it forces a paint).
     pub(crate) fn repaint_roots(&self, roots: &[NodeId], changed: &mut Vec<NodeId>) -> bool {
+        let mut forced = false;
+        for &r in roots {
+            if self.has_native_paint(r)
+                && !changed.contains(&r)
+                && !self.dom.ancestors(r).any(|a| changed.contains(&a))
+            {
+                crate::frame_mark!("forced", rwg_dom::node_key(r), 0, 0, 0);
+                changed.push(r);
+                forced = true;
+            }
+        }
         // an ancestor changed too: its repaint covers this one. A hover
         // changes a few elements -- a scan; a mass change gets a set.
         if changed.len() > 16 {
@@ -413,17 +438,6 @@ impl DocInner {
                 i += 1;
                 keep[i - 1]
             });
-        }
-        let mut forced = false;
-        for &r in roots {
-            if self.behaviors.contains_key(&r)
-                && !changed.contains(&r)
-                && !self.dom.ancestors(r).any(|a| changed.contains(&a))
-            {
-                crate::frame_mark!("forced", rwg_dom::node_key(r), 0, 0, 0);
-                changed.push(r);
-                forced = true;
-            }
         }
         forced
     }
