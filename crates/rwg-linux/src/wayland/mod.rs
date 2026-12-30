@@ -11,7 +11,7 @@ use rwg_engine::{
     Document, FramePacing, Modifiers, Window, WindowError, WindowPlacement, WindowSpec, host,
     window::{self, Platform},
 };
-use rwg_geom::Size;
+use rwg_geom::{Rect, Size};
 use rwg_linux_text::Text;
 use std::os::fd::{AsFd, AsRawFd};
 use std::{
@@ -61,6 +61,59 @@ struct Configure {
     maximized: bool,
     active: bool,
 }
+// Every input event reaches the document. Only the GL submission waits
+// for the compositor. Keep all damage since the last rendered buffer,
+// including full damage (which is distinct from an idle pump).
+#[derive(Default, Debug, PartialEq)]
+enum Damage {
+    #[default]
+    Idle,
+    Region(Rect),
+    Full,
+}
+impl Damage {
+    fn include(&mut self, next: Option<Rect>) {
+        *self = match (&*self, next) {
+            (Self::Full, _) | (_, None) => Self::Full,
+            (Self::Idle, Some(r)) => Self::Region(r),
+            (Self::Region(a), Some(b)) => Self::Region(a.union(b)),
+        };
+    }
+
+    // A non-gesture update can present the accumulated damage immediately.
+    // After the last input, the callback alone must release the final frame.
+    fn take_for_render(&mut self, waiting: bool, immediate: bool) -> Self {
+        if waiting && !immediate {
+            Self::Idle
+        } else {
+            std::mem::take(self)
+        }
+    }
+}
+
+#[test]
+fn gesture_damage_survives_idle_pumps_until_the_callback() {
+    let a = Rect::new(1., 10., 50., 40.);
+    let b = Rect::new(5., 30., 80., 18.);
+    let mut damage = Damage::Idle;
+    damage.include(Some(a));
+    assert_eq!(damage.take_for_render(false, false), Damage::Region(a));
+    damage.include(Some(a));
+    assert_eq!(damage.take_for_render(true, false), Damage::Idle);
+    damage.include(Some(b));
+    assert_eq!(damage.take_for_render(true, false), Damage::Idle);
+    assert_eq!(
+        damage.take_for_render(false, false),
+        Damage::Region(a.union(b))
+    );
+    assert_eq!(damage, Damage::Idle);
+    damage.include(Some(b));
+    damage.include(None);
+    damage.include(Some(a));
+    assert_eq!(damage.take_for_render(true, true), Damage::Full);
+    assert_eq!(damage.take_for_render(false, false), Damage::Idle);
+}
+
 struct View {
     // Drop EGL before xdg_surface destroys the underlying wl_surface.
     target: Option<egl::Target>,
@@ -81,6 +134,8 @@ struct View {
     configured: bool,
     resize: bool,
     waiting: bool,
+    gesture: bool,
+    damage: Damage,
     pacing: FramePacing,
     next: Instant,
     modal_parent: Option<Window>,
@@ -131,6 +186,8 @@ impl View {
             self.resize = false;
         }
         let doc = &mut self.doc;
+        let gesture = std::mem::take(&mut self.gesture);
+        let ready = !self.waiting && self.damage != Damage::Idle;
         let tick = doc.animating()
             && match self.pacing {
                 FramePacing::Vsync => !self.waiting,
@@ -138,6 +195,7 @@ impl View {
                 FramePacing::Timer => Instant::now() >= self.next,
             };
         if self.chrome.dirty
+            || ready
             || force
             || tick
             || doc.needs_pump()
@@ -175,26 +233,39 @@ impl View {
                 self.chrome.title_changed(&title);
                 self.window.top.set_title(title)
             }
-            let request = self.pacing == FramePacing::Vsync && doc.animating() && !self.waiting;
+            let caption = std::mem::take(&mut self.chrome.dirty);
+            if force {
+                self.damage = Damage::Full;
+            } else {
+                if stats.changed {
+                    self.damage.include(stats.damage.map(|mut r| {
+                        r.y += self.chrome.inset();
+                        r
+                    }));
+                }
+                if caption {
+                    self.damage.include(Some(self.chrome.strip(doc)));
+                }
+            }
+
+            // Keep pumping while a gesture is in flight. A caption change,
+            // resize or independent update can flush the shared buffer.
+            let paced = self.pacing == FramePacing::Vsync;
+            let scroll = gesture && stats.changed;
+            let immediate = force || caption || (stats.changed && !gesture);
+            let present = self
+                .damage
+                .take_for_render(paced && self.waiting, immediate);
+            let request = paced && !self.waiting && (doc.animating() || scroll || ready);
             if request {
                 s.frame(&host.qh, s.clone());
                 self.waiting = true;
             }
-            let caption = std::mem::take(&mut self.chrome.dirty);
-            if force || stats.changed || caption {
-                let damage = if force {
-                    None
-                } else if caption && !stats.changed {
-                    Some(self.chrome.strip(doc))
+            if present != Damage::Idle {
+                let damage = if let Damage::Region(r) = present {
+                    Some(r)
                 } else {
-                    stats.damage.map(|mut rect| {
-                        rect.y += self.chrome.inset();
-                        if caption {
-                            rect.union(self.chrome.strip(doc))
-                        } else {
-                            rect
-                        }
-                    })
+                    None
                 };
                 self.target.as_mut().unwrap().render(
                     doc,
@@ -335,6 +406,8 @@ impl Platform for Host {
             configured: false,
             resize: true,
             waiting: false,
+            gesture: false,
+            damage: Damage::Idle,
             pacing: spec.frame_pacing,
             next: Instant::now(),
             modal_parent: spec.owner.filter(|_| spec.modal),
@@ -356,6 +429,8 @@ impl Platform for Host {
             v.visible = show;
             v.configured = false;
             v.waiting = false;
+            v.gesture = false;
+            v.damage = Damage::Idle;
             if !show {
                 v.window.surface.attach(None, 0, 0);
             }

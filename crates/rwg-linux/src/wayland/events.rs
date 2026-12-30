@@ -537,7 +537,7 @@ impl State {
                     }
                     if dx != 0. || dy != 0. {
                         if frame.continuous() {
-                            v.doc.wheel(body, dx, dy, m);
+                            v.gesture |= v.doc.wheel(body, dx, dy, m);
                         } else {
                             v.doc.wheel_notched(body, dx, dy, m);
                         }
