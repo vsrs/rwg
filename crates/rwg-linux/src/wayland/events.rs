@@ -276,7 +276,7 @@ pub(super) struct Input {
     rate: i32,
     delay: i32,
     repeat: Option<(u32, Instant)>,
-    axes: [Axis; 2],
+    scroll: ScrollFrame,
 }
 impl State {
     fn blur(&mut self) {
@@ -289,7 +289,7 @@ impl State {
         #[cfg(feature = "system-drag-drop")]
         self.drags.pointer_left();
         self.input.buttons = 0;
-        self.input.axes = Default::default();
+        self.input.scroll = Default::default();
         if let Some(wl) = self.input.hover.take() {
             self.host.with_surface(&wl, false, |_, v| {
                 v.chrome.cancel();
@@ -476,14 +476,26 @@ impl Axis {
         }
     }
 }
-impl Input {
+#[derive(Default)]
+struct ScrollFrame {
+    axes: [Axis; 2],
+    source: Option<wl_pointer::AxisSource>,
+}
+impl ScrollFrame {
+    // Smooth only whole wheel steps. A finger gesture already supplies
+    // intermediate positions, so restarting an easing curve loses motion.
+    fn continuous(&self) -> bool {
+        use wl_pointer::AxisSource::{Continuous, Finger};
+        matches!(self.source, Some(Finger | Continuous))
+            || self.axes.iter().any(|a| a.value120 % 120 != 0)
+    }
     fn axis(&mut self, axis: wl_pointer::Axis) -> &mut Axis {
         &mut self.axes[usize::from(axis == wl_pointer::Axis::VerticalScroll)]
     }
 }
 enum PointerEvent {
     Motion,
-    Scroll,
+    Scroll(ScrollFrame),
     Button {
         button: u32,
         down: bool,
@@ -492,6 +504,10 @@ enum PointerEvent {
     },
 }
 impl State {
+    fn scroll_frame(&mut self) {
+        let frame = std::mem::take(&mut self.input.scroll);
+        self.deliver(PointerEvent::Scroll(frame))
+    }
     fn deliver(&mut self, event: PointerEvent) {
         use crate::chrome::Action;
         let Some((_, seat)) = &self.seat else { return };
@@ -510,8 +526,8 @@ impl State {
             let y = input.pos.1.round() as i32;
             let body = rwg_geom::Point::new(p.x, p.y - v.chrome.inset());
             match event {
-                PointerEvent::Scroll => {
-                    let axes = std::mem::take(&mut input.axes);
+                PointerEvent::Scroll(frame) => {
+                    let axes = frame.axes;
                     if body.y < 0. && !captured {
                         return;
                     }
@@ -520,7 +536,11 @@ impl State {
                         std::mem::swap(&mut dx, &mut dy)
                     }
                     if dx != 0. || dy != 0. {
-                        v.doc.wheel_notched(body, dx, dy, m);
+                        if frame.continuous() {
+                            v.doc.wheel(body, dx, dy, m);
+                        } else {
+                            v.doc.wheel_notched(body, dx, dy, m);
+                        }
                     }
                 }
                 PointerEvent::Button {
@@ -731,20 +751,23 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 value,
                 ..
             } => {
-                s.input.axis(a).absolute += value;
+                s.input.scroll.axis(a).absolute += value;
                 if p.version() < 5 {
-                    s.deliver(PointerEvent::Scroll)
+                    s.scroll_frame()
                 }
             }
+            AxisSource {
+                axis_source: Value(source),
+            } => s.input.scroll.source = Some(source),
             AxisDiscrete {
                 axis: Value(a),
                 discrete,
-            } => s.input.axis(a).discrete += discrete,
+            } => s.input.scroll.axis(a).discrete += discrete,
             AxisValue120 {
                 axis: Value(a),
                 value120,
-            } => s.input.axis(a).value120 += value120,
-            Frame => s.deliver(PointerEvent::Scroll),
+            } => s.input.scroll.axis(a).value120 += value120,
+            Frame => s.scroll_frame(),
             _ => {}
         }
     }
@@ -752,6 +775,29 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scroll_source_and_resolution_are_frame_local() {
+        use wl_pointer::AxisSource::{Continuous, Finger, Wheel};
+        let mut frame = ScrollFrame::default();
+        for source in [Finger, Continuous] {
+            frame.source = Some(source);
+            frame.axes[1].absolute = -2.5;
+            let gesture = std::mem::take(&mut frame);
+            assert!(gesture.continuous());
+            assert_eq!(gesture.axes[1].value(2.), -5.);
+            assert!(!frame.continuous());
+            assert_eq!(frame.axes[1].value(1.), 0.);
+        }
+        frame.source = Some(Wheel);
+        frame.axes[1].discrete = 1;
+        assert!(!frame.continuous());
+        frame.axes[1].value120 = 240;
+        assert_eq!(frame.axes[1].value(2.), 96.);
+        assert!(!frame.continuous());
+        frame.axes[0].value120 = -30;
+        assert!(frame.continuous());
+        assert_eq!(frame.axes[0].value(1.), -12.);
+    }
     #[test]
     fn focused_input_uses_composed_utf8_and_arrow_position() {
         let mut d = Document::new();
