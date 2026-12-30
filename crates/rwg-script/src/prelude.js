@@ -1437,7 +1437,7 @@ function __rwg_reconcileKids(parent, kids) {
     } else if (kText && __rwg_isText(o)) {
       if (__rwg_text(o) !== k) __rwg_setNodeText(o, k);
       oi++;
-    } else if (!kText && !__rwg_isText(o) && __rwg_sameTag(o, k)) {
+    } else if (!kText && __rwg_sameTag(o, k)) {
       __rwg_patchInto(o, k);
       oi++;
     } else {

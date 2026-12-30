@@ -236,11 +236,14 @@ impl DocInner {
         self.record_attr(id, name);
         // Only snapshot the old value when someone's listening - a plain
         // element (the common case, e.g. a class toggle) pays nothing extra.
-        let notify = self.behaviors.contains_key(&id);
-        let old = notify.then(|| self.dom.get_attribute(id, name).map(str::to_owned));
-        if old.as_ref().is_some_and(|o| o.as_deref() == Some(value)) {
-            return; // behavior node, unchanged value -> no dirty, no notify
+        // Record the write for observers, but repeated JSX props do not
+        // need to dirty an unchanged subtree or notify a native behavior.
+        let previous = self.dom.get_attribute(id, name);
+        if previous == Some(value) {
+            return;
         }
+        let notify = self.behaviors.contains_key(&id);
+        let old = notify.then(|| previous.map(str::to_owned));
         self.write_attribute(id, name, Some(value));
         if notify {
             self.fire_attribute_changed(id, name, old.flatten().as_deref(), Some(value));
