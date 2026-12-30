@@ -826,3 +826,31 @@ fn remove_frees_the_whole_subtree() {
     assert_eq!(d.len(), before - 7);
     assert!(d.get(a).is_none());
 }
+
+#[test]
+fn membership_walk_stays_inside_branch_and_counts_only_live_titles() {
+    let mut dom = Dom::new();
+    let parent = dom.create_element("div");
+    let other = dom.create_element("title");
+    let child = dom.create_element("span");
+    let title = dom.create_element("title");
+    dom.append_child(child, title);
+    dom.append_child(parent, child);
+    dom.append_child(dom.document(), other);
+    let initial = dom.title_epoch();
+    dom.insert_before(dom.document(), parent, Some(other));
+    assert_eq!(dom.title_epoch(), initial + 1);
+    dom.detach(parent);
+    assert_eq!(dom.title_epoch(), initial + 2);
+    assert!(!dom.node(title).flags.contains(NodeFlags::IN_DOCUMENT));
+    assert!(dom.node(other).flags.contains(NodeFlags::IN_DOCUMENT));
+    dom.append_child(dom.document(), parent);
+    dom.remove(parent);
+    assert_eq!(dom.title_epoch(), initial + 4);
+    assert!(dom.get(title).is_none());
+    let fragment = dom.create_element("div");
+    let detached = dom.create_element("title");
+    dom.append_child(fragment, detached);
+    dom.remove(fragment);
+    assert_eq!(dom.title_epoch(), initial + 4);
+}

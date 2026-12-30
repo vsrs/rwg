@@ -922,7 +922,9 @@ impl Dom {
             }
         }
         self.nodes[parent].last_child = Some(child);
-        self.propagate_in_document(child);
+        if self.nodes[parent].flags.contains(NodeFlags::IN_DOCUMENT) {
+            self.set_in_document(child, true);
+        }
         self.mark_restyle_subtree(child);
         self.mark_relayout(parent);
     }
@@ -959,13 +961,19 @@ impl Dom {
             Some(p) => self.nodes[p].next_sibling = Some(child),
             None => self.nodes[parent].first_child = Some(child),
         }
-        self.propagate_in_document(child);
+        if self.nodes[parent].flags.contains(NodeFlags::IN_DOCUMENT) {
+            self.set_in_document(child, true);
+        }
         self.mark_restyle_subtree(child);
         self.mark_relayout(parent);
     }
 
     /// Unlink `id` from its parent (node and subtree stay allocated).
     pub fn detach(&mut self, id: NodeId) {
+        self.unlink(id, false);
+    }
+
+    fn unlink(&mut self, id: NodeId, freeing: bool) {
         self.layout_inputs = self.layout_inputs.wrapping_add(1);
         let (parent, prev, next) = {
             let n = &self.nodes[id];
@@ -999,15 +1007,22 @@ impl Dom {
         n.parent = None;
         n.prev_sibling = None;
         n.next_sibling = None;
-        self.clear_in_document(id);
+        if !freeing {
+            self.set_in_document(id, false);
+        }
         self.mark_relayout(parent);
     }
 
     /// Detach and free `id` and its whole subtree.
     pub fn remove(&mut self, id: NodeId) {
-        self.detach(id);
-        let mut stack = vec![id];
+        // No detached subtree will be observed. Account for live titles
+        // while freeing the nodes instead of walking them twice.
+        self.unlink(id, true);
+        let mut stack: SmallVec<[NodeId; 8]> = smallvec::smallvec![id];
         while let Some(n) = stack.pop() {
+            if self.nodes[n].flags.contains(NodeFlags::IN_DOCUMENT) && self.is_title(n) {
+                self.titles += 1;
+            }
             #[cfg(any(feature = "table", feature = "vtree"))]
             if let Some(content) = self.template_contents.remove(&n) {
                 stack.push(content);
@@ -1632,46 +1647,48 @@ impl Dom {
         }
     }
 
-    fn propagate_in_document(&mut self, root: NodeId) {
-        let in_doc = self.nodes[root]
-            .parent
-            .map(|p| self.nodes[p].flags.contains(NodeFlags::IN_DOCUMENT))
-            .unwrap_or(false);
-        if !in_doc {
-            return;
-        }
-        let mut stack = vec![root];
-        while let Some(n) = stack.pop() {
-            self.nodes[n].flags |= NodeFlags::IN_DOCUMENT;
-            if self.is_title(n) {
-                self.titles += 1;
-            }
-            let mut c = self.nodes[n].first_child;
-            while let Some(cc) = c {
-                stack.push(cc);
-                c = self.nodes[cc].next_sibling;
+    fn next_descendant(&self, root: NodeId, cur: NodeId) -> Option<NodeId> {
+        // pre-order successor: first child, else next sibling, else climb to an
+        // ancestor's next sibling - but never step onto or past `root`.
+        if let Some(c) = self.nodes[cur].first_child {
+            Some(c)
+        } else {
+            let mut n = cur;
+            loop {
+                if n == root {
+                    break None;
+                }
+                if let Some(s) = self.nodes[n].next_sibling {
+                    break Some(s);
+                }
+                match self.nodes[n].parent {
+                    Some(p) if p != root => n = p,
+                    _ => break None,
+                }
             }
         }
     }
+
+    // Child links are stable during this walk. Parsed fragments and new
+    // leaves often have no membership change at all.
+    fn set_in_document(&mut self, root: NodeId, attached: bool) {
+        if self.nodes[root].flags.contains(NodeFlags::IN_DOCUMENT) == attached {
+            return;
+        }
+        let mut next = Some(root);
+        while let Some(id) = next {
+            self.nodes[id].flags.set(NodeFlags::IN_DOCUMENT, attached);
+            if self.is_title(id) {
+                self.titles += 1;
+            }
+            next = self.next_descendant(root, id);
+        }
+    }
+
     fn is_title(&self, n: NodeId) -> bool {
         self.nodes[n]
             .as_element()
             .is_some_and(|e| e.name == ident::TITLE)
-    }
-
-    fn clear_in_document(&mut self, root: NodeId) {
-        let mut stack = vec![root];
-        while let Some(n) = stack.pop() {
-            if self.nodes[n].flags.contains(NodeFlags::IN_DOCUMENT) && self.is_title(n) {
-                self.titles += 1;
-            }
-            self.nodes[n].flags.remove(NodeFlags::IN_DOCUMENT);
-            let mut c = self.nodes[n].first_child;
-            while let Some(cc) = c {
-                stack.push(cc);
-                c = self.nodes[cc].next_sibling;
-            }
-        }
     }
 }
 
@@ -1749,25 +1766,7 @@ impl<'a> Iterator for DescendantIter<'a> {
     type Item = NodeId;
     fn next(&mut self) -> Option<NodeId> {
         let cur = self.next?;
-        // pre-order successor: first child, else next sibling, else climb to an
-        // ancestor's next sibling - but never step onto or past `root`.
-        self.next = if let Some(c) = self.dom.nodes[cur].first_child {
-            Some(c)
-        } else {
-            let mut n = cur;
-            loop {
-                if n == self.root {
-                    break None;
-                }
-                if let Some(s) = self.dom.nodes[n].next_sibling {
-                    break Some(s);
-                }
-                match self.dom.nodes[n].parent {
-                    Some(p) if p != self.root => n = p,
-                    _ => break None,
-                }
-            }
-        };
+        self.next = self.dom.next_descendant(self.root, cur);
         Some(cur)
     }
 }
