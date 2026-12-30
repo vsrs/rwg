@@ -191,9 +191,7 @@ impl Document {
                 (keys, methods)
             };
             if let Some(s) = &self.script {
-                for k in keys {
-                    s.drop_node_listeners(k);
-                }
+                s.drop_nodes(&keys);
             }
             self.send_native_methods(methods);
             // last: an observer's callback sees the elements' native

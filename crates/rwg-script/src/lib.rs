@@ -1287,8 +1287,27 @@ impl<H: BindingHost + 'static> ScriptEngine<H> {
     /// (call on node removal / unload). A mounted script component keeps its
     /// identity until its deferred `detached()` lifecycle call.
     pub fn drop_node_listeners(&self, node: u64) {
-        self.listeners.borrow_mut().drop_node(node);
-        let _ = self.call_component_fn("__rwgDropNode", (node as f64,));
+        self.drop_nodes(&[node]);
+    }
+
+    /// Retire nodes in the supplied order with one context entry. Keep each
+    /// call isolated so an exception on one wrapper cannot strand the rest.
+    pub fn drop_nodes(&self, nodes: &[u64]) {
+        if nodes.is_empty() {
+            return;
+        }
+        self.ctx.with(|ctx| {
+            let drop_node = ctx
+                .globals()
+                .get::<_, Function>("__rwgDropNode")
+                .catch(&ctx);
+            for &node in nodes {
+                self.listeners.borrow_mut().drop_node(node);
+                if let Ok(f) = &drop_node {
+                    let _ = f.call::<_, ()>((node as f64,)).catch(&ctx);
+                }
+            }
+        });
     }
 
     /// Clear page subscriptions after managed teardown. The owning Document

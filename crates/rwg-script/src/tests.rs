@@ -1015,3 +1015,29 @@ fn a_minimal_host_answers_the_rest_quietly() {
         r#""title= setTitle= focus=ok active=null mutations=0 resize=ok timer=number frame=number scope=false target=null scroll=0,0 rect=0,0,0,0 style= animate=ok property=undefined""#
     );
 }
+
+#[test]
+fn subtree_cleanup_continues_after_an_exception_and_clears_held_wrappers() {
+    let e = engine();
+    e.set_native_methods(10, vec!["sum".into()]).unwrap();
+    e.eval(
+        "globalThis.held = document.querySelector('#a');
+        held.on('click', () => {});
+        window.addEventListener('click', () => {});
+        const drop = globalThis.__rwgDropNode;
+        globalThis.__rwgDropNode = n => {
+            if (n === 7) throw new Error('test');
+            drop(n);
+        };",
+    )
+    .unwrap();
+    assert_eq!(e.eval("typeof held.sum === 'function'").unwrap(), "true");
+    e.drop_nodes(&[7, 10, 11]);
+    assert_eq!(e.listener_count(), 1);
+    assert!(e.has_listeners(WINDOW_KEY, "click", false));
+    assert_eq!(
+        e.eval("!('sum' in held) && held !== document.querySelector('#a')")
+            .unwrap(),
+        "true"
+    );
+}

@@ -77,8 +77,11 @@ const __rwgJsxComponents = new Map();
 // example an Edit's value attribute). Reuse applyProps' existing seen Set.
 const __rwgDomProps = new Map();
 globalThis.__rwgDropNode = function (nid) {
-  for (const r of __regs.get(nid) || __rwgEmptyNames) __rwgListenerNodes.delete(r.lid);
-  __regs.delete(nid);
+  const regs = __regs.get(nid);
+  if (regs) {
+    for (const r of regs) __rwgListenerNodes.delete(r.lid);
+    __regs.delete(nid);
+  }
 // #if textarea
   __hl.delete(nid);
 // #endif
@@ -90,7 +93,7 @@ globalThis.__rwgDropNode = function (nid) {
   __rwgViews.drop(nid, el);
   // A wrapper retained by page code must lose methods/properties supplied by
   // behaviors even after it leaves the identity cache.
-  if (el) __rwgApplyNative(el, nid);
+  if (el && el[__nativeOwn]) __rwgApplyNative(el, nid);
   // Script components keep their identity until the deferred detached()
   // lifecycle call. Ordinary wrappers have no lifecycle and leave at once.
   if (el && __rwgComponentAttached in el) el[__rwgComponentAttached] = false;
