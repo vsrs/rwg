@@ -99,6 +99,16 @@ fn reserve_one<T>(values: &mut Vec<T>) {
 }
 
 impl<Ctx> LayoutArena<Ctx> {
+    // Keep the same power-of-two capacities as reserve_one. A lower
+    // estimate falls back to normal growth as soon as these fill.
+    pub(crate) fn reserve_blocks(&mut self, count: usize) {
+        if count >= 64 {
+            let capacity = count.next_power_of_two();
+            self.nodes.reserve_exact(capacity);
+            self.styles.reserve(capacity);
+        }
+    }
+
     pub(crate) fn new() -> Self {
         LayoutArena {
             nodes: Vec::new(),

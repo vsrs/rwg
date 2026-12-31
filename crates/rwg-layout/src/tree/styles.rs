@@ -25,6 +25,10 @@ struct Shared {
 const MAX_BUCKET: usize = 16;
 
 impl Styles {
+    pub(super) fn reserve(&mut self, count: usize) {
+        self.values.reserve_exact(count);
+    }
+
     pub(super) fn get(&self, id: usize) -> &Style {
         &self.values[id]
     }

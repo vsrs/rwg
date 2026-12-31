@@ -87,6 +87,14 @@ pub(crate) struct Inlines {
 }
 
 impl Inlines {
+    pub fn reserve_owned(&mut self, count: usize) {
+        self.owned.reserve(count);
+    }
+
+    pub fn reserve_shared(&mut self, count: usize) {
+        self.shared.reserve(count);
+    }
+
     pub fn get(&self, id: &DomId) -> Option<&inline::InlineLayout> {
         if self.shared.is_empty() {
             self.owned.get(id)

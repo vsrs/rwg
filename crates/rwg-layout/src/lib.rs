@@ -562,7 +562,9 @@ where
                         let own = contains_out_of_flow(root, style_of(root), &e.name, None);
                         let mut initial = Vec::new();
                         if !own.0 || !own.1 {
-                            out_of_flow_of(dom, root, style_of, (!own.0, !own.1), &mut initial);
+                            let blocks =
+                                out_of_flow_of(dom, root, style_of, (!own.0, !own.1), &mut initial);
+                            taffy.reserve_blocks(blocks);
                         }
                         rcs.2.placed.borrow_mut().extend(initial.iter().copied());
                         *rcs.2.initial.borrow_mut() = initial;
@@ -1110,6 +1112,9 @@ fn finish<'s, S>(
 ) where
     S: Fn(DomId) -> &'s ComputedStyle + Copy,
 {
+    // The builder has already counted the mapped boxes. Avoid repeatedly
+    // growing and rehashing their geometry during collection.
+    out.boxes.reserve(map.len());
     let mut origin = TafPoint { x: 0.0, y: 0.0 };
     collect(taffy, map, root, dom, style_of, oof, &mut origin, out);
     // the page's initial containing block is at the origin (ADR-0183)
@@ -1123,6 +1128,20 @@ fn finish<'s, S>(
     // content width, for paint. (Structure is fixed now; this is O(text).)
     #[cfg(feature = "table")]
     let mut cells = oof.cells.borrow_mut();
+    // Retained pages share every line. A transient page with a table
+    // cache can mix shared and owned lines, so avoid guessing that split.
+    if let Some(cache) = lines.as_deref_mut() {
+        cache.reserve(text_boxes.len().saturating_sub(cache.len()));
+        out.inline.reserve_shared(text_boxes.len());
+    } else {
+        #[cfg(feature = "table")]
+        let mixed = cells.is_some();
+        #[cfg(not(feature = "table"))]
+        let mixed = false;
+        if !mixed {
+            out.inline.reserve_owned(text_boxes.len());
+        }
+    }
     for &(leaf, id) in text_boxes {
         let Some(cb) = out.boxes.get(&id).map(|b| b.content_box) else {
             continue;
@@ -1419,22 +1438,42 @@ fn contains_out_of_flow(
 /// The out-of-flow boxes whose containing block is `x` (ADR-0182), into
 /// `out` in document order: through every descendant that isn't a
 /// containing block for that kind, not into an atomic box.
+/// Count block containers and single text leaves along the way for the
+/// page builder's capacity estimate. Hidden subtrees contribute nothing.
 fn out_of_flow_of<'s, S>(
     dom: &Dom,
     n: DomId,
     style_of: S,
     (abs, fixed): (bool, bool),
     out: &mut Vec<DomId>,
-) where
+) -> usize
+where
     S: Fn(DomId) -> &'s ComputedStyle + Copy,
 {
+    let mut blocks = 0;
     for c in dom.box_children(n) {
-        let Some(e) = dom.node(c).as_element() else {
+        let node = dom.node(c);
+        let Some(e) = node.as_element() else {
             continue;
         };
         let cs = style_of(c);
         if cs.display == CssDisplay::None {
             continue;
+        }
+        if matches!(
+            cs.display,
+            CssDisplay::Block | CssDisplay::Flex | CssDisplay::Grid
+        ) {
+            blocks += 1;
+            // A plain label usually adds an anonymous inline leaf under
+            // the enclosing block. Inline spans do not each get a leaf.
+            if cs.display == CssDisplay::Block
+                && let Some(child) = node.first_child
+                && node.last_child == Some(child)
+                && matches!(&dom.node(child).kind, rwg_dom::NodeKind::Text(_))
+            {
+                blocks += 1;
+            }
         }
         use rwg_css::properties::Position;
         if (abs && cs.position == Position::Absolute) || (fixed && cs.position == Position::Fixed) {
@@ -1443,9 +1482,10 @@ fn out_of_flow_of<'s, S>(
         let (c_abs, c_fixed) = contains_out_of_flow(c, cs, &e.name, None);
         let inner = (abs && !c_abs, fixed && !c_fixed);
         if inner.0 || inner.1 {
-            out_of_flow_of(dom, c, style_of, inner, out);
+            blocks += out_of_flow_of(dom, c, style_of, inner, out);
         }
     }
+    blocks
 }
 
 /// How far `align-content` moves a block container's *lines* down within
