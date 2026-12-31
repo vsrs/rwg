@@ -417,18 +417,14 @@ impl DocInner {
     /// `attached()` (ADR-0054). A no-op, at the cost of one cached bool
     /// check, for a document that never uses `container-type` at all.
     pub(crate) fn relayout(&mut self, measure: &mut dyn TextMeasure) {
-        use crate::animation::LabelActivity;
+        const FIRST_LABEL_MS: f64 = 1_000.;
         const LABEL_IDLE_MS: f64 = 30_000.;
         // A separate relayout request (for example an animated width) can
         // change inputs without a DOM revision or a restyle diff this turn.
         let cache = self.layout_cache.get_mut();
         let text = !self.needs_layout && cache.is_text_edit(&self.dom);
-        // A cold edit cannot reuse anything. Pay for retention only on a
-        // second sparse frame, or use a tree already built for resize/moves.
-        let prime = text
-            && !cache.has_prepared()
-            && !matches!(self.animations.labels, LabelActivity::Primed(until) if self.animations.now < until);
-        let incremental = !self.needs_layout && (cache.is_reorder(&self.dom) || (text && !prime));
+        let repeated = self.animations.label_deadline.is_some() && cache.has_prepared();
+        let incremental = !self.needs_layout && (cache.is_reorder(&self.dom) || text);
         if !incremental
             && (self.scan_dom_dirty().1 || !self.layout_cache.get_mut().is_resize(self.viewport))
         {
@@ -467,13 +463,17 @@ impl DocInner {
             0
         );
         self.layout_cache.get_mut().finish_layout();
-        self.animations.labels = if prime {
-            LabelActivity::Primed(self.animations.now + LABEL_IDLE_MS)
-        } else if text && self.layout_cache.get_mut().has_prepared() {
-            LabelActivity::Retained(self.animations.now + LABEL_IDLE_MS)
-        } else {
-            LabelActivity::Cold
-        };
+        // Build on the first edit so a second keystroke can reuse it. Give
+        // only a continuing series the longer idle timeout (ADR-0377).
+        self.animations.label_deadline = (text && self.layout_cache.get_mut().has_prepared())
+            .then_some(
+                self.animations.now
+                    + if repeated {
+                        LABEL_IDLE_MS
+                    } else {
+                        FIRST_LABEL_MS
+                    },
+            );
         self.page_sb = layout.page_gutter;
         self.page_sb_h = layout.page_gutter_h;
         self.layout = layout;

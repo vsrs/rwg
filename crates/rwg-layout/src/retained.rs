@@ -43,9 +43,15 @@ impl LayoutCache {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
-    pub fn clear(&mut self) {
+    /// Drop expired geometry without losing edits queued before this pump.
+    /// They may still prepare a fresh page for the following frame.
+    pub fn release_prepared(&mut self) {
         self.prepared = None;
         self.valid = false;
+    }
+
+    pub fn clear(&mut self) {
+        self.release_prepared();
         self.reorders.clear();
         self.labels.clear();
     }

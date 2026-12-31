@@ -6,8 +6,7 @@ use super::*;
 impl DocInner {
     fn labels_expired(&self) -> bool {
         self.animations
-            .labels
-            .deadline()
+            .label_deadline
             .is_some_and(|due| due <= self.animations.now_or_clock())
     }
 
@@ -45,8 +44,8 @@ impl Document {
         {
             let mut d = self.inner.borrow_mut();
             if d.labels_expired() {
-                d.layout_cache.get_mut().clear();
-                d.animations.labels = Default::default();
+                d.layout_cache.get_mut().release_prepared();
+                d.animations.label_deadline = None;
             }
         }
         #[cfg(feature = "a11y")]
@@ -359,7 +358,7 @@ impl Document {
         self.drain_deferred(false);
     }
 
-    /// How long until a timer, sleeping CSS animation or image frame is due
+    /// How long until a timer, cache expiry, sleeping CSS animation or image frame is due
     /// (ms; 0 when already due). The host should wake by then. Image playback
     /// uses `animated-gif` / `animated-webp` (ADR-0278, ADR-0280). `None` when nothing has a deadline.
     pub fn next_timer_in(&self) -> Option<f64> {
