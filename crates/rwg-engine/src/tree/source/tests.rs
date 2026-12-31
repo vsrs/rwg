@@ -166,6 +166,25 @@ fn pump(doc: &mut Document) {
 }
 
 #[test]
+fn stable_window_repairs_external_row_attributes() {
+    let (mut doc, h, _) = setup(30, true);
+    pump(&mut doc);
+    let row = h.item_node(&doc, ItemId(1)).unwrap();
+    let attr = |doc: &Document, name| doc.dom().get_attribute(row, name).unwrap().to_owned();
+    let position = attr(&doc, ident::TREE_POSITION);
+    let depth = attr(&doc, ident::TREE_DEPTH);
+    let style = attr(&doc, ident::STYLE);
+    doc.set_attribute(row, ident::TREE_POSITION, &format!("0{position}"));
+    doc.set_attribute(row, ident::TREE_DEPTH, &format!("+{depth}"));
+    doc.set_attribute(row, ident::STYLE, "color:red;--tree-depth:123");
+    pump(&mut doc);
+    assert_eq!(h.item_node(&doc, ItemId(1)), Some(row));
+    assert_eq!(attr(&doc, ident::TREE_POSITION), position);
+    assert_eq!(attr(&doc, ident::TREE_DEPTH), depth);
+    assert_eq!(attr(&doc, ident::STYLE), format!("color:red{style}"));
+}
+
+#[test]
 fn consecutive_keys_wait_for_children_and_f2_edits_the_final_item() {
     let (mut doc, h, model) = setup(100, false);
     let sink = model.borrow().sink.clone().unwrap();

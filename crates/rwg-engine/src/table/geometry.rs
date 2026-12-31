@@ -39,10 +39,16 @@ pub(super) fn viewport(d: &DocInner, body: NodeId) -> (NodeId, rwg_geom::Rect) {
                 .is_some_and(|e| e.name == ident::TABLE)
         })
     {
+        // The layout pass already indexed every sticky box. A source may
+        // unmount a row between polls, before that list is rebuilt.
         let mut headers: Vec<_> = d
-            .dom
-            .descendants_iter(table)
+            .sticky_nodes
+            .iter()
+            .copied()
             .filter(|&n| {
+                if d.dom.get(n).is_none() {
+                    return false;
+                }
                 let own = d.dom.ancestors(n).find(|&a| {
                     d.dom
                         .node(a)
@@ -91,6 +97,29 @@ pub(super) fn reveal_delta(
     } else {
         0.0
     }
+}
+
+#[test]
+fn viewport_uses_only_live_sticky_headers_of_this_table() {
+    let mut doc = Document::new();
+    doc.set_viewport(rwg_geom::Size::new(480., 300.));
+    doc.load_html(
+        "<style>body{margin:0}thead{position:sticky;top:0}
+         div{height:100px;overflow:auto}#other{position:absolute;top:0}</style>
+         <div id=port><table><thead id=head><tr><th>Title</th></tr></thead>
+         <tbody id=rows><tr><td>Cell</td></tr></tbody></table></div>
+         <table id=other><thead><tr><th style='height:80px'>Other</th></tr></thead></table>",
+    );
+    doc.pump(&mut crate::CrudeText);
+    let rows = doc.query("#rows").unwrap();
+    let head = doc.query("#head").unwrap();
+    let port = doc.viewport_rect_of(doc.query("#port").unwrap()).unwrap();
+    let title = doc.viewport_rect_of(head).unwrap();
+    assert!(title.h > 0.);
+    assert_eq!(viewport(&doc.inner.borrow(), rows).1.y, title.bottom());
+    // The second poll can run before layout has rebuilt sticky_nodes.
+    doc.remove(head);
+    assert_eq!(viewport(&doc.inner.borrow(), rows).1, port);
 }
 
 impl State {

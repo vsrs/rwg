@@ -57,11 +57,32 @@ impl DocInner {
     }
 }
 
+impl Branch {
+    fn item(&self, index: u64) -> Option<&Item> {
+        let (&start, page) = self.pages.range(..=index).next_back()?;
+        page.items.get(usize::try_from(index - start).ok()?)
+    }
+}
+
+// Keep checking live attributes on every poll. Avoid allocating replacement
+// strings for unchanged values, but still repair noncanonical author edits.
+fn decimal_matches(s: &str, value: u64) -> bool {
+    !s.starts_with('+') && (s.len() == 1 || !s.starts_with('0')) && s.parse() == Ok(value)
+}
+
+fn number_attr(d: &mut DocInner, node: NodeId, key: &str, value: u64) {
+    if !d
+        .dom
+        .get_attribute(node, key)
+        .is_some_and(|s| decimal_matches(s, value))
+    {
+        d.el_set_attr(node, key, &value.to_string());
+    }
+}
+
 impl State {
     pub(super) fn item(&self, parent: Parent, index: u64) -> Option<&Item> {
-        let branch = self.branches.get(&parent)?;
-        let (&start, page) = branch.pages.range(..=index).next_back()?;
-        page.items.get(usize::try_from(index - start).ok()?)
+        self.branches.get(&parent)?.item(index)
     }
     pub(super) fn find_item(&self, id: ItemId) -> Option<(Parent, u64, &Item)> {
         self.branches.iter().find_map(|(&parent, branch)| {
@@ -382,8 +403,7 @@ impl State {
                 .collect()
         };
         pinned.extend(self.edits.keys().copied());
-        let projection = self.projection.clone();
-        for segment in &projection {
+        for segment in &self.projection {
             let h = self.segment_height(segment);
             if (y + h >= begin && y <= end)
                 || matches!(segment.kind,Kind::Item{id,..}if pinned.contains(&id))
@@ -479,7 +499,7 @@ impl State {
             if top > last + 0.01 {
                 desired.push(self.gap(&mut d, top - last, &mut gap_index));
             }
-            let Some(item) = self.item(parent, index).cloned() else {
+            let Some(item) = self.branches.get(&parent).and_then(|b| b.item(index)) else {
                 continue;
             };
             if self
@@ -492,7 +512,7 @@ impl State {
                 d.el_remove_node(old.node);
             }
             if let Some(row) = self.mounted.get_mut(&id) {
-                if row.item != item && !pinned.contains(&id) {
+                if row.item != *item && !pinned.contains(&id) {
                     bind(&mut d, row.node, &item.fields);
                     row.item = item.clone();
                 }
@@ -519,9 +539,9 @@ impl State {
                 );
             }
             let node = self.mounted[&id].node;
-            attr(&mut d, node, ident::TREE_SOURCE_ID, &id.0.to_string());
-            attr(&mut d, node, ident::TREE_POSITION, &position.to_string());
-            attr(&mut d, node, ident::TREE_DEPTH, &depth.to_string());
+            number_attr(&mut d, node, ident::TREE_SOURCE_ID, id.0);
+            number_attr(&mut d, node, ident::TREE_POSITION, position);
+            number_attr(&mut d, node, ident::TREE_DEPTH, depth.into());
             attr(&mut d, node, ident::TREE_ITEM, "");
             let loading = self.pending.values().any(|r| r.parent == Parent::Item(id));
             let failed = self
@@ -533,15 +553,10 @@ impl State {
             #[cfg(feature = "a11y")]
             {
                 attr(&mut d, node, ident::ROLE, ident::TREEITEM);
-                attr(&mut d, node, ident::ARIA_LEVEL, &depth.to_string());
-                attr(
-                    &mut d,
-                    node,
-                    ident::ARIA_POSINSET,
-                    &index.saturating_add(1).to_string(),
-                );
+                number_attr(&mut d, node, ident::ARIA_LEVEL, depth.into());
+                number_attr(&mut d, node, ident::ARIA_POSINSET, index.saturating_add(1));
                 if let Some(count) = self.branches.get(&parent).and_then(|b| b.count) {
-                    attr(&mut d, node, ident::ARIA_SETSIZE, &count.to_string());
+                    number_attr(&mut d, node, ident::ARIA_SETSIZE, count);
                 } else if d.dom.get_attribute(node, ident::ARIA_SETSIZE).is_some() {
                     d.el_remove_attr(node, ident::ARIA_SETSIZE);
                 }
@@ -562,20 +577,15 @@ impl State {
             } else if d.dom.get_attribute(node, ident::ARIA_EXPANDED).is_some() {
                 d.el_remove_attr(node, ident::ARIA_EXPANDED);
             }
-            let mut style = d
-                .dom
-                .get_attribute(node, ident::STYLE)
-                .unwrap_or("")
-                .to_string();
-            let suffix = format!(";--tree-depth:{}", depth.saturating_sub(1));
-            if !style.ends_with(&suffix) {
-                if let Some((head, tail)) = style.rsplit_once(";--tree-depth:")
-                    && tail.parse::<u32>().is_ok()
-                {
-                    style.truncate(head.len());
-                }
-                style.push_str(&suffix);
-                attr(&mut d, node, ident::STYLE, &style);
+            let style = d.dom.get_attribute(node, ident::STYLE).unwrap_or("");
+            let level = depth.saturating_sub(1);
+            let split = style.rsplit_once(";--tree-depth:");
+            if !split.is_some_and(|(_, tail)| decimal_matches(tail, level.into())) {
+                let base = split
+                    .filter(|(_, tail)| tail.parse::<u32>().is_ok())
+                    .map_or(style, |(head, _)| head);
+                let updated = format!("{base};--tree-depth:{level}");
+                d.el_set_attr(node, ident::STYLE, &updated);
             }
             desired.push(node);
             last = top
