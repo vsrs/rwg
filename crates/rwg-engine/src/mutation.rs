@@ -159,13 +159,19 @@ impl DocInner {
     fn record_children(
         &mut self,
         parent: NodeId,
-        added: Vec<NodeId>,
-        removed: Vec<NodeId>,
+        added: impl Into<Vec<NodeId>>,
+        removed: impl Into<Vec<NodeId>>,
         prev: Option<NodeId>,
         next: Option<NodeId>,
     ) {
         let hits = self.mutation_hits(parent);
-        if hits.is_empty() || (added.is_empty() && removed.is_empty()) {
+        if hits.is_empty() {
+            return;
+        }
+        // A watch elsewhere in the document should not allocate a list
+        // for every moved child. Convert the small arrays only on a hit.
+        let (added, removed) = (added.into(), removed.into());
+        if added.is_empty() && removed.is_empty() {
             return;
         }
         let mut rec = MutationRec::new(MutationKind::ChildList, parent, hits);
@@ -180,15 +186,17 @@ impl DocInner {
         if self.mutation_watch.is_empty() {
             return;
         }
-        if let Some(p) = self.dom.parent(id) {
-            let prev = self.dom.children(p).take_while(|&c| c != id).last();
-            let next = self.dom.next_sibling(id);
-            let (a, r) = if removed {
-                (Vec::new(), vec![id])
+        if let Some(node) = self.dom.get(id)
+            && let Some(p) = node.parent
+        {
+            // Both links include text and comments. Scanning from the
+            // first child would make a batch of appends quadratic.
+            let (prev, next) = (node.prev_sibling, node.next_sibling);
+            if removed {
+                self.record_children(p, [], [id], prev, next);
             } else {
-                (vec![id], Vec::new())
-            };
-            self.record_children(p, a, r, prev, next);
+                self.record_children(p, [id], [], prev, next);
+            }
         }
     }
 
@@ -469,7 +477,7 @@ impl DocInner {
         self.dom.append_child(id, t);
         #[cfg(feature = "script")]
         if watched {
-            self.record_children(id, vec![t], gone, None, None);
+            self.record_children(id, [t], gone, None, None);
         }
         self.dom.mark_restyle_subtree(id);
         self.dirty_flag.set(true);

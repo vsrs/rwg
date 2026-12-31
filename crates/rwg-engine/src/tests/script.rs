@@ -1664,6 +1664,46 @@ fn script_mutation_observer_reports_what_changed() {
     );
 }
 
+/// Child-list records capture immediate neighbors at each step of a
+/// move. A text node or comment between elements is a neighbor too.
+#[cfg(feature = "script")]
+#[test]
+fn script_mutation_observer_move_keeps_non_element_neighbors() {
+    let mut doc = Document::new();
+    doc.load_html("<main><div>text<b></b><!--note--><i></i></div></main><aside></aside>");
+    doc.pump(&mut m());
+    doc.eval_script(
+        "globalThis.mo = new MutationObserver(() => {});
+         mo.observe($('main'), { childList: true, subtree: true })",
+    )
+    .unwrap();
+    let parent = doc.query("div").unwrap();
+    let kids: Vec<_> = doc.dom().children(parent).collect();
+    let [text, b, comment, i] = kids[..] else {
+        panic!("expected four children");
+    };
+    let aside = doc.query("aside").unwrap();
+    doc.insert_element_before(aside, "span", None).unwrap();
+    assert!(doc.move_child_before(parent, b, None));
+    assert!(doc.move_child_before(parent, b, Some(text)));
+    let d = doc.inner.borrow();
+    let records = &d.mutation_log;
+    assert_eq!(records.len(), 4);
+    for (r, (prev, next)) in records.iter().zip([
+        (Some(text), Some(comment)),
+        (Some(i), None),
+        (Some(i), None),
+        (None, Some(text)),
+    ]) {
+        assert_eq!(r.target, parent);
+        assert_eq!((r.prev, r.next), (prev, next));
+    }
+    assert_eq!(records[0].removed, [b]);
+    assert_eq!(records[1].added, [b]);
+    assert_eq!(records[2].removed, [b]);
+    assert_eq!(records[3].added, [b]);
+}
+
 /// `ResizeObserver` (ADR-0179): the first `observe` reports, a change of
 /// size reports, an unchanged relayout doesn't; content and border boxes;
 /// a second observer of the same element gets its own first report;
