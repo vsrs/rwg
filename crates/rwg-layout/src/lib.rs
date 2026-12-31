@@ -1176,7 +1176,28 @@ fn finish<'s, S>(
         // pixel; rounded border/padding edges can change it further. Keep
         // alignment in the final content box (ADR-0304).
         let wrap_width = taffy.unrounded_layout(leaf).size.width;
-        let line_key = (wrap_width.to_bits(), cb.w.to_bits(), cb.h.to_bits());
+        // A single, left-aligned nowrap run has no width-dependent edges
+        // or line breaks. Keep the height for block alignment. Never share
+        // this key with min-content, ellipsis, or a width-dependent run.
+        use rwg_css::properties::{TextAlign, WhiteSpace};
+        let line_key = if lines.is_some()
+            && wrap_width > 0.
+            && (*align == TextAlign::Left || (*align == TextAlign::Start && *base == Some(false)))
+            && let [
+                inline::InlineItem::Text {
+                    style,
+                    node: Some(owner),
+                    ..
+                },
+            ] = items.as_slice()
+            && *owner == id
+            && style.white_space == WhiteSpace::Nowrap
+            && !style_of(id).ellipsizes()
+        {
+            (f32::NAN.to_bits(), 0, cb.h.to_bits())
+        } else {
+            (wrap_width.to_bits(), cb.w.to_bits(), cb.h.to_bits())
+        };
         if let Some((w, x, h, il)) = lines.as_deref().and_then(|c| c.get(&id))
             && (*w, *x, *h) == line_key
         {

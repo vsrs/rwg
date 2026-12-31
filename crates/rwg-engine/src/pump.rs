@@ -4,6 +4,13 @@
 use super::*;
 
 impl DocInner {
+    fn labels_expired(&self) -> bool {
+        self.animations
+            .labels
+            .deadline()
+            .is_some_and(|due| due <= self.animations.now_or_clock())
+    }
+
     /// Both the settle loop and the host must see subtree repaints posted
     /// after paint, even if the pump has already cleared the wake flag.
     fn has_frame_requests(&self) -> bool {
@@ -33,6 +40,15 @@ impl Document {
     /// last pass logs and bails - an `attached()` in an infinite mutate loop
     /// can't wedge the pump.
     pub fn pump_timed(&mut self, measure: &mut dyn TextMeasure) -> PumpStats {
+        // Release only the prepared geometry. The painted layout still
+        // owns its shared lines and an idle wake needs no new frame.
+        {
+            let mut d = self.inner.borrow_mut();
+            if d.labels_expired() {
+                d.layout_cache.get_mut().clear();
+                d.animations.labels = Default::default();
+            }
+        }
         #[cfg(feature = "a11y")]
         {
             let mut d = self.inner.borrow_mut();
@@ -835,7 +851,7 @@ impl Document {
         {
             return true;
         }
-        d.has_frame_requests()
+        d.has_frame_requests() || d.labels_expired()
     }
 }
 

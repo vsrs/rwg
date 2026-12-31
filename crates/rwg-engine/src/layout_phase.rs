@@ -417,12 +417,18 @@ impl DocInner {
     /// `attached()` (ADR-0054). A no-op, at the cost of one cached bool
     /// check, for a document that never uses `container-type` at all.
     pub(crate) fn relayout(&mut self, measure: &mut dyn TextMeasure) {
+        use crate::animation::LabelActivity;
+        const LABEL_IDLE_MS: f64 = 30_000.;
         // A separate relayout request (for example an animated width) can
         // change inputs without a DOM revision or a restyle diff this turn.
-        let incremental = !self.needs_layout && {
-            let cache = self.layout_cache.get_mut();
-            cache.is_reorder(&self.dom) || cache.is_text_edit(&self.dom)
-        };
+        let cache = self.layout_cache.get_mut();
+        let text = !self.needs_layout && cache.is_text_edit(&self.dom);
+        // A cold edit cannot reuse anything. Pay for retention only on a
+        // second sparse frame, or use a tree already built for resize/moves.
+        let prime = text
+            && !cache.has_prepared()
+            && !matches!(self.animations.labels, LabelActivity::Primed(until) if self.animations.now < until);
+        let incremental = !self.needs_layout && (cache.is_reorder(&self.dom) || (text && !prime));
         if !incremental
             && (self.scan_dom_dirty().1 || !self.layout_cache.get_mut().is_resize(self.viewport))
         {
@@ -461,6 +467,13 @@ impl DocInner {
             0
         );
         self.layout_cache.get_mut().finish_layout();
+        self.animations.labels = if prime {
+            LabelActivity::Primed(self.animations.now + LABEL_IDLE_MS)
+        } else if text && self.layout_cache.get_mut().has_prepared() {
+            LabelActivity::Retained(self.animations.now + LABEL_IDLE_MS)
+        } else {
+            LabelActivity::Cold
+        };
         self.page_sb = layout.page_gutter;
         self.page_sb_h = layout.page_gutter_h;
         self.layout = layout;

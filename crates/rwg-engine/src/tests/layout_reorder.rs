@@ -587,7 +587,7 @@ fn keyed_label_batch_keeps_live_nodes_and_matches_fresh_layout() {
         for doc in &mut docs {
             doc.eval_script(&format!("render('{label}')")).unwrap();
         }
-        compare(&mut docs, i > 0);
+        compare(&mut docs, i > 1);
         assert_eq!(docs[0].query_all("div"), rows);
         for (index, &id) in rows.iter().enumerate() {
             assert_eq!(
@@ -597,6 +597,65 @@ fn keyed_label_batch_keeps_live_nodes_and_matches_fresh_layout() {
             assert_eq!(docs[0].box_of(id), docs[1].box_of(id));
         }
     }
+}
+
+#[test]
+fn retained_nowrap_lines_match_fresh_when_resizing_and_clipping() {
+    for css in [
+        "text-align:left",
+        "text-align:center",
+        "text-align:right",
+        "text-align:start;overflow:hidden;text-overflow:ellipsis",
+        "text-align:start;direction:rtl",
+    ] {
+        let mut docs = pair(
+            &format!("#a{{white-space:nowrap;{css}}} span{{padding-left:5%}}"),
+            "<div id=a>one two three four five</div><div id=b><span>mixed</span> text</div>",
+        );
+        warm(&mut docs);
+        for width in [94.5, 321., 53.75, 0., 218.] {
+            for doc in &mut docs {
+                doc.set_viewport(Size::new(width, VP.h));
+            }
+            compare(&mut docs, true);
+        }
+    }
+}
+
+#[test]
+fn cold_text_waits_for_a_repeat_and_idle_release_preserves_output() {
+    let rows = "<div>unchanged</div>".repeat(64);
+    let mut docs = pair("", &format!("<div id=a>A</div>{rows}"));
+    let prepared = |doc: &Document| doc.inner.borrow().layout_cache.borrow().has_prepared();
+    for (time, label, retained, reused) in [
+        (0., "first", false, false),
+        (31_000., "isolated", false, false),
+        (31_010., "second", true, false),
+        (32_010., "third", true, true),
+    ] {
+        for doc in &mut docs {
+            doc.set_animation_time(time);
+            doc.set_text(doc.query("#a").unwrap(), label);
+        }
+        compare(&mut docs, reused);
+        assert_eq!(prepared(&docs[0]), retained);
+    }
+    let doc = &mut docs[0];
+    assert_eq!(doc.next_timer_in(), Some(30_000.));
+    doc.set_animation_time(61_011.);
+    doc.pump(&mut CrudeText);
+    assert!(prepared(doc));
+    let list = doc.display_list().clone();
+    doc.set_animation_time(62_010.);
+    assert!(!doc.pump(&mut CrudeText));
+    assert!(!prepared(doc));
+    assert_eq!(doc.display_list(), &list);
+    assert!(!doc.needs_pump());
+    assert_eq!(doc.next_timer_in(), None);
+    for doc in &mut docs {
+        doc.set_text(doc.query("#a").unwrap(), "after idle");
+    }
+    compare(&mut docs, false);
 }
 
 #[test]

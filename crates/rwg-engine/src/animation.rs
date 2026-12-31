@@ -369,9 +369,29 @@ pub(crate) enum Clock {
     Manual(f64),
 }
 
+/// Only an allocated text cache needs a host wake. A single sparse edit
+/// records a deadline for the next edit without scheduling a timer.
+#[derive(Default)]
+pub(crate) enum LabelActivity {
+    #[default]
+    Cold,
+    Primed(f64),
+    Retained(f64),
+}
+
+impl LabelActivity {
+    pub(crate) fn deadline(&self) -> Option<f64> {
+        match *self {
+            Self::Retained(until) => Some(until),
+            _ => None,
+        }
+    }
+}
+
 /// The document's transitions and CSS animations (ADR-0094, ADR-0097).
 pub(crate) struct Animations {
     pub(crate) clock: Clock,
+    pub(crate) labels: LabelActivity,
     /// the frame's time, ms - set by [`DocInner::tick_animations`]
     pub(crate) now: f64,
     pub(crate) elements: NodeMap<ElementAnims>,
@@ -513,6 +533,7 @@ impl Default for Animations {
     fn default() -> Self {
         Animations {
             clock: Clock::Real(std::time::Instant::now()),
+            labels: LabelActivity::Cold,
             now: 0.0,
             elements: NodeMap::default(),
             events: Vec::new(),
@@ -585,6 +606,7 @@ impl Animations {
         #[cfg(any(feature = "table", feature = "vtree"))]
         let wakes = wakes.chain(self.thumb.map(|t| t.due));
         wakes
+            .chain(self.labels.deadline())
             .chain(bars)
             .chain(ends)
             .min_by(|a, b| a.total_cmp(b))
@@ -605,6 +627,7 @@ impl Animations {
 
     /// Drop everything (a new document).
     pub(crate) fn clear(&mut self) {
+        self.labels = LabelActivity::Cold;
         self.elements.clear();
         self.events.clear();
         self.views.clear();

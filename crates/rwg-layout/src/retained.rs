@@ -27,6 +27,12 @@ pub struct LayoutCache {
 }
 
 impl LayoutCache {
+    /// Whether this page already owns a prepared arena. The revision,
+    /// viewport and text backend still have to match before reuse.
+    pub fn has_prepared(&self) -> bool {
+        self.prepared.is_some()
+    }
+
     pub(crate) fn wants_cache(&self, viewport: Size) -> bool {
         self.prepared.is_some()
             || !self.reorders.is_empty()

@@ -63,13 +63,88 @@ pub(crate) trait LeafBaseline {
 
 impl LeafBaseline for () {}
 
+// A block page typically asks only for final geometry. Keep one exact
+// result per node there. Flex/grid containers use the full Taffy cache
+// from the start. Any unexpected size probe can promote the whole column
+// once, preserving existing finals without keeping two caches per node.
+type FinalSlot = Option<(LayoutInput, LayoutOutput)>;
+
+// One cache column per arena. Keeping a block and its text leaf inline
+// avoids one new heap allocation per badge/button in an atomic layout.
+#[allow(clippy::large_enum_variant)]
+enum Caches {
+    Final(smallvec::SmallVec<[FinalSlot; 2]>),
+    Full(Vec<Cache>),
+}
+
+impl Caches {
+    fn prepare(&mut self, len: usize) {
+        match self {
+            Self::Final(v) => {
+                v.reserve_exact(len.saturating_sub(v.len()));
+                v.resize(len, None);
+            }
+            Self::Full(v) => v.resize_with(len, Cache::new),
+        }
+    }
+
+    fn get(&mut self, i: usize, input: &LayoutInput) -> Option<LayoutOutput> {
+        match self {
+            Self::Final(v) => v[i]
+                .as_ref()
+                .filter(|(key, _)| key == input)
+                .map(|(_, out)| *out),
+            Self::Full(v) => v[i].get(input),
+        }
+    }
+
+    fn store(&mut self, i: usize, input: &LayoutInput, out: LayoutOutput) {
+        match self {
+            Self::Full(v) => v[i].store(input, out),
+            Self::Final(v) => match input.run_mode {
+                RunMode::PerformLayout => v[i] = Some((*input, out)),
+                RunMode::PerformHiddenLayout => {}
+                RunMode::ComputeSize => {
+                    let mut full: Vec<_> = v
+                        .iter()
+                        .map(|slot| {
+                            let mut cache = Cache::new();
+                            if let Some((key, result)) = slot {
+                                cache.store(key, *result);
+                            }
+                            cache
+                        })
+                        .collect();
+                    full[i].store(input, out);
+                    *self = Self::Full(full);
+                }
+            },
+        }
+    }
+
+    fn clear(&mut self, i: usize) {
+        // A style can be replaced while building, before the first solve.
+        match self {
+            Self::Final(v) => {
+                if let Some(slot) = v.get_mut(i) {
+                    *slot = None;
+                }
+            }
+            Self::Full(v) => {
+                if let Some(slot) = v.get_mut(i) {
+                    slot.clear();
+                }
+            }
+        }
+    }
+}
+
 struct Node<Ctx> {
     style: usize,
     children: std::ops::Range<usize>,
     parent: Option<NodeId>,
     /// what a leaf stands for, for the measure function
     context: Option<Ctx>,
-    cache: Cache,
     unrounded: Layout,
     layout: Layout,
 }
@@ -79,6 +154,7 @@ struct Node<Ctx> {
 /// the style column becomes interned while node IDs and Taffy caches survive.
 pub(crate) struct LayoutArena<Ctx> {
     nodes: Vec<Node<Ctx>>,
+    caches: Caches,
     // Builders finish children before their parent. Append each sibling
     // group once. Retained trees only permit same-parent permutations,
     // so no edit can change the length of a group (ADR-0324).
@@ -112,6 +188,7 @@ impl<Ctx> LayoutArena<Ctx> {
     pub(crate) fn new() -> Self {
         LayoutArena {
             nodes: Vec::new(),
+            caches: Caches::Final(Default::default()),
             children: Vec::new(),
             styles: Default::default(),
         }
@@ -125,12 +202,20 @@ impl<Ctx> LayoutArena<Ctx> {
         for &c in children {
             self.nodes[ix(c)].parent = Some(id);
         }
+        if !children.is_empty()
+            && matches!(self.caches, Caches::Final(_))
+            && !matches!(
+                style.display,
+                Display::Block | Display::FlowRoot | Display::None
+            )
+        {
+            self.caches = Caches::Full(Vec::new());
+        }
         self.nodes.push(Node {
             style: self.styles.insert(style),
             children: start..self.children.len(),
             parent: None,
             context,
-            cache: Cache::new(),
             unrounded: Layout::new(),
             layout: Layout::new(),
         });
@@ -241,7 +326,7 @@ impl<Ctx> LayoutArena<Ctx> {
         let mut cur = Some(id);
         while let Some(n) = cur {
             let node = &mut self.nodes[ix(n)];
-            node.cache.clear();
+            self.caches.clear(ix(n));
             cur = node.parent;
         }
     }
@@ -294,6 +379,7 @@ impl<Ctx> LayoutArena<Ctx> {
         Ctx: LeafBaseline,
         M: FnMut(Size<Option<f32>>, Size<AvailableSpace>, Option<&mut Ctx>) -> Size<f32>,
     {
+        self.caches.prepare(self.nodes.len());
         let mut view = View {
             arena: self,
             calcs,
@@ -423,13 +509,13 @@ where
 
 impl<Ctx, M> CacheTree for View<'_, Ctx, M> {
     fn cache_get(&mut self, id: NodeId, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.arena.nodes[ix(id)].cache.get(input)
+        self.arena.caches.get(ix(id), input)
     }
     fn cache_store(&mut self, id: NodeId, input: &LayoutInput, output: LayoutOutput) {
-        self.arena.nodes[ix(id)].cache.store(input, output)
+        self.arena.caches.store(ix(id), input, output)
     }
     fn cache_clear(&mut self, id: NodeId) {
-        self.arena.nodes[ix(id)].cache.clear();
+        self.arena.caches.clear(ix(id));
     }
 }
 
@@ -517,6 +603,39 @@ impl<Ctx: LeafBaseline, M> RoundTree for View<'_, Ctx, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_cache_promotes_once_and_clears_both_results() {
+        assert!(std::mem::size_of::<FinalSlot>() < std::mem::size_of::<Cache>() / 2);
+        let mut slot = Caches::Final(Default::default());
+        slot.prepare(1);
+        let mut input = LayoutInput {
+            run_mode: RunMode::PerformLayout,
+            ..LayoutInput::HIDDEN
+        };
+        let mut result = LayoutOutput::DEFAULT;
+        result.size.width = 42.;
+        slot.store(0, &input, result);
+        assert!(matches!(slot, Caches::Final(_)));
+        assert_eq!(slot.get(0, &input), Some(result));
+        input.parent_size.width = Some(89.5);
+        assert!(slot.get(0, &input).is_none());
+        slot.clear(0);
+        let probe = LayoutInput {
+            run_mode: RunMode::ComputeSize,
+            ..input
+        };
+        for _ in 0..10 {
+            slot.store(0, &input, result);
+            slot.store(0, &probe, result);
+            assert!(matches!(&slot, Caches::Full(v) if v.len() == 1));
+            assert_eq!(slot.get(0, &input), Some(result));
+            assert_eq!(slot.get(0, &probe).unwrap().size, result.size);
+            slot.clear(0);
+            assert!(slot.get(0, &input).is_none());
+            assert!(slot.get(0, &probe).is_none());
+        }
+    }
 
     #[test]
     fn sibling_ranges_survive_growth_compaction_and_reorder() {
