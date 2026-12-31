@@ -328,6 +328,19 @@ pub(crate) fn install_globals<'js, H: BindingHost + 'static>(
             .map(|x| x as f64)
             .collect()
     });
+    // Alternate ids and keys in one flat snapshot. Keep unkeyed nodes
+    // (including text) so the reconciler can reap them after a match.
+    let hc = host.clone();
+    h!("__rwg_keyedChildren", move |ctx: Ctx<'js>, node: f64| {
+        let out = rwg_rquickjs::Array::new(ctx)?;
+        let ids = hc.borrow_mut().child_nodes(node as u64);
+        for (i, id) in ids.into_iter().enumerate() {
+            let key = hc.borrow_mut().get_attr(id, "key");
+            out.set(i * 2, id as f64)?;
+            out.set(i * 2 + 1, key)?;
+        }
+        Ok::<_, rwg_rquickjs::Error>(out)
+    });
     let hc = host.clone();
     h!("__rwg_hasState", move |node: f64, name: String| -> bool {
         hc.borrow_mut().has_state(node as u64, &name)

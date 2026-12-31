@@ -260,6 +260,11 @@ impl<Ctx> LayoutArena<Ctx> {
         self.nodes[ix(id)].context.as_ref()
     }
 
+    pub(crate) fn edit_context(&mut self, id: NodeId) -> Option<&mut Ctx> {
+        self.invalidate(id);
+        self.nodes[ix(id)].context.as_mut()
+    }
+
     /// Compact once when a transient tree becomes retained. Node IDs remain
     /// indices into the same order; only style indices and capacities change.
     pub(crate) fn retain(&mut self, mut compact_context: impl FnMut(&mut Ctx)) {

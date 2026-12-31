@@ -521,10 +521,19 @@ where
     let text_key = measure.layout_cache_key();
     let retain_requested = cache.as_deref().is_some_and(|c| c.wants_cache(viewport));
     let previous = cache.as_deref_mut().and_then(|c| {
+        let text_edit = c.is_text_edit(dom);
         let mut p = c.prepared.take()?;
         let eligible = c.valid
             && page
-            && if c.reorders.is_empty() {
+            && if text_edit {
+                // Only the recorded writes separate the two revisions. Use
+                // the same viewport, backend and containment proof as moves.
+                p.inputs_epoch = dom.layout_inputs_epoch();
+                p.reorder(dom, root, viewport, style_of, text_key, &c.reorders)
+                    && c.labels
+                        .iter()
+                        .all(|&id| p.edit_label(dom, id, style_of, measure).is_some())
+            } else if c.reorders.is_empty() {
                 p.can_resize(dom, root, viewport, style_of, text_key)
             } else {
                 p.reorder(dom, root, viewport, style_of, text_key, &c.reorders)
@@ -702,6 +711,7 @@ where
             }));
     if let Some(c) = cache.as_deref_mut() {
         c.reorders.clear();
+        c.labels.clear();
     }
     if retain_lines && page {
         prepared.taffy.retain(|leaf| {

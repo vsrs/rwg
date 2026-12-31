@@ -419,8 +419,11 @@ impl DocInner {
     pub(crate) fn relayout(&mut self, measure: &mut dyn TextMeasure) {
         // A separate relayout request (for example an animated width) can
         // change inputs without a DOM revision or a restyle diff this turn.
-        let reorder = !self.needs_layout && self.layout_cache.get_mut().is_reorder(&self.dom);
-        if !reorder
+        let incremental = !self.needs_layout && {
+            let cache = self.layout_cache.get_mut();
+            cache.is_reorder(&self.dom) || cache.is_text_edit(&self.dom)
+        };
+        if !incremental
             && (self.scan_dom_dirty().1 || !self.layout_cache.get_mut().is_resize(self.viewport))
         {
             self.layout_cache.get_mut().clear();
@@ -434,7 +437,13 @@ impl DocInner {
             .get(&self.body())
             .map(|r| (**r).clone())
             .unwrap_or_else(ComputedStyle::initial);
-        crate::frame_mark!("document", self.styles.len(), reorder, self.dom.len(), 0);
+        crate::frame_mark!(
+            "document",
+            self.styles.len(),
+            incremental,
+            self.dom.len(),
+            0
+        );
         let layout = self.layout_document(&mut *measure, &page_style);
         crate::frame_mark!("document_end", 0, 0, 0, 0);
         crate::frame_mark!(

@@ -515,3 +515,113 @@ fn changing_the_first_legend_updates_disabled_descendants() {
         assert_eq!(colors[0], colors[1]);
     }
 }
+
+#[test]
+fn retained_label_updates_match_fresh_wrap_min_width_and_transform() {
+    for css in [
+        "",
+        "main{display:flex}",
+        "main{display:grid;grid-template-columns:1fr 1fr}",
+        "#a{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+    ] {
+        let mut docs = pair(
+            &format!("main{{width:175px}}#a{{text-transform:uppercase}}{css}"),
+            "<main><div id=a>one</div><div id=b>two</div><div id=c>three</div></main>",
+        );
+        warm(&mut docs);
+        for value in [
+            "unbreakableunbreakableunbreakable",
+            "short",
+            "one two three four five six seven eight",
+            "x",
+        ] {
+            for doc in &mut docs {
+                doc.set_text(doc.query("#a").unwrap(), value);
+            }
+            compare(&mut docs, true);
+        }
+    }
+}
+
+#[test]
+fn retained_label_rejects_mixed_and_intrinsic_changes() {
+    for (css, html, value) in [
+        ("main{width:max-content}", "<div id=a>one</div>", "longer"),
+        ("", "<div id=a>one</div>", " "),
+        ("", "<div><span id=a>one</span> two</div>", "three"),
+        ("", "<div id=a>one</div>", "longer"),
+    ] {
+        let mut docs = pair(css, &format!("<main>{html}<input id=b size=5></main>"));
+        warm(&mut docs);
+        for doc in &mut docs {
+            doc.set_text(doc.query("#a").unwrap(), value);
+            if css.is_empty() && value == "longer" {
+                doc.set_attribute(doc.query("#b").unwrap(), "size", "10");
+            }
+        }
+        compare(&mut docs, false);
+    }
+}
+
+#[cfg(feature = "script")]
+#[test]
+fn keyed_label_batch_keeps_live_nodes_and_matches_fresh_layout() {
+    let mut docs = pair("main{display:flex;flex-wrap:wrap}", "<main></main>");
+    for doc in &mut docs {
+        doc.enable_script().unwrap();
+        doc.eval_script(
+            r#"
+            const main = document.querySelector('main');
+            function render(s) {
+                main.patch(Array.from({length: 80}, (_, i) =>
+                    <div key={i}>{i % 20 ? "stable" : s}</div>));
+            }
+            render("original");
+        "#,
+        )
+        .unwrap();
+    }
+    compare(&mut docs, false);
+    let rows = docs[0].query_all("div");
+    for (i, label) in ["short", "a longer line of text", "one"].iter().enumerate() {
+        for doc in &mut docs {
+            doc.eval_script(&format!("render('{label}')")).unwrap();
+        }
+        compare(&mut docs, i > 0);
+        assert_eq!(docs[0].query_all("div"), rows);
+        for (index, &id) in rows.iter().enumerate() {
+            assert_eq!(
+                docs[0].dom().text_content(id),
+                if index % 20 == 0 { *label } else { "stable" }
+            );
+            assert_eq!(docs[0].box_of(id), docs[1].box_of(id));
+        }
+    }
+}
+
+#[test]
+fn retained_label_discards_partial_batch_and_dense_writes() {
+    let rows = "<div>unchanged</div>".repeat(64);
+    let mut docs = pair(
+        "",
+        &format!("<div id=a>A</div><div><span id=b>B</span> tail</div>{rows}"),
+    );
+    warm(&mut docs);
+    for doc in &mut docs {
+        doc.set_text(doc.query("#a").unwrap(), "updated first");
+        doc.set_text(doc.query("#b").unwrap(), "nested");
+    }
+    compare(&mut docs, false);
+    for doc in &mut docs {
+        let a = doc.query("#a").unwrap();
+        doc.set_text(a, "short");
+        doc.set_text(a, "the last write should win");
+    }
+    compare(&mut docs, true);
+    for doc in &mut docs {
+        for id in doc.query_all("div").into_iter().skip(2) {
+            doc.set_text(id, "changed");
+        }
+    }
+    compare(&mut docs, false);
+}

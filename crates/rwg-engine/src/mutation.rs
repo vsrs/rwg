@@ -362,6 +362,7 @@ impl DocInner {
                 self.mutation_log.push(rec);
             }
         }
+        let epoch = self.dom.layout_inputs_epoch();
         let Some(NodeKind::Text(t)) = self.dom.get_mut(id).map(|n| &mut n.kind) else {
             return;
         };
@@ -371,6 +372,9 @@ impl DocInner {
         // `mark_restyle_subtree(text)` alone did neither (restyle skips
         // non-elements), so a `patch()` text update never reached the screen.
         if let Some(p) = self.dom.parent(id) {
+            if !emptiness_changed {
+                self.layout_cache.get_mut().note_text(&self.dom, p, epoch);
+            }
             self.dom.mark_relayout(p);
             // Match Dom's :empty test, including whitespace-only strings.
             if emptiness_changed {

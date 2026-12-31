@@ -574,3 +574,34 @@ fn patch_first_text_child_reports_append_then_in_place_edit() {
     assert_eq!(js(&mut doc, "root.textContent"), r#""two""#);
     assert_no_orphans(&doc);
 }
+
+#[test]
+fn keyed_snapshot_tracks_live_keys_and_drops_only_authored_props() {
+    let mut doc = mounted("<main id=app><div key=a title=old>first</div>text<b>unused</b></main>");
+    js(
+        &mut doc,
+        r#"
+        const root = $('#app'), row = root.firstElementChild;
+        row.setAttribute('key', 'b');
+        root.patch([<div key="b" className="old" title="keep">second</div>]);
+        row.setAttribute('data-extra', 'external');
+        root.patch([<div key="b" title="next">third</div>]);
+    "#,
+    );
+    assert_eq!(
+        js(
+            &mut doc,
+            "[row === root.firstElementChild, root.textContent, row.className, row.title, row.getAttribute('data-extra')]"
+        ),
+        r#"[true,"third","","next","external"]"#
+    );
+    js(&mut doc, r#"root.patch(<div/>);"#);
+    assert_eq!(
+        js(
+            &mut doc,
+            "[row.hasAttribute('key'), row.hasAttribute('title'), row.getAttribute('data-extra')]"
+        ),
+        r#"[false,false,"external"]"#
+    );
+    assert_no_orphans(&doc);
+}

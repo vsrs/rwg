@@ -1327,8 +1327,15 @@ function __rwg_isVNode(v) { return v !== null && typeof v === "object" && v[__VN
 function __rwg_applyProps(nid, props, prevNames, component = false, inputNames = null) {
   props = props || {};
   const keys = Object.keys(props);
-  const seen = keys.length ? new Set() : null;
-  for (const k of keys) {
+  if (!keys.length && (!prevNames || prevNames.length === 0)) return __rwgEmptyNames;
+  // A small ordinary element can keep the key array as its authored-name
+  // list. Aliases, markers and typed inputs need normalization.
+  const simple = !component && keys.length <= 8 &&
+    (keys.length === 1 ? keys[0] !== "className" && keys[0] !== "controlTarget" :
+      !keys.includes("className") && !keys.includes("controlTarget"));
+  const seen = simple ? null : new Set();
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
     // a marker for the running `patch`, not an attribute (ADR-0134)
     if (k === "controlTarget") {
       if (props[k] && __rwgTargets) __rwgTargets.push(nid);
@@ -1340,16 +1347,18 @@ function __rwg_applyProps(nid, props, prevNames, component = false, inputNames =
     // Typed component inputs stay in JS. Only scalar inputs are reflected
     // as attributes; a function input is not an implicit event subscription.
     if (component && (typeof val === "object" && val !== null || typeof val === "function")) continue;
-    seen.add(name);
+    if (seen) seen.add(name);
     if (val === false || val === null || val === undefined) __rwg_removeAttr(nid, name);
     else __rwg_setAttr(nid, name, val === true ? "" : String(val));
   }
+  if (simple && keys.length === 1 && prevNames && prevNames.length === 1 &&
+      keys[0] === prevNames[0]) return prevNames;
   if (prevNames) {
     for (const name of prevNames) {
-      if (!seen || !seen.has(name)) __rwg_removeAttr(nid, name);
+      if (!(seen ? seen.has(name) : keys.includes(name))) __rwg_removeAttr(nid, name);
     }
   }
-  return seen || __rwgEmptyNames;
+  return seen || keys;
 }
 
 // Build a fresh, detached element for `v` (an element vnode) and return its id.
@@ -1462,11 +1471,11 @@ function __rwg_reconcileKids(parent, kids) {
 function __rwg_reconcileKeyed(parent, vnodes) {
   // The previous render may have used positional matching with text kids.
   // They cannot match a keyed vnode and must be removed with unused hosts.
-  const old = __rwg_childNodes(parent);
+  const old = __rwg_keyedChildren(parent);
   const byKey = new Map();
-  for (const o of old) {
-    const k = __rwg_getAttr(o, "key");
-    if (k !== null && k !== undefined) byKey.set(k, o);
+  for (let i = 0; i < old.length; i += 2) {
+    const k = old[i + 1];
+    if (k !== null && k !== undefined) byKey.set(k, old[i]);
   }
   const used = new Set();
   let created, desired;
@@ -1489,12 +1498,12 @@ function __rwg_reconcileKeyed(parent, vnodes) {
     if (created) for (const nid of created) __rwg_remove(nid);
     throw error;
   }
-  for (const o of old) if (!used.has(o)) __rwg_remove(o);
+  for (let i = 0; i < old.length; i += 2) if (!used.has(old[i])) __rwg_remove(old[i]);
 
   // Fresh snapshot from this patch, not cached vnode state. Matching order
   // needs neither another collection nor an ID-array roundtrip to Rust.
-  let ordered = old.length === desired.length;
-  for (let i = 0; ordered && i < old.length; i++) ordered = old[i] === desired[i];
+  let ordered = old.length === desired.length * 2;
+  for (let i = 0; ordered && i < desired.length; i++) ordered = old[i * 2] === desired[i];
   if (!ordered) __rwg_reorderChildren(parent, desired);
 }
 

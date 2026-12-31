@@ -1,5 +1,5 @@
-//! Prepared layout retained between viewport changes and proven sibling
-//! permutations. Other DOM, text, resource and layout-style changes invalidate
+//! Prepared layout retained between viewport changes, sparse label edits
+//! and proven sibling permutations. Other DOM, resource and style changes invalidate
 //! it. Complex independent sublayouts still use the ordinary builder.
 
 use super::*;
@@ -10,7 +10,8 @@ pub(crate) type Lines = NodeMap<(u32, u32, u32, Rc<inline::InlineLayout>)>;
 
 /// Prepared page layout for repeated viewport solves and sibling permutations.
 /// Call [`Self::note_reorder`] for atomic same-parent moves, and [`Self::clear`]
-/// after other DOM changes, text, intrinsic resources or layout-affecting styles.
+/// after other DOM changes, intrinsic resources or layout-affecting styles.
+/// A batch of plain text updates can instead use [`Self::note_text`].
 /// Text backends must opt in with [`TextMeasure::layout_cache_key`]. This is
 /// geometry-only state; display lists and interaction remain engine-owned.
 #[derive(Default)]
@@ -21,12 +22,15 @@ pub struct LayoutCache {
     pub(crate) valid: bool,
     pub(crate) last_viewport: Option<Size>,
     pub(crate) reorders: rwg_dom::NodeSet,
+    pub(crate) labels: Vec<DomId>,
+    first_edit: u64,
 }
 
 impl LayoutCache {
     pub(crate) fn wants_cache(&self, viewport: Size) -> bool {
         self.prepared.is_some()
             || !self.reorders.is_empty()
+            || !self.labels.is_empty()
             || self.last_viewport.is_some_and(|old| old != viewport)
     }
     /// Discard page identity as well as prepared data on document replacement.
@@ -37,6 +41,7 @@ impl LayoutCache {
         self.prepared = None;
         self.valid = false;
         self.reorders.clear();
+        self.labels.clear();
     }
     /// Mark inputs stale without freeing the arena in an input handler. The
     /// next layout rebuilds it. Even an attribute with unchanged CSS can feed
@@ -51,9 +56,38 @@ impl LayoutCache {
         self.reorders.insert(parent);
     }
 
+    /// Record one in-place text write that preserves whitespace emptiness.
+    /// Each get_mut advances the DOM revision once, even for repeated writes
+    /// to the same label. Any missing edit breaks the proof in is_text_edit.
+    pub fn note_text(&mut self, dom: &Dom, parent: DomId, before: u64) {
+        if self.last_viewport.is_none() || (self.prepared.is_none() && dom.len() < 64) {
+            return;
+        }
+        // Dense replacements use the ordinary builder. Bound scratch storage
+        // even if a script writes thousands of times before the next layout.
+        if self.labels.len() >= (dom.len() / 16).clamp(1, 512) {
+            return;
+        }
+        if self.labels.is_empty() {
+            self.first_edit = before;
+        }
+        self.labels.push(parent);
+    }
+
+    /// A sparse batch with no intervening structural or intrinsic changes.
+    pub fn is_text_edit(&self, dom: &Dom) -> bool {
+        !self.labels.is_empty()
+            && self.reorders.is_empty()
+            && self.first_edit.wrapping_add(self.labels.len() as u64) == dom.layout_inputs_epoch()
+            && self
+                .prepared
+                .as_ref()
+                .is_none_or(|p| self.valid && p.inputs_epoch == self.first_edit)
+    }
+
     /// Drop requests that an independent/fallback layout did not consume.
     pub fn finish_layout(&mut self) {
-        if !self.reorders.is_empty() {
+        if !self.reorders.is_empty() || !self.labels.is_empty() {
             self.clear();
         }
     }
@@ -174,6 +208,83 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
+    /// Update one synthetic text leaf and its longest-word floor. All other
+    /// sizes come from the normal solver. A failed proof discards the whole
+    /// prepared tree, including any earlier edits in this batch.
+    pub fn edit_label<'s>(
+        &mut self,
+        dom: &Dom,
+        id: DomId,
+        style_of: impl Fn(DomId) -> &'s ComputedStyle,
+        measure: &mut dyn TextMeasure,
+    ) -> Option<()> {
+        let node = *self.map.get(&id)?;
+        let &[leaf] = self.taffy.children(node) else {
+            return None;
+        };
+        let mut children = dom.box_children(id);
+        let NodeKind::Text(value) = &dom.node(children.next()?).kind else {
+            return None;
+        };
+        let cs = style_of(id);
+        if children.next().is_some()
+            || value.trim().is_empty()
+            || cs.display != CssDisplay::Block
+            || cs.overflow_x == CssOverflow::Auto
+            || cs.overflow_y == CssOverflow::Auto
+        {
+            return None;
+        }
+        // Intrinsic widths and table tracks can be baked into ancestor styles
+        // during construction, before Taffy's cache invalidation takes effect.
+        for ancestor in std::iter::once(id).chain(dom.ancestors(id)) {
+            let s = style_of(ancestor);
+            #[cfg(feature = "table")]
+            if s.display.is_table() {
+                return None;
+            }
+            if s.width.is_intrinsic()
+                || s.min_width.is_intrinsic()
+                || s.max_width.is_intrinsic()
+                || is_out_of_flow(s)
+            {
+                return None;
+            }
+            if ancestor == self.root {
+                break;
+            }
+        }
+        let Leaf::Inline {
+            items, cache, base, ..
+        } = self.taffy.edit_context(leaf)?
+        else {
+            return None;
+        };
+        let [
+            inline::InlineItem::Text {
+                text,
+                style,
+                node: Some(owner),
+            },
+        ] = items.as_mut_slice()
+        else {
+            return None;
+        };
+        if *owner != id || style.as_ref() != cs {
+            return None;
+        }
+        *text = shown_text(value, cs);
+        cache.clear();
+        self.lines.remove(&id);
+        if matches!(cs.min_width, LengthValue::Auto) && !cs.ellipsizes() {
+            let min = inline_measure_cached(items, cache, Some(0.0), measure, *base).w;
+            let mut s = self.taffy.style(node).clone();
+            s.min_size.width = LengthPercentageAuto::length(min.ceil() + 1.0);
+            self.taffy.set_style(node, s);
+        }
+        Some(())
+    }
+
     /// Prove every changed list before patching any. This first path only
     /// permutes in-flow element boxes under their existing Taffy parent.
     pub fn reorder<'s, S>(
