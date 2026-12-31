@@ -445,6 +445,29 @@ impl BindingHost for EngineHost {
         d.dom.children(u64_to_node(node)).map(node_to_u64).collect()
     }
 
+    fn patch_leaf(&mut self, parent: u64, text: Option<String>) -> bool {
+        let mut d = self.inner.borrow_mut();
+        let parent = u64_to_node(parent);
+        let Some(node) = d.dom.get(parent) else {
+            return false;
+        };
+        if node.first_child.is_none() {
+            if let Some(text) = text {
+                let child = d.dom.create_text(text);
+                d.el_append_child(parent, child);
+            }
+            return true;
+        }
+        let Some(text) = text else {
+            return false;
+        };
+        let Some(child) = d.only_text_child(parent) else {
+            return false;
+        };
+        d.el_set_text_node(child, text);
+        true
+    }
+
     fn first_element_child(&mut self, node: u64) -> u64 {
         let d = self.inner.borrow();
         d.dom

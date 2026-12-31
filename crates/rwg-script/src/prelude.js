@@ -1422,6 +1422,10 @@ function __rwg_buildKid(k) {
 // removed. When every kid is a keyed element vnode, the keyed reconciler runs
 // instead (reuse / reorder by `key`).
 function __rwg_reconcileKids(parent, kids) {
+  // Check the live DOM in one call. A previous render's shape may be stale.
+  if ((kids.length === 0 || (kids.length === 1 && typeof kids[0] === "string")) &&
+      __rwg_patchLeaf(parent, kids.length ? kids[0] : null)) return;
+
   if (
     kids.length > 0 &&
     kids.every(k => __rwg_isVNode(k) && k.props && k.props.key !== undefined && k.props.key !== null)

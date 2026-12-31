@@ -509,6 +509,12 @@ pub(crate) fn install_globals<'js, H: BindingHost + 'static>(
         hc.borrow_mut().create_text(&text) as f64
     });
     let hc = host.clone();
+    h!("__rwg_patchLeaf", move |parent: f64,
+                                text: Option<String>|
+          -> bool {
+        hc.borrow_mut().patch_leaf(parent as u64, text)
+    });
+    let hc = host.clone();
     h!("__rwg_setNodeText", move |node: f64, text: String| {
         let mut b = hc.borrow_mut();
         b.set_node_text(node as u64, &text);

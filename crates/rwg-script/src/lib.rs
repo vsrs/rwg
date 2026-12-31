@@ -234,6 +234,13 @@ pub trait BindingHost {
     /// Every child **node** (text nodes included), in document order. `patch`
     /// reconciles against this so JSX text and elements can be siblings.
     fn child_nodes(&mut self, node: u64) -> Vec<u64>;
+    /// Try a JSX leaf update against the live tree. For an empty parent
+    /// append the requested text, if any. For a sole text child update
+    /// it in place. Return true even on an exact match. Other changes,
+    /// including removal, return false for ordinary reconciliation.
+    fn patch_leaf(&mut self, _parent: u64, _text: Option<String>) -> bool {
+        false
+    }
     fn append_child(&mut self, parent: u64, child: u64);
     /// Insert `child` under `parent` immediately before `reference`; a
     /// `reference` of `0` appends at the end (like DOM `insertBefore(c, null)`).

@@ -444,3 +444,133 @@ fn lifecycle_vnode_owned_control_attributes_remain_authoritative() {
     assert_eq!(js(&mut doc, "__rwgDomProps.size"), "0");
     assert_no_orphans(&doc);
 }
+
+#[test]
+fn patch_single_text_preserves_identity_and_character_data_records() {
+    let mut doc = mounted("<main id=app>first</main>");
+    let root = doc.query("#app").unwrap();
+    let text = doc.dom().children(root).next().unwrap();
+    js(
+        &mut doc,
+        r#"
+        const root = $('#app'), log = [];
+        const observer = new MutationObserver(rs => {
+            for (const r of rs) log.push([r.type, r.oldValue, r.target.textContent]);
+        });
+        observer.observe(root, {childList:true, characterDataOldValue:true, subtree:true});
+        root.patch('first');
+        root.patch(['next', 42]);
+        root.patch('next42');
+    "#,
+    );
+    step(&mut doc);
+    assert_eq!(doc.dom().children(root).collect::<Vec<_>>(), [text]);
+    assert_eq!(
+        js(&mut doc, "log.splice(0)"),
+        r#"[["characterData","first","next42"]]"#
+    );
+    js(&mut doc, "root.textContent = 'last'");
+    step(&mut doc);
+    assert_ne!(doc.dom().children(root).next().unwrap(), text);
+    assert_eq!(js(&mut doc, "log.map(e=>e[0])"), r#"["childList"]"#);
+}
+
+#[test]
+fn patch_single_text_checks_live_children_and_detaches_old_hosts() {
+    let mut doc = mounted("<main id=app>first</main>");
+    js(&mut doc, "const root = $('#app'); root.patch('second');");
+    for markup in ["", "<i>only</i>", "before<b>middle</b>after", "<u/>tail"] {
+        js(
+            &mut doc,
+            &format!("root.innerHTML = '{markup}'; root.patch('next');"),
+        );
+        step(&mut doc);
+        assert_eq!(js(&mut doc, "root.innerHTML"), r#""next""#);
+        assert_no_orphans(&doc);
+    }
+    js(
+        &mut doc,
+        r#"
+        let dropped = 0;
+        class Label extends Element {
+            render() { return "label"; }
+            detached() { dropped++; }
+        }
+        root.patch(<Label/>);
+    "#,
+    );
+    step(&mut doc);
+    js(&mut doc, "root.patch('replacement')");
+    step(&mut doc);
+    assert_eq!(
+        js(&mut doc, "[root.textContent, dropped]"),
+        r#"["replacement",1]"#
+    );
+    assert_no_orphans(&doc);
+}
+
+#[test]
+fn patch_single_text_rechecks_empty_and_following_sibling() {
+    let mut doc = mounted(
+        "<style>main,aside{height:20px}main:empty{height:40px}main:empty + aside{height:50px}</style>\
+        <main id=app>initial</main><aside></aside>",
+    );
+    let root = doc.query("#app").unwrap();
+    let aside = doc.query("aside").unwrap();
+    let text = doc.dom().children(root).next().unwrap();
+    for (value, a, b) in [
+        ("  ", 40., 50.),
+        ("words", 20., 20.),
+        ("", 40., 50.),
+        ("x", 20., 20.),
+    ] {
+        js(&mut doc, &format!("$('#app').patch('{value}')"));
+        step(&mut doc);
+        assert_eq!(doc.dom().children(root).next().unwrap(), text);
+        assert_eq!(doc.box_of(root).unwrap().h, a);
+        assert_eq!(doc.box_of(aside).unwrap().h, b);
+    }
+}
+
+#[test]
+fn patch_empty_children_distinguishes_empty_string_and_clears_live_nodes() {
+    let mut doc = mounted("<main id=app></main>");
+    let root = doc.query("#app").unwrap();
+    js(
+        &mut doc,
+        "const root = $('#app'); root.patch(null); root.patch('');",
+    );
+    step(&mut doc);
+    assert_eq!(doc.dom().children(root).count(), 1);
+    js(&mut doc, "root.patch(null); root.patch(null)");
+    step(&mut doc);
+    assert_eq!(doc.dom().children(root).count(), 0);
+    js(&mut doc, "root.innerHTML = '<i>1</i>2'; root.patch([]);");
+    step(&mut doc);
+    assert_eq!(doc.dom().children(root).count(), 0);
+    assert_no_orphans(&doc);
+}
+
+#[test]
+fn patch_first_text_child_reports_append_then_in_place_edit() {
+    let mut doc = mounted("<main id=app></main>");
+    js(
+        &mut doc,
+        r#"
+        const root = $('#app'), log = [];
+        const observer = new MutationObserver(rs => {
+            for (const r of rs) log.push([r.type, r.addedNodes.length, r.oldValue]);
+        });
+        observer.observe(root, {childList:true, characterDataOldValue:true, subtree:true});
+        root.patch('one');
+        root.patch('two');
+    "#,
+    );
+    step(&mut doc);
+    assert_eq!(
+        js(&mut doc, "log"),
+        r#"[["childList",1,null],["characterData",0,"one"]]"#
+    );
+    assert_eq!(js(&mut doc, "root.textContent"), r#""two""#);
+    assert_no_orphans(&doc);
+}

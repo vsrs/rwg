@@ -338,26 +338,23 @@ impl DocInner {
     }
 
     /// Overwrite a **text node**'s content in place.
-    pub(crate) fn el_set_text_node(&mut self, id: NodeId, text: &str) {
-        if !self
-            .dom
-            .get(id)
-            .is_some_and(|n| matches!(&n.kind, NodeKind::Text(old) if old != text))
-        {
+    pub(crate) fn el_set_text_node<'a>(
+        &mut self,
+        id: NodeId,
+        text: impl Into<std::borrow::Cow<'a, str>>,
+    ) {
+        let text = text.into();
+        let Some(NodeKind::Text(old)) = self.dom.get(id).map(|n| &n.kind) else {
+            return;
+        };
+        if old.as_str() == text {
             return;
         }
-        if self.picker.is_some()
-            && self
-                .dom
-                .get(id)
-                .is_some_and(|n| matches!(&n.kind, NodeKind::Text(old) if old != text))
-        {
-            self.picker_content_changed(id);
-        }
+        let emptiness_changed = old.trim().is_empty() != text.trim().is_empty();
+        self.picker_content_changed(id);
+        // Closing a picker may have removed the text node.
         #[cfg(feature = "script")]
-        if let Some(NodeKind::Text(old)) = self.dom.get(id).map(|n| &n.kind)
-            && old != text
-        {
+        if let Some(NodeKind::Text(old)) = self.dom.get(id).map(|n| &n.kind) {
             let hits = self.mutation_hits(id);
             if !hits.is_empty() {
                 let mut rec = MutationRec::new(MutationKind::CharacterData, id, hits);
@@ -365,21 +362,23 @@ impl DocInner {
                 self.mutation_log.push(rec);
             }
         }
-        match self.dom.get_mut(id).map(|n| &mut n.kind) {
-            Some(NodeKind::Text(t)) => {
-                if *t == text {
-                    return;
-                }
-                *t = text.to_string();
-            }
-            _ => return, // freed, or not a text node
-        }
+        let Some(NodeKind::Text(t)) = self.dom.get_mut(id).map(|n| &mut n.kind) else {
+            return;
+        };
+        *t = text.into_owned();
         // A text node has no style or box of its own - its containing element
         // must re-lay-out (the inline context re-measures) and repaint.
         // `mark_restyle_subtree(text)` alone did neither (restyle skips
         // non-elements), so a `patch()` text update never reached the screen.
         if let Some(p) = self.dom.parent(id) {
             self.dom.mark_relayout(p);
+            // Match Dom's :empty test, including whitespace-only strings.
+            if emptiness_changed {
+                self.dom.mark_restyle_subtree(p);
+                if let Some(grandparent) = self.dom.parent(p) {
+                    self.changed_siblings.insert(grandparent);
+                }
+            }
         }
         self.dirty_flag.set(true);
     }
@@ -437,30 +436,28 @@ impl DocInner {
         }
     }
 
+    pub(crate) fn only_text_child(&self, parent: NodeId) -> Option<NodeId> {
+        let node = self.dom.get(parent)?;
+        let child = node.first_child?;
+        (node.last_child == Some(child) && matches!(self.dom.node(child).kind, NodeKind::Text(_)))
+            .then_some(child)
+    }
+
     /// Replace an **element**'s children with a single text node. An element
     /// whose only child already is a text node keeps it and has it
-    /// overwritten in place (no restyle, nothing to reap - the common
+    /// overwritten in place (nothing to reap - the common
     /// "update a label" case).
     pub(crate) fn el_set_text_content(&mut self, id: NodeId, text: &str) {
         if self.dom.get(id).is_none() {
             return;
         }
-        let only_text = {
-            let mut kids = self.dom.children(id);
-            match (kids.next(), kids.next()) {
-                (Some(c), None) => matches!(self.dom.node(c).kind, NodeKind::Text(_)).then_some(c),
-                _ => None,
-            }
-        };
         // an observer is told the children were replaced, as the DOM does
         // (ADR-0179): no in-place shortcut then
         #[cfg(feature = "script")]
         let watched = !self.mutation_hits(id).is_empty();
         #[cfg(not(feature = "script"))]
         let watched = false;
-        if let Some(only) = only_text
-            && !watched
-        {
+        if !watched && let Some(only) = self.only_text_child(id) {
             self.el_set_text_node(only, text);
             return;
         }
