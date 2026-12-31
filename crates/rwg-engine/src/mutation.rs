@@ -3,9 +3,8 @@
 //! `EngineHost` (JS bindings) and the public `Document::*` API can't drift.
 //! `rwg_dom` stages per-node restyle / relayout flags on every mutation, so
 //! these don't call `invalidate_all()` - the pump picks the flags up and
-//! restyles only the touched subtree(s). Structural changes also mark the
-//! parent subtree so `:empty` / `:first-child` / `:last-child` /
-//! `:only-child` on the surviving siblings re-match.
+//! restyles only the touched subtree(s). Structural changes invalidate the
+//! parent when its emptiness or the order of its children can affect style.
 //!
 //! A few are only reachable with the `script` feature (the `EngineHost`
 //! bindings). A stale / freed `NodeId` (a JS wrapper outliving its node)
@@ -487,7 +486,7 @@ impl DocInner {
         self.el_insert_before(parent, child, None);
     }
 
-    /// Check once after all moves and removals. Every other edit keeps its normal dirty
+    /// Check once after child list edits. Every other edit keeps its normal dirty
     /// flags, including class changes made before or after a move.
     pub(crate) fn resolve_sibling_styles(&mut self) {
         if self.changed_siblings.is_empty() {
@@ -504,7 +503,14 @@ impl DocInner {
             {
                 continue;
             }
+            // The first legend has special geometry and can change which
+            // descendants inherit a disabled fieldset's state.
             if rules
+                || self
+                    .dom
+                    .node(parent)
+                    .as_element()
+                    .is_some_and(|e| e.name == ident::FIELDSET)
                 || self.dom.children(parent).any(|id| {
                     self.dom.node(id).is_element()
                         && self.stylist.may_depend_on_order(self.dom.cursor(id))
@@ -520,6 +526,16 @@ impl DocInner {
             .get(child)
             .is_some_and(|n| n.parent == Some(parent))
             && !self.dom.is_pseudo(child)
+    }
+
+    // An existing element proves :empty cannot change. Looking at the
+    // two ends keeps this test constant time during long edit batches.
+    fn populated_parent(&self, parent: NodeId) -> bool {
+        let element = |id| self.dom.node(id).is_element();
+        self.dom.get(parent).is_some_and(|node| {
+            node.flags.contains(NodeFlags::IN_DOCUMENT)
+                && (node.first_child.is_some_and(element) || node.last_child.is_some_and(element))
+        })
     }
 
     pub(crate) fn el_insert_before(
@@ -541,6 +557,19 @@ impl DocInner {
         #[cfg(feature = "script")]
         self.record_move(child, true);
         let previous = self.dom.parent(child);
+        // Dom marks the new branch itself. On a populated container a
+        // sparse insertion need only check for order-sensitive siblings.
+        // Keep a single restyle root for bulk construction and controls.
+        let insert = previous.is_none()
+            && self.dom.dirty_nodes().len() <= style::RESTYLE_ROOTS_WALK_MAX
+            && !self
+                .dom
+                .node(parent)
+                .flags
+                .contains(NodeFlags::RESTYLE_SUBTREE)
+            && self.dom.node(child).is_element()
+            && self.populated_parent(parent)
+            && !self.behaviors.contains_key(&parent);
         let reorder = previous == Some(parent)
             && !self.dom.is_pseudo(child)
             && self.dom.node(parent).flags.contains(NodeFlags::IN_DOCUMENT);
@@ -558,6 +587,8 @@ impl DocInner {
             if !already_dirty {
                 self.dom.clear_flags(child, NodeFlags::RESTYLE_SUBTREE);
             }
+        } else if insert {
+            self.changed_siblings.insert(parent);
         } else {
             // Moving to a different parent also changes the position
             // and :only-child state of siblings left behind.
@@ -584,14 +615,7 @@ impl DocInner {
         self.record_move(id, true);
         self.remove_dom_subtree(id);
         if let Some(p) = parent {
-            // A surviving element proves :empty did not change. Check
-            // either end in constant time, even in a long removal batch.
-            let has_element = |id| self.dom.node(id).is_element();
-            if self.dom.get(p).is_some_and(|node| {
-                node.flags.contains(NodeFlags::IN_DOCUMENT)
-                    && (node.first_child.is_some_and(has_element)
-                        || node.last_child.is_some_and(has_element))
-            }) {
+            if self.populated_parent(p) {
                 self.changed_siblings.insert(p);
             } else {
                 self.dom.mark_restyle_subtree(p);

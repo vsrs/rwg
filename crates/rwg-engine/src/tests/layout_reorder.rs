@@ -426,3 +426,92 @@ fn filtered_siblings_preserve_positional_and_empty_matching() {
         }
     }
 }
+
+#[test]
+fn sparse_insertions_restyle_new_content_and_affected_siblings() {
+    for (selector, affected) in [
+        ("other:first-child, input + i", false),
+        (".row:only-child span", true),
+        ("div:first-child span", true),
+        ("div:nth-child(2) span", true),
+        ("div + .row span", true),
+        ("div ~ div span", true),
+    ] {
+        let css = format!("main{{color:blue}} {selector}{{color:red}}");
+        let mut docs = pair(
+            &css,
+            "<main><div class=row id=a><span>A</span></div></main>",
+        );
+        for (index, doc) in docs.iter_mut().enumerate() {
+            let main = doc.query("main").unwrap();
+            let old = doc.query("#a").unwrap();
+            let new = doc.insert_element_before(main, "div", Some(old)).unwrap();
+            doc.set_inner_html(new, "<span>B</span>");
+            let mut d = doc.inner.borrow_mut();
+            if index == 0 {
+                d.resolve_sibling_styles();
+                assert_eq!(
+                    d.restyle_roots(),
+                    [if affected { main } else { new }],
+                    "{selector}"
+                );
+            } else {
+                d.needs_restyle = true;
+            }
+        }
+        compare(&mut docs, false);
+    }
+}
+
+#[test]
+fn first_insertion_updates_empty_parent_and_native_selectors() {
+    struct Marker;
+    impl Behavior for Marker {}
+    let [mut doc, _] = pair(
+        "main:empty {height:60px} main {height:80px}",
+        "<main></main>",
+    );
+    let main = doc.query("main").unwrap();
+    assert_eq!(doc.box_of(main).unwrap().h, 60.);
+    let first = doc.insert_element_before(main, "div", None).unwrap();
+    doc.pump(&mut CrudeText);
+    assert_eq!(doc.box_of(main).unwrap().h, 80.);
+    doc.attach_behavior("div:first-child", |_| Marker).unwrap();
+    doc.pump(&mut CrudeText);
+    assert!(doc.inner.borrow().behaviors.contains_key(&first));
+    let next = doc.insert_element_before(main, "div", Some(first)).unwrap();
+    doc.pump(&mut CrudeText);
+    assert!(!doc.inner.borrow().behaviors.contains_key(&first));
+    assert!(doc.inner.borrow().behaviors.contains_key(&next));
+}
+
+#[test]
+fn changing_the_first_legend_updates_disabled_descendants() {
+    let mut docs = pair(
+        "input {color:blue} input:disabled {color:red} fieldset {padding:8px}",
+        "<fieldset disabled><legend id=a><input id=b></legend></fieldset>",
+    );
+    for add in [true, false] {
+        for doc in &mut docs {
+            let parent = doc.query("fieldset").unwrap();
+            if add {
+                let old = doc.query("#a").unwrap();
+                let new = doc
+                    .insert_element_before(parent, "legend", Some(old))
+                    .unwrap();
+                doc.set_text(new, "First");
+            } else {
+                let first = doc.query("legend").unwrap();
+                doc.remove(first);
+            }
+        }
+        docs[1].inner.borrow_mut().needs_restyle = true;
+        compare(&mut docs, false);
+        let colors = docs.each_ref().map(|doc| {
+            let input = doc.query("#b").unwrap();
+            assert_eq!(doc.dom().is_disabled(input), add);
+            doc.computed_style(input).unwrap().color
+        });
+        assert_eq!(colors[0], colors[1]);
+    }
+}

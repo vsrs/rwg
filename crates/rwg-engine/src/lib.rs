@@ -300,7 +300,7 @@ pub struct DocInner {
     /// Prepared body layout across pure viewport changes. Geometry-input
     /// changes clear it; complex independent sublayouts keep the fresh path.
     layout_cache: RefCell<rwg_layout::LayoutCache>,
-    /// Moved or removed children awaiting one selector check per parent.
+    /// Child list edits awaiting one selector check per parent.
     changed_siblings: rwg_dom::NodeSet,
     /// content-box (width, height) of every element with `container-type` set
     /// (ADR-0054), as of the *last completed* [`Self::relayout`] - the size
