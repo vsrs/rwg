@@ -475,20 +475,30 @@ impl PaintShape {
         Self { shaped, ordered }
     }
 
+    fn ordered_glyphs(&self, start: usize, end: usize) -> &[rwg_gfx::Glyph] {
+        debug_assert!(self.ordered);
+        let glyphs = &self.shaped.runs[0].glyphs;
+        let first = glyphs.partition_point(|g| (g.cluster as usize) < start);
+        let tail = &glyphs[first..];
+        &tail[..tail.partition_point(|g| (g.cluster as usize) < end)]
+    }
+
     fn append(&self, out: &mut Vec<GlyphRun>, start: usize, end: usize) {
         if !self.ordered {
             out.extend(self.shaped.slice_runs(start, end));
             return;
         }
         let run = &self.shaped.runs[0];
-        let first = run.glyphs.partition_point(|g| (g.cluster as usize) < start);
-        let tail = &run.glyphs[first..];
-        let len = tail.partition_point(|g| (g.cluster as usize) < end);
-        if len != 0 {
+        let glyphs = self.ordered_glyphs(start, end);
+        if !glyphs.is_empty() {
+            // The common one-token fragment needs just one run.
+            if out.is_empty() {
+                out.reserve_exact(1);
+            }
             out.push(GlyphRun {
                 face: run.face.clone(),
                 em: run.em,
-                glyphs: tail[..len].to_vec(),
+                glyphs: glyphs.to_vec(),
             });
         }
     }
@@ -667,6 +677,61 @@ impl Pending<'_> {
             false
         }
     }
+}
+
+// Paint each token's own glyphs (ADR-0040). The raw bytes between
+// tokens may include newlines and indentation. Only replay the gap
+// chosen by layout, on the previous painted glyph. An ordered span
+// from one source run can keep a single face and glyph buffer for the
+// whole fragment. Fallback fonts and unordered runs keep their slices.
+fn fragment_content(
+    tokens: &[Pending<'_>],
+    bytes: usize,
+    shape: Option<&PaintShape>,
+) -> (String, Vec<GlyphRun>) {
+    let first = &tokens[0];
+    let mut runs = Vec::new();
+    if tokens.len() == 1 {
+        if let Some(s) = shape {
+            s.append(&mut runs, first.ts, first.te);
+        }
+        return (first.text.to_owned(), runs);
+    }
+
+    let mut text = String::with_capacity(bytes + tokens.len() - 1);
+    let joined = shape.filter(|s| s.ordered);
+    if let Some(s) = joined {
+        let run = &s.shaped.runs[0];
+        let count = s.ordered_glyphs(first.ts, tokens.last().unwrap().te).len();
+        runs = vec![GlyphRun {
+            face: run.face.clone(),
+            em: run.em,
+            glyphs: Vec::with_capacity(count.min(bytes)),
+        }];
+    }
+    let mut right = first.x;
+    for t in tokens {
+        let gap = t.x - right;
+        if gap > 0.5 {
+            text.push(' ');
+            if let Some(g) = runs.last_mut().and_then(|r| r.glyphs.last_mut()) {
+                g.advance += gap;
+            }
+        }
+        text.push_str(t.text);
+        if let Some(s) = joined {
+            runs[0]
+                .glyphs
+                .extend_from_slice(s.ordered_glyphs(t.ts, t.te));
+        } else if let Some(s) = shape {
+            s.append(&mut runs, t.ts, t.te);
+        }
+        right = t.x + t.w;
+    }
+    if joined.is_some() && runs[0].glyphs.is_empty() {
+        runs.clear();
+    }
+    (text, runs)
 }
 
 /// Whether `line` holds something to break after: not just start edges,
@@ -1199,7 +1264,6 @@ fn run_inline_keep(
                 let rtl = line[i].rtl();
                 let item = line[i].item;
                 let src_start = line[i].ts as u32;
-                let mut src_end = line[i].te as u32;
                 let x0 = line[i].x;
                 let (run_asc, run_dsc) = (line[i].asc, line[i].dsc);
                 let top = match line[i].vbias {
@@ -1207,32 +1271,8 @@ fn run_inline_keep(
                     VBias::Top => *y,
                     VBias::Bottom => *y + line_h - (run_asc + run_dsc),
                 };
-                let mut text = String::from(line[i].text);
-                let shaped_run = shapeds.get(run).filter(|s| !s.shaped.runs.is_empty());
-                // glyph runs for this fragment: each coalesced token's own
-                // span, sliced separately (ADR-0040) - never the whole
-                // multi-token range in one slice. A gap between two tokens is
-                // collapsed source whitespace (a run of spaces, a `\n` plus
-                // indentation, ...); the *shaped* advance across those raw
-                // bytes is whatever the shaper happened to give each literal
-                // character (commonly nowhere near one space - see
-                // `boundary_space_width`), while the layout above already
-                // worked out the one true collapsed-space width for this gap
-                // (`line[i].x - right`). Slicing the whole span would replay
-                // the shaper's raw, uncollapsed bytes verbatim, painting a
-                // visibly wrong gap (too wide for a `\n` + indentation run,
-                // or - since every later token in the fragment then drifts by
-                // that same error - eventually overlapping the *next*,
-                // independently-positioned fragment entirely, swallowing a
-                // glyph under it). Instead: slice each token on its own (no
-                // whitespace bytes included) and grow the last-painted
-                // glyph's advance by the correct collapsed-space gap, so the
-                // pen lands exactly where layout put the next token.
-                let mut runs = Vec::new();
-                if let Some(s) = shaped_run {
-                    s.append(&mut runs, line[i].ts, line[i].te);
-                }
-                let mut right = line[i].x + line[i].w;
+                let start = i;
+                let mut bytes = line[i].text.len();
                 i += 1;
                 // a tab is a fragment of its own: its width is its stop's,
                 // not its glyph's (ADR-0148)
@@ -1246,21 +1286,16 @@ fn run_inline_keep(
                     && line[i].text != "	"
                     && line[i - 1].text != "	"
                 {
-                    let gap = line[i].x - right;
-                    if gap > 0.5 {
-                        text.push(' ');
-                        if let Some(g) = runs.last_mut().and_then(|r| r.glyphs.last_mut()) {
-                            g.advance += gap;
-                        }
-                    }
-                    text.push_str(line[i].text);
-                    if let Some(s) = shaped_run {
-                        s.append(&mut runs, line[i].ts, line[i].te);
-                    }
-                    right = line[i].x + line[i].w;
-                    src_end = line[i].te as u32;
+                    // Do not reserve glyphs for collapsed whitespace.
+                    bytes += line[i].text.len();
                     i += 1;
                 }
+                let tokens = &line[start..i];
+                let end = &line[i - 1];
+                let src_end = end.te as u32;
+                let right = end.x + end.w;
+                let shaped_run = shapeds.get(run).filter(|s| !s.shaped.runs.is_empty());
+                let (text, runs) = fragment_content(tokens, bytes, shaped_run);
                 frags.push(TextFragment {
                     text,
                     rect: Rect::new(

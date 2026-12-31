@@ -477,6 +477,15 @@ fn coalesced_fragment_glyphs_total_the_layout_width_not_the_raw_gap() {
     let l = layout_inline(&items, None, &mut FatNewlineGlyphs);
     assert_eq!(l.fragments.len(), 1, "{:?}", l.fragments);
     let f = &l.fragments[0];
+    assert_eq!(f.runs.len(), 1);
+    assert_eq!(
+        f.runs[0]
+            .glyphs
+            .iter()
+            .map(|g| g.cluster)
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4, 10, 11, 12, 14, 15, 16, 17, 18, 19]
+    );
     let painted: f32 = f
         .runs
         .iter()
@@ -490,6 +499,48 @@ fn coalesced_fragment_glyphs_total_the_layout_width_not_the_raw_gap() {
          (4x-inflated newline + 4 real space glyphs) advance leaked into \
          the painted glyphs instead of collapsing to one space",
         f.rect.w
+    );
+}
+
+#[test]
+fn joined_text_preserves_fallback_fonts_and_source_offsets() {
+    struct TwoFonts;
+    impl crate::FontMetricsProvider for TwoFonts {
+        fn font_metrics(&mut self, style: &ComputedStyle) -> FontMetrics {
+            crate::crude_font_metrics(style)
+        }
+    }
+    impl TextShaper for TwoFonts {
+        fn shape(&mut self, text: &str, style: &ComputedStyle) -> Shaped {
+            let mut s = FatNewlineGlyphs.shape(text, style);
+            if text == "ab cd" {
+                let glyphs = s.runs[0].glyphs.split_off(1);
+                s.runs.push(GlyphRun {
+                    face: rwg_gfx::FontFace(std::sync::Arc::new(())),
+                    em: style.font_size,
+                    glyphs,
+                });
+            }
+            s
+        }
+    }
+    let (layout, shaped) = layout_inline_shaped(&[txt("ab cd", 16.)], None, &mut TwoFonts);
+    let source = &shaped[0].as_ref().unwrap().runs;
+    let fragment = &layout.fragments[0];
+    assert_eq!(fragment.text, "ab cd");
+    let glyphs: Vec<_> = fragment
+        .runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(|g| (g.cluster, &run.face)))
+        .collect();
+    assert_eq!(
+        glyphs,
+        [
+            (0, &source[0].face),
+            (1, &source[1].face),
+            (3, &source[1].face),
+            (4, &source[1].face)
+        ]
     );
 }
 
