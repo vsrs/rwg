@@ -670,11 +670,13 @@ where
                     .map(|&(n, _)| (n, taffy.style(n).clone()))
                     .collect();
                 let reusable = atoms.is_empty();
-                let containing = std::iter::once(root)
-                    .chain(dom.descendants_iter(root))
-                    .filter(|_| retain_requested)
-                    .filter(|&n| dom.node(n).is_element() && style_of(n).contains_fixed())
-                    .collect();
+                let containing = if retain_requested {
+                    retained::page_elements(dom, root, &map)
+                        .filter(|&n| style_of(n).contains_fixed())
+                        .collect()
+                } else {
+                    Default::default()
+                };
                 Some(Prepared {
                     taffy,
                     calcs,

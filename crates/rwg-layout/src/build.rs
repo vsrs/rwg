@@ -126,6 +126,22 @@ pub(crate) fn inline_measure_cached(
     s
 }
 
+/// The inline box's auto width is baked into its Taffy style. Retained
+/// labels must use the same rounding and border-box adjustment on edits.
+pub(crate) fn inline_auto_width(
+    cs: &ComputedStyle,
+    lc: taffy_adapter::LenCtx<'_>,
+    max_content: f32,
+) -> Dimension {
+    let outer = if cs.box_sizing == rwg_css::properties::BoxSizing::BorderBox {
+        let e = taffy_adapter::inline_edges(cs, lc);
+        (e.left.0.px - e.left.1.px) + (e.right.0.px - e.right.1.px)
+    } else {
+        0.0
+    };
+    Dimension::length(max_content.ceil() + 1.0 + outer)
+}
+
 pub(crate) fn measure_leaf(
     measure: &mut dyn TextMeasure,
     known: TafSize<Option<f32>>,
@@ -830,17 +846,7 @@ where
                 // (a width from the content set its own floor from the
                 // measure, which had this pin: ADR-0186)
                 let measured = cs.width.is_intrinsic() && rcs.3.get() != Some(id);
-                // the shrink-wrap width below is the content's; under
-                // `border-box` taffy reads a width as the border box's, so
-                // the padding and border go on top (a `<button>` was its
-                // label's width). The longest-word floor stays the content's: an
-                // explicit border-box width keeps its size, as in CSS.
-                let outer = if cs.box_sizing == rwg_css::properties::BoxSizing::BorderBox {
-                    let e = taffy_adapter::inline_edges(cs, lc);
-                    (e.left.0.px - e.left.1.px) + (e.right.0.px - e.right.1.px)
-                } else {
-                    0.0
-                };
+                // The longest-word floor stays the content's even for border-box.
                 // A clipped label can shrink below the longest word. Its
                 // marker is fitted only after the actual width is known.
                 if matches!(cs.min_width, LengthValue::Auto) && !measured && !cs.ellipsizes() {
@@ -852,7 +858,7 @@ where
                 // max-content.
                 if inline_level && matches!(cs.width, LengthValue::Auto) {
                     let mx = inline_measure_cached(&items, &mut cache, None, &mut *measure, base).w;
-                    tstyle.size.width = Dimension::length(mx.ceil() + 1.0 + outer);
+                    tstyle.size.width = inline_auto_width(cs, lc, mx);
                 }
 
                 // The element keeps its own box (padding/border/flex behaviour);

@@ -8,6 +8,25 @@ use std::rc::Rc;
 
 pub(crate) type Lines = NodeMap<(u32, u32, u32, Rc<inline::InlineLayout>)>;
 
+/// Capture and validate exactly the same containing blocks. The ordinary
+/// DOM walk skips generated boxes, including transformed switch knobs.
+pub(crate) fn page_elements<'a>(
+    dom: &'a Dom,
+    root: DomId,
+    map: &'a NodeMap<taffy::NodeId>,
+) -> impl Iterator<Item = DomId> + 'a {
+    let pseudos = dom
+        .has_pseudos()
+        .then_some(map)
+        .into_iter()
+        .flat_map(|m| m.keys().copied())
+        .filter(|&id| dom.is_pseudo(id));
+    std::iter::once(root)
+        .chain(dom.descendants_iter(root))
+        .chain(pseudos)
+        .filter(|&id| dom.node(id).is_element())
+}
+
 /// Prepared page layout for repeated viewport solves and sibling permutations.
 /// Call [`Self::note_reorder`] for atomic same-parent moves, and [`Self::clear`]
 /// after other DOM changes, intrinsic resources or layout-affecting styles.
@@ -220,8 +239,8 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
-    /// Update one synthetic text leaf and its longest-word floor. All other
-    /// sizes come from the normal solver. A failed proof discards the whole
+    /// Update one synthetic text leaf, its longest-word floor and any
+    /// shrink-wrap width. A failed proof discards the whole
     /// prepared tree, including any earlier edits in this batch.
     pub fn edit_label<'s>(
         &mut self,
@@ -239,9 +258,14 @@ impl Prepared {
             return None;
         };
         let cs = style_of(id);
+        // An absolute label has its own box under the actual containing
+        // block (ADR-0182). Invalidating its leaf follows those Taffy
+        // parents, including when they differ from the DOM parents.
+        let absolute = cs.position == rwg_css::properties::Position::Absolute;
         if children.next().is_some()
             || value.trim().is_empty()
-            || cs.display != CssDisplay::Block
+            || !(cs.display == CssDisplay::Block
+                || absolute && matches!(cs.display, CssDisplay::Inline | CssDisplay::InlineBlock))
             || cs.overflow_x == CssOverflow::Auto
             || cs.overflow_y == CssOverflow::Auto
         {
@@ -258,7 +282,7 @@ impl Prepared {
             if s.width.is_intrinsic()
                 || s.min_width.is_intrinsic()
                 || s.max_width.is_intrinsic()
-                || is_out_of_flow(s)
+                || (is_out_of_flow(s) && !(ancestor == id && absolute))
             {
                 return None;
             }
@@ -288,10 +312,23 @@ impl Prepared {
         *text = shown_text(value, cs);
         cache.clear();
         self.lines.remove(&id);
-        if matches!(cs.min_width, LengthValue::Auto) && !cs.ellipsizes() {
-            let min = inline_measure_cached(items, cache, Some(0.0), measure, *base).w;
+        let min = (matches!(cs.min_width, LengthValue::Auto) && !cs.ellipsizes())
+            .then(|| inline_measure_cached(items, cache, Some(0.0), measure, *base).w);
+        let max = (is_inline_level(cs) && matches!(cs.width, LengthValue::Auto))
+            .then(|| inline_measure_cached(items, cache, None, measure, *base).w);
+        if min.is_some() || max.is_some() {
             let mut s = self.taffy.style(node).clone();
-            s.min_size.width = LengthPercentageAuto::length(min.ceil() + 1.0);
+            if let Some(min) = min {
+                s.min_size.width = LengthPercentageAuto::length(min.ceil() + 1.0);
+            }
+            if let Some(max) = max {
+                let lc = taffy_adapter::LenCtx {
+                    vp: self.viewport,
+                    container: None,
+                    calcs: &self.calcs,
+                };
+                s.size.width = inline_auto_width(cs, lc, max);
+            }
             self.taffy.set_style(node, s);
         }
         Some(())
@@ -322,13 +359,8 @@ impl Prepared {
         }
         // A paint-only transform can change an out-of-flow containing block.
         // Such changes are not necessarily reported as a layout-style diff.
-        for id in std::iter::once(root)
-            .chain(dom.descendants_iter(root))
-            .chain(self.map.keys().copied().filter(|&id| dom.is_pseudo(id)))
-        {
-            if dom.node(id).is_element()
-                && self.containing.contains(&id) != style_of(id).contains_fixed()
-            {
+        for id in page_elements(dom, root, &self.map) {
+            if self.containing.contains(&id) != style_of(id).contains_fixed() {
                 return false;
             }
         }
@@ -416,13 +448,7 @@ impl Prepared {
         }
         // Most lengths stay px/% across a viewport change. Compare the actual
         // adapter inputs as well, covering direct vw/vh and expression callers.
-        for id in std::iter::once(root)
-            .chain(dom.descendants_iter(root))
-            .chain(self.map.keys().copied().filter(|&id| dom.is_pseudo(id)))
-        {
-            if !dom.node(id).is_element() {
-                continue;
-            }
+        for id in page_elements(dom, root, &self.map) {
             let s = style_of(id);
             if self.containing.contains(&id) != s.contains_fixed() {
                 return false;

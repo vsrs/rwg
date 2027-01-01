@@ -544,9 +544,74 @@ fn retained_label_updates_match_fresh_wrap_min_width_and_transform() {
 }
 
 #[test]
+fn absolute_labels_match_fresh_after_growing_and_shrinking() {
+    for css in [
+        "left:20px;top:15px",
+        "right:8px;bottom:2px;box-sizing:border-box;padding:4px 7px;border:2px solid",
+        "right:10%;width:72px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
+        "display:block;left:8px;right:4px;top:3px",
+    ] {
+        let mut docs = pair(
+            &format!(
+                "main{{position:relative;width:175px;height:80px;overflow:auto}}\
+                      strong{{position:absolute;{css}}}"
+            ),
+            "<main><div><strong id=a>one</strong></div><div id=b>stable</div></main>",
+        );
+        warm(&mut docs);
+        for value in [
+            "123,456",
+            "a long line of words that can wrap",
+            "unbreakableunbreakableunbreakable",
+            "x",
+        ] {
+            for doc in &mut docs {
+                doc.set_text(doc.query("#a").unwrap(), value);
+            }
+            compare(&mut docs, true);
+        }
+    }
+}
+
+#[test]
+fn transformed_pseudo_does_not_invalidate_unrelated_live_labels() {
+    let rows = "<div>unchanged</div>".repeat(64);
+    let mut docs = pair(
+        "main{position:relative;height:100px}\
+         main::before{content:'';position:absolute;width:18px;height:18px;transform:translateX(18px)}\
+         strong{position:absolute;top:24px;left:8px}#b{left:185px;display:inline-block}",
+        &format!("<main><strong id=a>42</strong><strong id=b>0%</strong></main>{rows}"),
+    );
+    for (i, (a, b)) in [("1024", "1%"), ("9", "12.5%"), ("123,456", "0%")]
+        .into_iter()
+        .enumerate()
+    {
+        for doc in &mut docs {
+            doc.set_text(doc.query("#a").unwrap(), a);
+            doc.set_text(doc.query("#b").unwrap(), b);
+        }
+        compare(&mut docs, i > 0);
+    }
+    for doc in &mut docs {
+        doc.set_viewport(Size::new(420., 260.));
+    }
+    compare(&mut docs, true);
+}
+
+#[test]
 fn retained_label_rejects_mixed_and_intrinsic_changes() {
     for (css, html, value) in [
         ("main{width:max-content}", "<div id=a>one</div>", "longer"),
+        (
+            "main,#a{position:absolute}",
+            "<strong id=a>one</strong>",
+            "longer",
+        ),
+        (
+            "#a{position:absolute;width:max-content}",
+            "<strong id=a>one</strong>",
+            "longer",
+        ),
         ("", "<div id=a>one</div>", " "),
         ("", "<div><span id=a>one</span> two</div>", "three"),
         ("", "<div id=a>one</div>", "longer"),
